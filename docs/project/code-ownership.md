@@ -36,7 +36,18 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.opencode/commands/*.md` | Command procedures: steer, status, plan, task, research, verify, handoff, refactor | `lead` | B |
 | `.opencode/skills/*/SKILL.md` | Protocols: steer, task-protocol, invariants, milestone-gate, verify, handoff | `lead` | B |
 | `.handoff/latest.md` | Session handoff state | `lead` | B |
-| `.handoff/2026-12-19.md` | Dated session handoff (STE v1 build) | `lead` | C |
+| `.handoff/2026-12-19.md` | Dated session handoff (STE v1 build + maximize) | `lead` | C |
+| `LICENSE` | MIT license text | `lead` | A |
+| `CONTRIBUTING.md` | Contributor guide | `lead` | B |
+| `SECURITY.md` | Security reporting policy | `lead` | B |
+| `CHANGELOG.md` | Release notes (Unreleased + 0.1.0) | `lead` | B |
+| `examples/steer-transcript.md` | Illustrative steering transcript | `lead` | C |
+| `examples/cli-todo/**` | Runnable steered example (src, tests, pyproject, steered snapshot) | `builder` | C |
+| `scripts/ste-init.ps1` | PowerShell project initializer | `verifier` | A |
+| `scripts/ste-init.sh` | Bash project initializer | `verifier` | A |
+| `.github/workflows/ste-check.yml` | CI: template integrity check on push/PR | `verifier` | B |
+| `.github/PULL_REQUEST_TEMPLATE.md` | PR template with verification checklist | `lead` | C |
+| `.github/ISSUE_TEMPLATE/*` | Bug/feature issue forms + config | `lead` | C |
 | `.handoff/plans/PLAN-REGISTER.md` | Plan register | `lead` | B |
 | `.handoff/plans/PLAN-001-ste-v1.md` | Approved STE v1 plan | `lead` | B |
 | `.handoff/research/BRIEF-TEMPLATE.md` | Research brief template | `research` | C |

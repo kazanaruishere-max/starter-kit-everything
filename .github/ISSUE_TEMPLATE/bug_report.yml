@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in STE is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Keep reports factual: what happened, what you expected, and how to reproduce.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One-line summary of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Exact steps, commands, and any relevant output (redact secrets).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, shell, harness (OpenCode / Claude Code / Codex CLI / Antigravity / omp / generic), and STE version or commit.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Paste verbatim command output (e.g. ste-check) or attach screenshots. Do not paste secrets.

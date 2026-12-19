@@ -27,11 +27,11 @@ function Get-Frontmatter([string]$Text) {
 
 function Get-RepoMdFiles {
   $files = @()
-  foreach ($n in @('AGENTS.md', 'CLAUDE.md', 'README.md', 'VERIFY.md')) {
+  foreach ($n in @('AGENTS.md', 'CLAUDE.md', 'README.md', 'VERIFY.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md')) {
     $p = Join-Path $script:Root $n
     if (Test-Path -LiteralPath $p -PathType Leaf) { $files += Get-Item -LiteralPath $p }
   }
-  foreach ($d in @('docs', '.opencode')) {
+  foreach ($d in @('docs', '.opencode', '.github', 'examples')) {
     $dir = Join-Path $script:Root $d
     if (Test-Path -LiteralPath $dir -PathType Container) {
       $files += Get-ChildItem -LiteralPath $dir -Recurse -File -Filter '*.md'
@@ -63,6 +63,15 @@ function Test-RequiredFiles {
     'docs/presets/automation-devops.md', 'docs/presets/game-interactive.md',
     'docs/presets/systems-embedded.md', 'docs/presets/custom.md',
     'docs/harnesses.md', 'docs/i18n/README.md', 'docs/i18n/id/README.md',
+    'scripts/ste-init.ps1', 'scripts/ste-init.sh',
+    'examples/steer-transcript.md', 'examples/cli-todo/README.md',
+    'examples/cli-todo/pyproject.toml', 'examples/cli-todo/STEERED-SNAPSHOT.md',
+    'examples/cli-todo/src/todo_app/core.py', 'examples/cli-todo/src/todo_app/store.py',
+    'examples/cli-todo/src/todo_app/cli.py', 'examples/cli-todo/tests/test_todo.py',
+    '.github/workflows/ste-check.yml',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+    '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
+    '.github/ISSUE_TEMPLATE/config.yml',
     '.handoff/latest.md', '.handoff/plans/PLAN-REGISTER.md', '.handoff/tasks/TASK-INDEX.md',
     '.handoff/tasks/TASK-000-EXAMPLE.md', '.handoff/research/BRIEF-TEMPLATE.md',
     '.handoff/steering/STEER-TEMPLATE.md', 'scripts/ste-check.ps1'
@@ -151,7 +160,7 @@ function Test-Frontmatter {
 }
 
 function Test-InternalPaths {
-  $pattern = '(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|scripts)/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml))'
+  $pattern = '(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.github|examples|scripts)/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))'
   foreach ($f in Get-RepoMdFiles) {
     $rel = $f.FullName.Substring($script:Root.Length).TrimStart('\', '/').Replace('\', '/')
     $text = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8
@@ -159,8 +168,14 @@ function Test-InternalPaths {
     foreach ($m in [regex]::Matches($text, $pattern)) {
       $ref = $m.Groups[1].Value.TrimEnd('.')
       if ($ref -match '\.\.' -or $ref -match '<') { continue }
-      $target = Join-Path $script:Root ($ref -replace '/', '\')
-      if (-not (Test-Path -LiteralPath $target)) { Add-Err "Broken path reference '$ref' in $rel" }
+      $target = Join-Path $script:Root $ref
+      if (-not (Test-Path -LiteralPath $target)) {
+        # Example snapshots describe a steered project's files (ADR-002-stack-*, steering logs) that
+        # intentionally do not exist in this template repo. Skip nonexistent ADR/steer paths under examples/.
+        $isExampleSnapshot = $rel -like 'examples/*' -and (
+          $ref -like 'docs/adr/ADR-*-stack-*.md' -or $ref -like '.handoff/steering/STEER-*.md')
+        if (-not $isExampleSnapshot) { Add-Err "Broken path reference '$ref' in $rel" }
+      }
       $script:Checks++
     }
   }
@@ -178,7 +193,7 @@ function Test-I18n {
         if ($fm -notmatch "(?m)^${field}:\s*\S") { Add-Err "i18n header missing '$field': $rel" }
       }
       $source = [regex]::Match($fm, '(?m)^derived_from:\s*(\S+)').Groups[1].Value
-      if ($source -and -not (Test-Path -LiteralPath (Join-Path $script:Root ($source -replace '/', '\')))) {
+      if ($source -and -not (Test-Path -LiteralPath (Join-Path $script:Root $source))) {
         Add-Err "i18n derived_from missing: '$source' in $rel"
       }
       $script:Checks++
