@@ -2,8 +2,8 @@
 1. `active_task: null` in `docs/project/agent-state.md`.
 
 ## Skills Injected
-{file:.opencode/skills/steer/SKILL.md}
-{file:.opencode/skills/invariants/SKILL.md}
+{file:.agents/skills/steer/SKILL.md}
+{file:.agents/skills/invariants/SKILL.md}
 
 ## Procedure
 1. Follow the `steer` skill end to end, including on re-steer.

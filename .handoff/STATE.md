@@ -4,26 +4,24 @@
 
 - Updated: 2026-12-19
 - Project: Starter Kit Everything (STE)
-- Phase: M3 release + production blueprints
+- Phase: M3 release (P1 neutral skill home)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
 - Task packet: none
 
 ## Done
-- STE v1 + hardening stack T1-T8 pushed and reviewed on `feat/m2-matrix-release` (tip `e80d233`); 3-OS CI green (run 50483332136).
-- v1.0.0 release notes ready: `docs/releases/v1.0.0.md`.
-- Stack selection matrix + opt-in production blueprints (ADR-006) on `feat/ste-blueprints`.
+- P1: skills canonical in `.agents/skills/` (ADR-007); `.opencode/` thin adapter; `.claude/skills/` generated via `ste sync` + hash check. See `.handoff/evidence/TASK-P1-001.md`.
+- Decision: v1.0.0 held until P1 + enforcement merge; P2 discovery goes to v1.1.0; P3 adapters wave 1 (Cursor, Copilot, Gemini CLI, Devin) after verification.
 
 ## In Progress
-- PR #10 `release(m2): hardening stack + v1.0.0 into main` - awaiting human merge.
-- PR #11 `docs(prod): stack selection matrix + blueprints` - stacked on #10.
+- `feat/p1-neutral-skill-home` (base `1c83221`, origin/main synced) — PR pending human merge.
 
 ## Next
-- Merge #10, then tag `v1.0.0` + GitHub Release (human).
-- Then merge #11; next candidates: `security-scan` in Node core, npm publish prep.
+- Human merge P1, then publish v1.0.0 draft release from `docs/releases/v1.0.0.md` (human).
+- P2: two-tier discovery (`docs/discovery.md` + `.handoff/steering/intake.md`) for v1.1.0. P3: verified native adapters only for harnesses that do not read `AGENTS.md`.
 
 ## Blockers
-- Release tag waits for #10 (agents never merge).
+- Release tag waits for human merge (agents never merge).
 
 ## Open Questions
 - none

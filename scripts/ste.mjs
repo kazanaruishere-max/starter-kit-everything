@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // STE tooling core (Node >=18, ESM, zero runtime dependencies).
-// Subcommands: check [root] | init <target> [--force]
+// Subcommands: check [root] | sync [root] | init <target> [--force]
 // Node is STE tooling only — never a dependency of user projects.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -30,6 +31,11 @@ class Errors {
 function toPosix(p) { return p.split(sep).join("/"); }
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".worktrees", "dist", "build"]);
+
+const SKILLS_ROOT = ".agents/skills";
+const GENERATED_SKILL_TARGETS = [
+  { dir: ".claude/skills", manifest: ".claude/skills/.ste-generated.json" },
+];
 
 function readText(root, rel) {
   const p = join(root, rel);
@@ -83,18 +89,79 @@ function walkMd(root, dirs) {
   return out;
 }
 
+function sha256File(path) {
+  // ponytail: normalize CRLF -> LF before hashing; .gitattributes stores text as LF but Windows checkouts may be CRLF, and generated-copy equality must hold cross-OS. Binary files keep raw bytes.
+  const buf = readFileSync(path);
+  const textish = /\.(md|json|txt|ya?ml|mjs|js|ts|sh|ps1)$/i.test(path) || buf.includes(0) === false;
+  const data = textish ? buf.toString("utf8").replace(/\r\n/g, "\n") : buf;
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function listSkillDirs(root, relDir = SKILLS_ROOT) {
+  const base = join(root, relDir);
+  if (!existsSync(base)) return [];
+  const names = [];
+  for (const e of readdirSync(base, { withFileTypes: true })) {
+    if (e.name.startsWith(".")) continue;
+    if (e.isSymbolicLink()) throw new Error(`Symlink not allowed in managed skill path: ${relDir}/${e.name}`);
+    if (e.isDirectory()) names.push(e.name);
+  }
+  return names.sort();
+}
+
+function dirFiles(root, relDir) {
+  const base = join(root, relDir);
+  const out = [];
+  if (!existsSync(base)) return out;
+  const stack = [base];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const e of readdirSync(cur, { withFileTypes: true })) {
+      const full = join(cur, e.name);
+      if (e.isSymbolicLink()) throw new Error(`Symlink not allowed in managed skill path: ${toPosix(relative(root, full))}`);
+      if (e.isDirectory()) stack.push(full);
+      else if (e.isFile()) out.push(toPosix(relative(base, full)));
+    }
+  }
+  return out.sort();
+}
+
+function canonicalSkillFiles(root) {
+  const files = {};
+  for (const name of listSkillDirs(root)) {
+    const dirRel = `${SKILLS_ROOT}/${name}`;
+    for (const f of dirFiles(root, dirRel)) {
+      const rel = `${name}/${f}`;
+      files[rel] = { source: `${dirRel}/${f}`, sha256: sha256File(join(root, dirRel, f)) };
+    }
+  }
+  return files;
+}
+
+function listSymlinks(root, dir, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const full = join(dir, e.name);
+    if (e.isSymbolicLink()) out.push(full);
+    else if (e.isDirectory()) listSymlinks(root, full, out);
+  }
+  return out;
+}
+
 // ---- check ---------------------------------------------------------------
 
 const REQUIRED = [
-  "AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "opencode.json", ".agents/skills.json",
+  "AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "opencode.json",
   ".opencode/agents/lead.md", ".opencode/agents/architect.md", ".opencode/agents/research.md",
   ".opencode/agents/security.md", ".opencode/agents/verifier.md", ".opencode/agents/builder.md",
   ".opencode/commands/steer.md", ".opencode/commands/status.md", ".opencode/commands/plan.md",
   ".opencode/commands/task.md", ".opencode/commands/research.md", ".opencode/commands/verify.md",
   ".opencode/commands/handoff.md", ".opencode/commands/refactor.md",
-  ".opencode/skills/steer/SKILL.md", ".opencode/skills/task-protocol/SKILL.md",
-  ".opencode/skills/invariants/SKILL.md", ".opencode/skills/milestone-gate/SKILL.md",
-  ".opencode/skills/verify/SKILL.md", ".opencode/skills/handoff/SKILL.md",
+  ".agents/skills/steer/SKILL.md", ".agents/skills/task-protocol/SKILL.md",
+  ".agents/skills/invariants/SKILL.md", ".agents/skills/milestone-gate/SKILL.md",
+  ".agents/skills/verify/SKILL.md", ".agents/skills/handoff/SKILL.md",
+  ".claude/skills/.ste-generated.json",
   "docs/project/agent-state.md", "docs/project/agent-contract.md", "docs/project/AUTONOMOUS_BUILDER.md",
   "docs/project/invariant-cheatsheet.md", "docs/project/clean-code-rules.md", "docs/project/architecture.md",
   "docs/project/requirements.md", "docs/project/code-ownership.md", "docs/project/REPO_BOUNDARY.md",
@@ -126,8 +193,9 @@ const REQUIRED = [
   "docs/blueprints/ci-cd.md", "docs/blueprints/infrastructure-as-code.md",
   "docs/blueprints/observability.md", "docs/blueprints/backup-rollback.md",
   "docs/blueprints/container.md", "docs/blueprints/orchestration.md",
-  ".opencode/skills/mvp/SKILL.md", ".opencode/commands/mvp.md",
-  ".opencode/skills/promote/SKILL.md", ".opencode/commands/promote.md",
+  ".agents/skills/mvp/SKILL.md", ".opencode/commands/mvp.md",
+  ".agents/skills/promote/SKILL.md", ".opencode/commands/promote.md",
+  "docs/roles.md", "docs/adr/ADR-007-neutral-skill-home.md",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
   ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
 ];
@@ -146,7 +214,7 @@ function parseJson(text, rel, errs) {
 
 function testJson(root, errs) {
   const parsed = {};
-  for (const rel of ["opencode.json", ".agents/skills.json", ".claude/settings.json", "ste.config.json", "docs/schemas/ste.config.schema.json"]) {
+  for (const rel of ["opencode.json", ".claude/settings.json", ".claude/skills/.ste-generated.json", "ste.config.json", "docs/schemas/ste.config.schema.json"]) {
     const text = readText(root, rel);
     if (text == null) continue;
     parsed[rel] = parseJson(text, rel, errs);
@@ -169,14 +237,6 @@ function testJson(root, errs) {
     }
     errs.bump();
   }
-  const manifest = parsed[".agents/skills.json"];
-  if (manifest) {
-    for (const entry of manifest.entries ?? []) {
-      if (!entry.path) { errs.add(".agents/skills.json entry missing path"); continue; }
-      if (!existsSync(join(root, entry.path))) errs.add(`.agents/skills.json entry path missing: ${entry.path}`);
-    }
-    errs.bump();
-  }
 }
 
 function mdFiles(root) {
@@ -189,24 +249,13 @@ function mdFiles(root) {
 }
 
 function testFrontmatter(root, errs) {
-  for (const mode of ["skills", "agents"]) {
-    const base = join(root, ".opencode", mode);
-    if (!existsSync(base)) continue;
-    for (const f of walkMd(root, [`.opencode/${mode}`])) {
-      if (mode === "skills" && !f.endsWith("SKILL.md")) continue;
+  if (existsSync(join(root, ".opencode/agents"))) {
+    for (const f of walkMd(root, [".opencode/agents"])) {
       const rel = toPosix(relative(root, f));
       const fm = frontmatter(readFileSync(f, "utf8"));
       if (fm == null) { errs.add(`Missing YAML frontmatter: ${rel}`); continue; }
       if (!/^description:\s*\S/m.test(fm)) errs.add(`Frontmatter missing description: ${rel}`);
-      if (mode === "skills") {
-        const declared = (fm.match(/^name:\s*(\S+)/m) ?? [])[1];
-        if (!declared) errs.add(`Skill frontmatter missing name: ${rel}`);
-        else if (declared !== f.split(sep).at(-2)) {
-          errs.add(`Skill name '${declared}' does not match folder '${f.split(sep).at(-2)}': ${rel}`);
-        }
-      } else if (!/^mode:\s*\S/m.test(fm)) {
-        errs.add(`Agent frontmatter missing mode: ${rel}`);
-      }
+      if (!/^mode:\s*\S/m.test(fm)) errs.add(`Agent frontmatter missing mode: ${rel}`);
       errs.bump();
     }
   }
@@ -221,9 +270,88 @@ function testFrontmatter(root, errs) {
   }
 }
 
-const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
+function testCanonicalSkills(root, errs) {
+  let names = [];
+  try { names = listSkillDirs(root); } catch (e) { errs.add(e.message); return; }
+  if (names.length === 0) { errs.add(`No canonical skills found under ${SKILLS_ROOT}`); return; }
+  for (const name of names) {
+    const rel = `${SKILLS_ROOT}/${name}/SKILL.md`;
+    const full = join(root, rel);
+    if (!existsSync(full)) { errs.add(`Canonical skill missing ${rel}`); continue; }
+    const fm = frontmatter(readFileSync(full, "utf8"));
+    if (fm == null) { errs.add(`Missing YAML frontmatter: ${rel}`); continue; }
+    if (!/^description:\s*\S/m.test(fm)) errs.add(`Frontmatter missing description: ${rel}`);
+    const declared = (fm.match(/^name:\s*(\S+)/m) ?? [])[1];
+    if (!declared) errs.add(`Skill frontmatter missing name: ${rel}`);
+    else if (declared !== name) errs.add(`Skill name '${declared}' does not match folder '${name}': ${rel}`);
+    errs.bump();
+  }
+}
+
+function testGeneratedSkills(root, errs) {
+  let canonical;
+  try { canonical = canonicalSkillFiles(root); } catch (e) { errs.add(e.message); return; }
+  const canonicalSkillPaths = new Set(
+    Object.values(canonical).map((m) => m.source).filter((s) => s.endsWith("/SKILL.md")),
+  );
+  const allowedGenerated = new Set();
+  for (const target of GENERATED_SKILL_TARGETS) {
+    const dir = join(root, target.dir);
+    const manifestRel = target.manifest;
+    const manifestPath = join(root, manifestRel);
+    if (!existsSync(manifestPath)) { errs.add(`Missing generated skill manifest: ${manifestRel}`); continue; }
+    let manifest;
+    try { manifest = JSON.parse(readFileSync(manifestPath, "utf8")); } catch (e) { errs.add(`Invalid JSON in ${manifestRel}: ${e.message}`); continue; }
+    if (manifest.generated_by !== "ste sync" || manifest.source_root !== SKILLS_ROOT || typeof manifest.files !== "object" || manifest.files === null) {
+      errs.add(`${manifestRel} is not a valid ste sync generated manifest`);
+      continue;
+    }
+    const listed = manifest.files;
+    for (const [rel, meta] of Object.entries(listed)) {
+      if (!meta || typeof meta.source !== "string" || typeof meta.sha256 !== "string") { errs.add(`${manifestRel}: invalid entry '${rel}'`); continue; }
+      if (!canonical[rel]) { errs.add(`${manifestRel}: stale entry '${rel}' (run node scripts/ste.mjs sync)`); continue; }
+      const src = canonical[rel];
+      if (meta.source !== src.source) errs.add(`${manifestRel}: source mismatch for '${rel}' (expected ${src.source})`);
+      if (meta.sha256 !== src.sha256) errs.add(`${manifestRel}: source hash changed for '${rel}' (run node scripts/ste.mjs sync)`);
+      const destRel = `${target.dir}/${rel}`;
+      const destPath = join(root, destRel);
+      if (!existsSync(destPath)) { errs.add(`Generated copy missing: ${destRel} (run node scripts/ste.mjs sync)`); continue; }
+      if (sha256File(destPath) !== src.sha256) errs.add(`Generated copy differs from source: ${destRel} (run node scripts/ste.mjs sync)`);
+      allowedGenerated.add(destRel);
+      errs.bump();
+    }
+    for (const rel of Object.keys(canonical)) {
+      if (!(rel in listed)) errs.add(`${manifestRel}: missing generated entry '${rel}' (run node scripts/ste.mjs sync)`);
+    }
+    const manifestFileRel = toPosix(relative(dir, manifestPath));
+    for (const f of dirFiles(root, target.dir)) {
+      if (f === manifestFileRel) continue;
+      if (!(f in listed)) errs.add(`Unregistered file in generated target: ${target.dir}/${f} (run node scripts/ste.mjs sync)`);
+    }
+    errs.bump();
+  }
+  for (const f of walkFiles(root)) {
+    if (f.split(sep).at(-1) !== "SKILL.md") continue;
+    const rel = toPosix(relative(root, f));
+    if (canonicalSkillPaths.has(rel) || allowedGenerated.has(rel)) continue;
+    errs.add(`Duplicate/unregistered SKILL.md (not canonical ${SKILLS_ROOT} and not a hash-verified generated copy): ${rel}`);
+    errs.bump();
+  }
+  const symlinks = new Set();
+  for (const relDir of [SKILLS_ROOT, ...GENERATED_SKILL_TARGETS.map((t) => t.dir)]) {
+    for (const s of listSymlinks(root, join(root, relDir))) symlinks.add(s);
+  }
+  for (const s of listSymlinks(root, root)) if (s.split(sep).at(-1) === "SKILL.md") symlinks.add(s);
+  for (const s of symlinks) {
+    errs.add(`Symlink not allowed in managed skill path: ${toPosix(relative(root, s))}`);
+    errs.bump();
+  }
+}
+
+const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.claude|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
 
 function isExampleSnapshot(rel, ref) {
+  if (ref === ".agents/skills.json") return true;
   return rel.startsWith("examples/") &&
     (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
 }
@@ -332,7 +460,7 @@ function testBudget(root, errs) {
 }
 
 function testInvariantsMandate(root, errs) {
-  const t = readText(root, ".opencode/skills/task-protocol/SKILL.md");
+  const t = readText(root, `${SKILLS_ROOT}/task-protocol/SKILL.md`);
   if (t == null) return;
   if (!t.includes("INVARIANTS-BEFORE-BUILDER") || !t.includes("invariant-cheatsheet.md")) {
     errs.add("task-protocol missing INVARIANTS-BEFORE-BUILDER mandate (must reference invariant-cheatsheet.md)");
@@ -523,6 +651,8 @@ function runCheck(root) {
   testRequired(root, errs);
   testJson(root, errs);
   testFrontmatter(root, errs);
+  testCanonicalSkills(root, errs);
+  testGeneratedSkills(root, errs);
   testInternalPaths(root, errs);
   testI18n(root, errs);
   testSteeredState(root, errs);
@@ -679,12 +809,53 @@ function runInit(srcRoot, target, force) {
   console.log("");
   console.log("Next steps:");
   console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
-  console.log("  2. OpenCode/omp: run /steer. Others: say 'Follow .opencode/skills/steer/SKILL.md'.");
+  console.log("  2. Run /steer if your harness exposes commands; otherwise say 'Follow .agents/skills/steer/SKILL.md'.");
   console.log("  3. Answer intake, then /plan -> /task -> build -> /verify.");
   const check = join(dest, "scripts/ste.mjs");
   if (existsSync(check)) {
     const r = spawnSync(process.execPath, [check, "check", dest], { stdio: "inherit" });
     if (r.status !== 0) { console.error(`ste-check failed in initialized project (exit ${r.status}).`); return 1; }
+  }
+  return 0;
+}
+
+// ---- sync (ADR-007) -------------------------------------------------------
+
+function runSync(root) {
+  let canonical;
+  try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
+  if (Object.keys(canonical).length === 0) { console.error(`sync: no skills found under ${SKILLS_ROOT}`); return 1; }
+  for (const target of GENERATED_SKILL_TARGETS) {
+    const destDir = join(root, target.dir);
+    const manifestFull = join(root, target.manifest);
+    let stale = [];
+    if (existsSync(manifestFull)) {
+      try { stale = Object.keys(JSON.parse(readFileSync(manifestFull, "utf8")).files ?? {}); } catch { /* overwritten below */ }
+    }
+    try {
+      mkdirSync(destDir, { recursive: true });
+      for (const [rel, meta] of Object.entries(canonical)) {
+        const dest = join(destDir, ...rel.split("/"));
+        mkdirSync(dirname(dest), { recursive: true });
+        copyFileSync(join(root, meta.source), dest);
+      }
+      const manifest = { generated_by: "ste sync", source_root: SKILLS_ROOT, files: canonical };
+      writeFileSync(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
+      for (const rel of stale) {
+        if (canonical[rel]) continue;
+        const p = join(destDir, ...rel.split("/"));
+        if (existsSync(p) && statSync(p).isFile()) rmSync(p);
+        let d = dirname(p);
+        while (d !== destDir && d.startsWith(destDir + sep) && existsSync(d) && readdirSync(d).length === 0) {
+          try { rmdirSync(d); } catch { break; }
+          d = dirname(d);
+        }
+      }
+    } catch (e) {
+      console.error(`sync: ${e.message}`);
+      return 1;
+    }
+    console.log(`sync: ${Object.keys(canonical).length} file(s) -> ${target.dir} (manifest ${target.manifest})`);
   }
   return 0;
 }
@@ -702,6 +873,10 @@ function main(argv) {
   if (cmd === "check") {
     const root = rest[0] ? resolve(rest[0]) : repoRoot;
     return runCheck(root);
+  }
+  if (cmd === "sync") {
+    const root = rest[0] ? resolve(rest[0]) : repoRoot;
+    return runSync(root);
   }
   if (cmd === "init") {
     const target = rest.find((a) => !a.startsWith("-"));
@@ -723,7 +898,7 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ste.mjs check [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ste.mjs check [root] | sync [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 

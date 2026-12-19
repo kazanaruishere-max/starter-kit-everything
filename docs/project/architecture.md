@@ -8,10 +8,10 @@ STE is a harness-neutral, contract-driven project operating system: the operator
 ## 2. Layers & Module Boundaries
 | Layer | Files | Responsibility |
 | :--- | :--- | :--- |
-| Control plane | `AGENTS.md`, `CLAUDE.md`, `opencode.json`, `.agents/skills.json`, `docs/harnesses.md` | Entry routing + thin harness adapters. No rules duplicated here. |
+| Control plane | `AGENTS.md`, `CLAUDE.md`, `opencode.json`, `.agents/skills/`, `docs/harnesses.md` | Entry routing + thin harness adapters. Skills canonical in `.agents/skills/` (ADR-007); `.claude/skills/` generated copies only. No rules duplicated here. |
 | SSOT contracts | `docs/project/*`, `VERIFY.md` | State, contract, invariants, clean-code limits, requirements, ownership, architecture, boundaries. |
-| Steering | `.opencode/skills/steer/`, `.opencode/commands/steer.md`, `docs/presets/*`, `docs/adr/*`, `docs/project/decision-log.md` | Turns operator intent into project configuration; logs every change. |
-| Execution | `.opencode/agents/*`, `.opencode/commands/*`, `.opencode/skills/*` | Roles (`lead`, `architect`, `research`, `security`, `verifier`, `builder`) and command workflows. |
+| Steering | `.agents/skills/steer/`, `.opencode/commands/steer.md`, `docs/presets/*`, `docs/adr/*`, `docs/project/decision-log.md` | Turns operator intent into project configuration; logs every change. |
+| Execution | `.opencode/agents/*`, `.opencode/commands/*`, `.agents/skills/*`, `docs/roles.md` | Roles (`lead`, `architect`, `research`, `security`, `verifier`, `builder`) and command workflows. |
 | Working memory | `.handoff/*` | Plans, task packets, research briefs, steering logs, session handoff. |
 | Integrity & i18n | `scripts/ste-check.ps1`, `docs/i18n/*` | Template validation; derived on-demand translations. |
 

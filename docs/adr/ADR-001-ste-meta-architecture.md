@@ -11,7 +11,7 @@ The forked base (`AeternaQT/aeterna-workflow-template` @ `910ddc5`) provides a s
 
 ## Decision
 1. **Retain the strict base contract** unchanged in spirit: envelope (`agent-contract.md §7`), tiers A/B/C, scope lock, traceability IDs, verification ladder, gate map, merge ban, no-secret rule, clean-code numeric limits.
-2. **Neutral core + thin adapters**: `AGENTS.md` + `docs/` are SSOT; OpenCode (`opencode.json` + `.opencode/`), Claude Code (`CLAUDE.md` pointer), Codex (`AGENTS.md` native), Antigravity (`.agents/skills.json` manifest), omp (consumes `.opencode`/`AGENTS.md`), generic fallback. Capability matrix in `docs/harnesses.md` with verified sources.
+2. **Neutral core + thin adapters**: `AGENTS.md` + `docs/` are SSOT; skills canonical in `.agents/skills/` (ADR-007); OpenCode (`opencode.json` + `.opencode/`), Claude Code (`CLAUDE.md` pointer), Codex (`AGENTS.md` native), Antigravity (`.agents/skills/` native), omp (consumes `.opencode`/`AGENTS.md`), generic fallback. Capability matrix in `docs/harnesses.md` with verified sources.
 3. **Steering layer**: `steer` skill + `/steer` command (legal only when `active_task: null`), `/status`, `builder` role, `steered` flag in `agent-state.md`, steering logs in `.handoff/steering/`, and `decision-log.md`. Re-steer supersedes, never erases.
 4. **Presets as documentation overlays**: one file per category (`docs/presets/*`) covering all software stacks with `custom` fallback. No generator, no dependency installs during steer, no invented commands.
 5. **Language policy**: canonical docs English; conversation mirrors operator; derived on-demand translations under `docs/i18n/<bcp47>/` with `derived_from`/`lang`/`synced_rev`; English wins.

@@ -4,7 +4,7 @@
 3. Target requirements exist in `docs/project/requirements.md`.
 
 ## Skills Injected
-{file:.opencode/skills/invariants/SKILL.md}
+{file:.agents/skills/invariants/SKILL.md}
 
 ## Procedure
 1. Invoke `architect` in read-only mode.

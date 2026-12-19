@@ -22,7 +22,7 @@ clone it, then open it in your agent CLI and say:
 | Harness | First command |
 | :--- | :--- |
 | OpenCode / omp | `/steer` |
-| Claude Code / Codex CLI / Antigravity / generic | **“Follow `.opencode/skills/steer/SKILL.md`”** |
+| Claude Code / Codex CLI / Antigravity / generic | **“Follow `.agents/skills/steer/SKILL.md`”** |
 
 Answer the short intake (goal, project type, stack, constraints, success criteria, non-goals, operator language).
 The agent applies one preset, writes `VERIFY.md`, invariants, architecture, requirements and a stack ADR,
@@ -79,7 +79,7 @@ Operator intent ─► /steer ─► preset overlay + SSOT docs ─► /plan + A
                      └─► .handoff/steering/STEER-*.md + docs/project/decision-log.md
 ```
 
-- **Neutral core** — `AGENTS.md` + `docs/` are the single source of truth for every harness. Adapters only point or register.
+- **Neutral core** — `AGENTS.md` + `docs/` are the single source of truth for every harness; canonical skills live in `.agents/skills/` (ADR-007). Adapters only point, register, or hold generated copies (`.claude/skills/`, created by `node scripts/ste.mjs sync`, hash-checked by `ste check`; no symlinks).
 - **Strict contract kept** — output envelope, safety tiers (A/B/C), scope lock (`allowed_paths`), traceability IDs, verification ladder, gate map, human-only merge.
 - **Steering, not scaffolding** — presets are documentation overlays; steering installs nothing and writes no production code.
 - **Two ways in** — new project via “Use this template” or `scripts/ste-init.ps1` / `scripts/ste-init.sh`.
@@ -92,7 +92,9 @@ Operator intent ─► /steer ─► preset overlay + SSOT docs ─► /plan + A
 ## Directory layout
 
 ```text
-AGENTS.md / CLAUDE.md / opencode.json / .agents/skills.json   # entrypoints + thin adapters
+AGENTS.md / CLAUDE.md / opencode.json   # entrypoints + thin adapters
+.agents/skills/        steer, mvp, promote, task-protocol, invariants, milestone-gate, verify, handoff (canonical, ADR-007)
+.claude/skills/        generated copies of .agents/skills (node scripts/ste.mjs sync)
 ste.config.json                                               # profile/preset/language/budget/gates SSOT
 VERIFY.md                                                     # toolchain + verification commands + gate map
 docs/
@@ -101,16 +103,16 @@ docs/
   adr/         ADR template + accepted decisions
   presets/     stack overlay router + 12 presets
   schemas/     ste.config.schema.json
+  roles.md     harness-neutral role map
   PROFILES.md  mvp vs production gate table
   harnesses.md verified harness capability matrix
   i18n/        locale policy + derived translations
 .opencode/
-  agents/      lead, architect, research, security, verifier, builder
-  commands/    steer, status, mvp, promote, plan, task, research, verify, handoff, refactor
-  skills/      steer, mvp, promote, task-protocol, invariants, milestone-gate, verify, handoff
+  agents/      lead, architect, research, security, verifier, builder (OpenCode adapters)
+  commands/    steer, status, mvp, promote, plan, task, research, verify, handoff, refactor (OpenCode wrappers)
 .handoff/      STATE.md, latest.md, plans/, tasks/, research/, steering/, evidence/, archive/
 examples/      runnable steered examples + steering transcript
-scripts/       ste.mjs (Node core: check/init/detect/secret-scan/audit/hooks/upgrade)
+scripts/       ste.mjs (Node core: check/sync/init/detect/secret-scan/audit/hooks/upgrade)
                + thin wrappers ste-check.ps1, ste-init.ps1, ste-init.sh
 hooks/         committed git hooks (core.hooksPath)
 ```
@@ -125,7 +127,7 @@ hooks/         committed git hooks (core.hooksPath)
 node scripts/ste.mjs check
 ```
 
-Read-only validator (required files, JSON manifests, skill frontmatter, internal path references, i18n headers, `TBD-PRESET` legality, always-loaded token budget, evidence for done tasks, claims table, profile checks). Run it after steering or after changing template-level files. CI runs it on ubuntu, macOS and Windows for every PR, plus the example project's tests.
+Read-only validator (required files, JSON manifests, canonical skill root + generated-copy hashes, skill/agent frontmatter, internal path references, i18n headers, `TBD-PRESET` legality, always-loaded token budget, evidence for done tasks, claims table, profile checks). After editing `.agents/skills/`, run `node scripts/ste.mjs sync` first. Run `ste check` after steering or after changing template-level files. CI runs it on ubuntu, macOS and Windows for every PR, plus the example project's tests.
 
 ## Contributing
 

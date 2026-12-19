@@ -7,7 +7,7 @@ Read in order:
 1. `AGENTS.md`
 2. `.handoff/STATE.md` (only mandatory start read)
 3. The active task packet named in `STATE.md`, if any
-4. If `steered: false` and doing project work: `.opencode/skills/steer/SKILL.md`
+4. If `steered: false` and doing project work: `.agents/skills/steer/SKILL.md`
 
 Load `docs/project/invariant-cheatsheet.md` (invariants) before builder work.
 

@@ -1,7 +1,7 @@
 # i18n Policy — Canonical English, Derived Translations
 
 ## Rules
-1. **English is canonical** for all technical SSOT docs: `AGENTS.md`, `VERIFY.md`, `docs/project/*`, `docs/adr/*`, `docs/presets/*`, `docs/harnesses.md`, `.opencode/skills/*`, `.opencode/commands/*`, `.opencode/agents/*`.
+1. **English is canonical** for all technical SSOT docs: `AGENTS.md`, `VERIFY.md`, `docs/project/*`, `docs/adr/*`, `docs/presets/*`, `docs/harnesses.md`, `.agents/skills/*`, `docs/roles.md`, `.opencode/commands/*`, `.opencode/agents/*`.
 2. **Conversation language** follows the operator. `docs/project/agent-state.md` holds `operator_language` (`auto` = mirror the operator) and `canonical_language: en`. Agents reply in the operator's language; SSOT files stay English unless the operator explicitly asks for a translated copy.
 3. **Derived translations** live under `docs/i18n/<bcp47-locale>/` mirroring the source path (example: `docs/i18n/id/README.md` for `README.md`). Each derived file MUST start with:
    ```yaml

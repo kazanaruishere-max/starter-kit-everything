@@ -9,7 +9,7 @@ Illustrative first-run transcript. Names and answers are illustrative; the steps
 /steer
 
 # Claude Code / Codex CLI / Antigravity / generic
-Follow .opencode/skills/steer/SKILL.md
+Follow .agents/skills/steer/SKILL.md
 ```
 
 ## 2. Agent checks state
