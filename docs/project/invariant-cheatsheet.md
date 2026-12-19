@@ -2,15 +2,20 @@
 
 This document is the **Single Source of Truth** for all non-negotiable project constants, architectural boundaries, and operational limits. Agents are strictly forbidden from altering these values without written approval from the Lead Architect / Human Operator.
 
+## 0. Placeholder Policy
+- `TBD-PRESET` marks a value that `/steer` must fill from the chosen preset.
+- While `steered: false` (template state), `TBD-PRESET` markers are legal.
+- Once `steered: true`, any remaining `TBD-PRESET` placeholder in `VERIFY.md` or this file fails `scripts/ste-check.ps1` and blocks `GATE-ARCH` from `PASSED`.
+
 ---
 
 ## 1. Core Operational & Performance Limits
 
 | Parameter | Official Value | Tolerance | Notes / Reference |
 | :--- | :---: | :---: | :--- |
-| **Max API / Job Timeout** | `<set value>` | 0% | e.g., `5000ms` |
-| **Max Retry Attempts** | `<set value>` | 0 | e.g., `3` with exponential backoff |
-| **Max Payload / Batch Size** | `<set value>` | 0 | e.g., `10MB` / `1000 rows` |
+| **Max API / Job Timeout** | `TBD-PRESET` | 0% | Set by `/steer` (e.g. `5000ms`) |
+| **Max Retry Attempts** | `TBD-PRESET` | 0 | Set by `/steer` (e.g. `3` with exponential backoff) |
+| **Max Payload / Batch Size** | `TBD-PRESET` | 0 | Set by `/steer` (e.g. `10MB` / `1000 rows`) |
 | **Test Determinism** | `100%` | 0% | Fixed seeds, zero live network calls in unit tests |
 
 ---
@@ -24,6 +29,16 @@ This document is the **Single Source of Truth** for all non-negotiable project c
 
 ---
 
-## 3. Project-Specific Invariants
+## 3. Steering & Template Invariants
 
-*(Add your domain-specific invariants here—e.g. financial precision rules, SLA thresholds, compliance constraints, or state machine transitions.)*
+- **English SSOT**: Canonical technical docs are English; derived translations (`docs/i18n/`) never override them.
+- **Neutral Core**: Harness adapters only point to `AGENTS.md` / `docs/`; never duplicate contract rules in adapter files.
+- **Steer Gate**: Steering is legal only while `active_task: null`; a task packet requires `steered: true`.
+- **Supersede, Never Erase**: Accepted ADRs are immutable; later decisions supersede via a new ADR and a steering log entry.
+- **Traceable Change**: Every steer/re-steer writes `.handoff/steering/STEER-*.md` and a `decision-log.md` row.
+
+---
+
+## 4. Project-Specific Invariants
+
+Add domain-specific invariants here via `/steer` and `/plan` (e.g., financial precision rules, SLA thresholds, compliance constraints, state machine transitions).

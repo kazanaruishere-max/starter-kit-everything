@@ -21,8 +21,9 @@ Convert approved designs into **one self-contained task packet** executable by a
 
 ## 3. Definition of Ready (DoR)
 A task packet is `READY` only if:
+- `docs/project/agent-state.md` has `steered: true`.
 - `task_id`, `tier`, `target_milestone`, `target_branch`, `base_commit` are filled.
-- `base_commit` is an ancestor of `HEAD`.
+- `base_commit` is a real commit SHA and an ancestor of `HEAD` (never `null`/`"HEAD"`).
 - `allowed_paths` is an explicit whitelist (`<= 3` files, `< 300` diff lines).
 - `Forbidden Scope`, `RTM`, `Hard Invariants`, and `Acceptance Commands` are specified.
 - Zero credentials, tokens, or private data appear in the packet.

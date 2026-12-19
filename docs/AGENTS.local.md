@@ -1,0 +1,12 @@
+# AGENTS.local — Starter Kit Everything (STE) Local Decisions
+
+Project-local decisions for this repository. Not part of the global charter.
+
+- **Repo identity:** fork of `AeternaQT/aeterna-workflow-template` (commit `910ddc5`) under `kazanaruishere-max/starter-kit-everything`; remotes: `origin` = fork, `upstream` = original template.
+- **Mode:** this repo is the template itself. `agent-state.md` stays `steered: false`, `preset: unset`, `active_task: null`. Do not steer this repo as a project unless intentionally forking it into a new project.
+- **Language:** canonical docs English; conversation mirrors operator (Indonesian for current operator); derived translations on demand under `docs/i18n/<locale>/` (example `docs/i18n/id/README.md`).
+- **Validator:** `pwsh -NoProfile -File scripts/ste-check.ps1` must exit 0 after any template change. Read-only; no network; never kills processes.
+- **Placeholder policy:** `TBD-PRESET` legal only while `steered: false`; checked in `VERIFY.md` and `docs/project/invariant-cheatsheet.md`.
+- **Harness policy:** core = `AGENTS.md` + `docs/`; adapters thin (`opencode.json`/`.opencode/`, `CLAUDE.md`, `.agents/skills.json`); sources + access dates in `docs/harnesses.md`. Re-verify official docs before adapter edits.
+- **Git policy:** branch `feat/ste-v1` for STE v1; human merges PRs; no `git merge`/`gh pr merge` by agents; do not push to `upstream` without explicit operator instruction.
+- **Ops:** never touch 9router (port 20128); temp dry-runs live under the opencode temp dir and are deleted after use.

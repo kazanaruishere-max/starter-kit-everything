@@ -1,6 +1,6 @@
 # Autonomous Builder Task Packet Template
 
-Canonical template for `task-protocol`. Used by builders from any harness (Claude Code, Codex CLI, OpenCode, Antigravity CLI, or generic). All sections must be completed before status is set to `READY`.
+Canonical template for `task-protocol`. Used by builders from any harness (Claude Code, Codex CLI, OpenCode, Antigravity, omp, or generic). All sections must be completed before status is set to `READY`. The project must be steered (`steered: true`) and `base_commit` must be a real commit SHA (from `git rev-parse HEAD`), never `null` or `"HEAD"`.
 
 ---
 
@@ -18,7 +18,7 @@ metadata:
   covers_req: [REQ-<DOM>-<NUM>]
   depends_on: []
   base_commit: <commit_hash>
-  builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | generic
+  builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | omp | generic
   status: READY | DRAFT | BLOCKED
 
 ---

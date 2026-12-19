@@ -1,6 +1,7 @@
 ## Preconditions
-1. Any external claims or unknowns have already been researched in `.handoff/research/`.
-2. Target requirements exist in `docs/project/requirements.md`.
+1. `steered: true` in `docs/project/agent-state.md` (otherwise run `/steer` first).
+2. Any external claims or unknowns have already been researched in `.handoff/research/`.
+3. Target requirements exist in `docs/project/requirements.md`.
 
 ## Skills Injected
 {file:.opencode/skills/invariants/SKILL.md}

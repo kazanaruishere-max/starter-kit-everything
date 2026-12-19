@@ -1,6 +1,7 @@
 ## Preconditions
-1. Approved plan or ADR exists in `.handoff/plans/` or `docs/project/`.
-2. `docs/project/agent-state.md` has been checked for current `base_commit`.
+1. `steered: true` in `docs/project/agent-state.md` (otherwise run `/steer` first).
+2. Approved plan or ADR exists in `.handoff/plans/` or `docs/project/`.
+3. `docs/project/agent-state.md` has been checked for current `base_commit` (must be a real commit SHA, never `null`/`"HEAD"`).
 
 ## Skills Injected
 {file:.opencode/skills/task-protocol/SKILL.md}

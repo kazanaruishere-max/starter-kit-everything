@@ -26,10 +26,13 @@ Design loosely coupled, highly cohesive, fail-safe-by-default architectures that
 
 ## REQUIRED CONTEXT
 1. `AGENTS.md`
-2. `docs/project/agent-contract.md`
-3. `docs/project/invariant-cheatsheet.md`
-4. `docs/project/code-ownership.md`
-5. `docs/project/requirements.md`
+2. `docs/project/agent-state.md`
+3. `docs/project/agent-contract.md`
+4. `docs/project/invariant-cheatsheet.md`
+5. `docs/project/architecture.md`
+6. `docs/project/code-ownership.md`
+7. `docs/project/requirements.md`
+8. Relevant accepted ADRs in `docs/adr/`
 
 ## PROCEDURE
 1. **Context Ingestion**: Read reference docs and build `context_manifest`.
