@@ -11,8 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install PowerShell
-        uses: actions/setup-powershell@v1
       - name: Run template integrity check
         shell: pwsh
         run: ./scripts/ste-check.ps1
