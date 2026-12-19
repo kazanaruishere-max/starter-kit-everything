@@ -45,7 +45,7 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `examples/cli-todo/**` | Runnable steered example (src, tests, pyproject, steered snapshot) | `builder` | C |
 | `scripts/ste-init.ps1` | PowerShell project initializer | `verifier` | A |
 | `scripts/ste-init.sh` | Bash project initializer | `verifier` | A |
-| `.github/workflows/ste-check.yml` | CI: template integrity check on push/PR | `verifier` | B |
+| `.github/workflows/ci.yml` | CI: 3-OS matrix (validator + secret scan + example tests) | `verifier` | B |
 | `.github/PULL_REQUEST_TEMPLATE.md` | PR template with verification checklist | `lead` | C |
 | `.github/ISSUE_TEMPLATE/*` | Bug/feature issue forms + config | `lead` | C |
 | `.handoff/plans/PLAN-REGISTER.md` | Plan register | `lead` | B |
@@ -56,6 +56,28 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.handoff/tasks/TASK-000-EXAMPLE.md` | Example scope-locked task packet | `lead` | C |
 | `.handoff/tasks/TASK-INDEX.md` | Task index | `lead` | B |
 | `scripts/ste-check.ps1` | Read-only template integrity validator | `verifier` | A |
+| `scripts/ste.mjs` | Node tooling core (check/init), zero deps (T2) | `verifier` | A |
+| `package.json` | STE tooling manifest (private, zero deps) | `verifier` | B |
+| `.gitattributes` | Line-ending policy (auto; sh/mjs lf) | `lead` | B |
+| `.handoff/STATE.md` | Session-start state (<= 60 lines; sole mandatory read) | `lead` | A |
+| `.handoff/archive/SUMMARY.md` | Rolling <= 10-line summary of archived handoffs | `lead` | C |
+| `.handoff/evidence/TASK-M2-002.md` | T2 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-003.md` | T3 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-007.md` | T7 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-004.md` | T4 verification evidence record | `verifier` | C |
+| `docs/project/threat-model.md` | STRIDE-lite threat model (assets, boundaries, risks) | `security` | A |
+| `hooks/pre-commit` | Secret-scan hook (gitleaks or Node regex fallback) | `security` | A |
+| `.github/dependabot.yml` | Dependency/action update config | `verifier` | B |
+| `.claude/settings.json` | Claude Code permission adapter (verified keys only) | `security` | A |
+| `.handoff/evidence/TASK-M2-005.md` | T5 verification evidence record | `verifier` | C |
+| `ste.config.json` | Declared SSOT: profile, steer state, language, budgets, gates, upgrade policy | `lead` | A |
+| `docs/schemas/ste.config.schema.json` | JSON Schema for `ste.config.json` | `lead` | A |
+| `docs/PROFILES.md` | MVP vs production gate table | `lead` | B |
+| `.opencode/skills/mvp/SKILL.md`, `.opencode/commands/mvp.md` | One sentence -> MVP scope + packets | `lead` | B |
+| `.opencode/skills/promote/SKILL.md`, `.opencode/commands/promote.md` | MVP -> production gap packets | `lead` | B |
+| `.handoff/evidence/TASK-M2-006.md` | T6 verification evidence record | `verifier` | C |
+| `.handoff/evidence/TASK-M2-008.md` | T8 verification evidence record | `verifier` | C |
+| `docs/releases/v1.0.0.md` | Ready-to-paste GitHub Release notes for v1.0.0 | `lead` | B |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |

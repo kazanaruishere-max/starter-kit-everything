@@ -35,6 +35,12 @@ This document defines mandatory hard constraints for all AI agents and subagents
 4. Re-steer supersedes, never erases: accepted ADRs are immutable; a new ADR supersedes them.
 5. A task packet is only authorizable when `steered: true`.
 
+### 1.3 Context Budget
+1. At session start read ONLY `.handoff/STATE.md` (plus `AGENTS.md`, always loaded as the entrypoint).
+2. `STATE.md` <= 60 lines; `AGENTS.md` <= 100 lines; adapter files (`CLAUDE.md`, `GEMINI.md`) <= 20 lines and pointer-only.
+3. Always-loaded total (AGENTS + adapter + STATE + harness instruction payload) <= 2,000 tokens (`chars/4`), enforced by `scripts/ste.mjs check` with per-file measurements.
+4. Load skills and detailed docs on demand (progressive disclosure); never duplicate a rule across files.
+
 ---
 
 ## 2. Evidence Rule & No-Guessing
@@ -45,6 +51,8 @@ This document defines mandatory hard constraints for all AI agents and subagents
    - Document section (`architecture.md §3.3`), OR
    - Verbatim terminal command output.
 3. If two documents contradict each other, do NOT pick one silently—record in `contradictions` and set `status: NEEDS_DECISION`.
+4. Every task marked done MUST have `.handoff/evidence/<task-id>.md` with the command, exit code, raw output tail, timestamp, and commit SHA. `scripts/ste.mjs check` enforces this.
+5. Dependency/version claims MUST come from a lockfile or the package registry, never from memory.
 
 ---
 
@@ -167,3 +175,15 @@ next_action: "Concrete next step"
 2. It MUST exit 0 after any change to template-level files (enforced as a template-level check in `VERIFY.md`).
 3. `TBD-PRESET` placeholders are legal while `steered: false`; any remaining placeholder in `VERIFY.md` or `docs/project/invariant-cheatsheet.md` when `steered: true` is a failure.
 4. `scripts/ste-check.ps1` is read-only: it never edits files, never touches the network, and never kills processes.
+
+---
+
+## 11. Enforced vs Advisory
+
+**Enforced by `scripts/ste.mjs check` (mechanical):**
+required files · JSON manifests · skill/agent frontmatter · internal path references · i18n headers · `steered`/`TBD-PRESET` legality · always-loaded token budget and line caps (AGENTS/adapter/STATE) · `latest.md`/`STATE.md` line caps · task-packet fence length · `INVARIANTS-BEFORE-BUILDER` mandate · evidence file for every done task · Claims→Evidence table in handoff · `TBD-VERIFY` in production profile.
+
+**Advisory (agent obedience; mandatory but not script-checkable):**
+scope lock (`allowed_paths`) · merge ban · envelope format · tier classification · honest raw output · no secrets in prose · exact command selection per stack · permission-mapping semantics · harness doc re-verification before adapter changes · “never trust builder summary” in review.
+
+Advisory rules are still binding for agents; they are listed so nobody assumes a script enforces them.
