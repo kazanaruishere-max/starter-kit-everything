@@ -1,6 +1,6 @@
 # Autonomous Builder Contract
 
-Operational execution contract for autonomous builders from any CLI harness (Claude Code, Codex CLI, OpenCode, Antigravity CLI, or generic). Root `AGENTS.md` is the neutral entrypoint; this document holds the operational details.
+Operational execution contract for autonomous builders from any CLI harness (Claude Code, Codex CLI, OpenCode, Antigravity, omp, or generic). Root `AGENTS.md` is the neutral entrypoint; this document holds the operational details. Per-harness entry files and discovery are kept in `docs/harnesses.md`.
 
 ---
 
@@ -8,20 +8,21 @@ Operational execution contract for autonomous builders from any CLI harness (Cla
 
 | CLI | Entry File | Notes |
 | :--- | :--- | :--- |
-| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Use `CLAUDE.md` as pointer. |
-| Codex CLI | `AGENTS.md` | Follow root contract. |
-| OpenCode | `AGENTS.md` + `opencode.json` | Skills allowed via `opencode.json`. |
-| Antigravity CLI | `AGENTS.md` | Treat as primary contract. |
+| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Pointer only; skills may be read from `.opencode/skills/` as fallback docs. |
+| Codex CLI | `AGENTS.md` | Codex reads `AGENTS.md` natively (project + global scope). |
+| OpenCode | `AGENTS.md` + `opencode.json` | Full skills, agents, commands via `.opencode/`. |
+| Antigravity | `AGENTS.md` (+ `.agents/skills.json`) | Reads `AGENTS.md`; skills manifest exposes `.opencode/skills/`. |
+| omp | `AGENTS.md` (+ `.opencode/`, `CLAUDE.md`) | omp discovers project `.opencode`/`.claude`/`.agents` and `AGENTS.md`. |
 | Generic | `AGENTS.md` | If unable to read files or run commands -> `BLOCKED`. |
 
 ### 1.1 Universal Skill Binding
-Canonical task protocol: `task-protocol` (`.opencode/skills/task-protocol/SKILL.md`).
+Canonical task protocol: `task-protocol` (`.opencode/skills/task-protocol/SKILL.md`). Steering protocol: `steer` (`.opencode/skills/steer/SKILL.md`).
 
 Builders MUST declare one of:
 ```yaml
 skills_loaded: ["task-protocol", "invariants"]
 fallback_docs_read: []
-builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | generic
+builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | omp | generic
 ```
 Or if no skill system exists:
 ```yaml
@@ -52,11 +53,12 @@ If `active_task: null`, builder MUST NOT write code—read-only audit or stop.
 
 ## 3. Pre-Flight Gate
 
-1. Run `git merge-base --is-ancestor <base_commit> HEAD`. If non-zero -> `BLOCKED`.
-2. Verify `allowed_paths` in state/task packet.
-3. If needed files are outside `allowed_paths` -> `NEEDS_DECISION`.
-4. If prerequisite gates are not `PASSED` -> `BLOCKED`.
-5. If documents contradict -> `NEEDS_DECISION`.
+1. Confirm `steered: true` in `docs/project/agent-state.md`; otherwise run the `steer` skill or report `NEEDS_DECISION`.
+2. Require `base_commit` to be a real commit SHA (never `null` or the literal `"HEAD"`), then run `git merge-base --is-ancestor <base_commit> HEAD`. If non-zero -> `BLOCKED`.
+3. Verify `allowed_paths` in state/task packet.
+4. If needed files are outside `allowed_paths` -> `NEEDS_DECISION`.
+5. If prerequisite gates are not `PASSED` -> `BLOCKED`.
+6. If documents contradict -> `NEEDS_DECISION`.
 
 ---
 

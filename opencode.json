@@ -16,6 +16,7 @@
       "milestone-gate": "allow",
       "verify": "allow",
       "handoff": "allow",
+      "steer": "allow",
       "security-review": "allow",
       "diagnose": "allow",
       "tdd-workflow": "allow",
@@ -27,6 +28,14 @@
     }
   },
   "command": {
+    "steer": {
+      "description": "Turn operator intent into project configuration: intake, preset overlay, SSOT rewrite, steering log",
+      "template": "{file:.opencode/commands/steer.md}\n\n$ARGUMENTS"
+    },
+    "status": {
+      "description": "Show project/preset state, gates, active task, risks, and next action (read-only)",
+      "template": "{file:.opencode/commands/status.md}\n\n$ARGUMENTS"
+    },
     "plan": {
       "description": "Create architectural and module implementation plans",
       "template": "{file:.opencode/commands/plan.md}\n\n$ARGUMENTS",

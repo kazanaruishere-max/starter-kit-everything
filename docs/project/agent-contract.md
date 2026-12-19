@@ -15,17 +15,25 @@ This document defines mandatory hard constraints for all AI agents and subagents
 3. If required documents are missing or anomalous, do NOT guess—set `status: BLOCKED` and list questions in `open_questions`.
 
 ### 1.1 Universal Capability & Skill Binding (Harness-Agnostic)
-1. Applies to any agentic CLI: Claude Code, Codex CLI, DeepSeek harness, Antigravity CLI, OpenCode, or generic.
-2. Canonical task protocol is `task-protocol`.
-3. If your harness supports skills, load required skills on Turn 1 (`task-protocol`, `invariants`, `milestone-gate`, `verify`, `handoff`).
+1. Applies to any agentic CLI: Claude Code, Codex CLI, DeepSeek harness, Antigravity, OpenCode, omp, or generic.
+2. Canonical task protocol is `task-protocol`. Steering protocol is `steer`.
+3. If your harness supports skills, load required skills on Turn 1 (`task-protocol`, `invariants`, `milestone-gate`, `verify`, `handoff`, and `steer` while unsteered).
 4. If your harness does NOT support skills, read the equivalent `.opencode/skills/*/SKILL.md` and `docs/project/` files as plain text.
 5. Every builder report MUST declare:
    ```yaml
    skills_loaded: [...]
    fallback_docs_read: [...]
-   builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | generic
+   builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | omp | generic
    ```
 6. Never claim to have loaded a skill unavailable in your harness. Omitting this declaration marks the output `BLOCKED`.
+7. Harness adapters are listed in `docs/harnesses.md`; they are thin pointers/manifests and never restate contract rules.
+
+### 1.2 Steering Gate (Project Setup)
+1. `steered: false` in `docs/project/agent-state.md` means the project SSOT is still the unsteered template. Any `/plan`, `/task`, or build request MUST first run the `steer` skill (or be rejected with `NEEDS_DECISION`).
+2. Steering is legal only while `active_task: null`. It writes project-owned docs (`VERIFY.md`, `docs/project/*`, `docs/adr/*`, `.handoff/steering/*`) and never production source or dependencies.
+3. Every steer/re-steer appends a log in `.handoff/steering/` and a row in `docs/project/decision-log.md`. Recorded operator intent outranks agent assumptions; it never overrides this contract or `invariant-cheatsheet.md`.
+4. Re-steer supersedes, never erases: accepted ADRs are immutable; a new ADR supersedes them.
+5. A task packet is only authorizable when `steered: true`.
 
 ---
 
@@ -48,6 +56,7 @@ This document defines mandatory hard constraints for all AI agents and subagents
    - `TEST-<MODULE>-<NUM>`
    - `GATE-<MILESTONE>`
    - `ADR-<NUM>`
+   - `STEER-<YYYYMMDD>-<slug>` (steering log)
 2. Every requirement in scope must have a disposition: `COVERED`, `DEFERRED` (with rationale), or `REJECTED` (with rationale).
 
 ---
@@ -132,3 +141,29 @@ side_effects:
 
 next_action: "Concrete next step"
 ```
+
+---
+
+## 8. Language Policy & i18n
+
+1. Canonical technical docs are English (`docs/project/`, `VERIFY.md`, `.opencode/skills/`, `docs/harnesses.md`, `docs/presets/`).
+2. Agents reply in the operator's language (`operator_language: auto` mirrors the operator).
+3. Derived translations live under `docs/i18n/<bcp47-locale>/` and MUST declare YAML header fields `derived_from`, `lang`, `synced_rev`. English wins every conflict. Translations never duplicate SSOT rules; they translate and link.
+4. Translations are generated on demand; do not bulk-translate the repo.
+
+---
+
+## 9. Harness Neutrality
+
+1. `AGENTS.md` + `docs/` are the single source of truth for rules. Harness adapters (`.opencode/`, `.agents/`, `CLAUDE.md`, etc.) are thin pointers or discovery manifests and MUST NOT restate contract rules.
+2. `docs/harnesses.md` records the verified entry files, skill discovery, and fallback behavior per harness.
+3. A harness without skill support reads `.opencode/skills/*/SKILL.md` + `docs/project/*` as plain text and declares `fallback_docs_read`.
+
+---
+
+## 10. Template Integrity
+
+1. `pwsh -NoProfile -File scripts/ste-check.ps1` validates required files, JSON manifests, skill frontmatter, internal path references, `TBD-PRESET` markers, and template state.
+2. It MUST exit 0 after any change to template-level files (enforced as a template-level check in `VERIFY.md`).
+3. `TBD-PRESET` placeholders are legal while `steered: false`; any remaining placeholder in `VERIFY.md` or `docs/project/invariant-cheatsheet.md` when `steered: true` is a failure.
+4. `scripts/ste-check.ps1` is read-only: it never edits files, never touches the network, and never kills processes.

@@ -15,7 +15,7 @@ Quantitative code quality standards and behavior-preserving refactoring rules. A
 
 ## 2. Language & Linter Standards
 
-Customize for your active stacks:
+Numeric limits in §1 are fixed. Stack-specific linter/type rules are added by `/steer` from the selected `docs/presets/<preset>.md`; until then the baseline below applies:
 - **Lint & Format**: Must pass 100% with zero warnings (`ruff`, `eslint`, `clippy -D warnings`, `gofmt`/`go vet`).
 - **Strict Typing**: Explicit type annotations on all public functions and interfaces.
 - **Immutability**: Prefer immutable DTOs/records (`@dataclass(frozen=True)`, `readonly`, etc.).
