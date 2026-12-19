@@ -31,6 +31,10 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `docs/AGENTS.local.md` | Project-local operational decisions for the STE template repo | `lead` | B |
 | `docs/i18n/README.md` | Language policy and derived-translation header rules | `lead` | B |
 | `docs/i18n/id/README.md` | Derived Indonesian README (example translation) | `lead` | C |
+| `docs/i18n/zh-CN/README.md` | Derived Simplified Chinese README summary | `lead` | C |
+| `docs/i18n/ar/README.md` | Derived Arabic README summary | `lead` | C |
+| `docs/mcp.md` | Opt-in MCP server guide (pinned, disabled by default) + audit rules | `security` | B |
+| `mcp.example.json` | Inert MCP template validated by `ste check` (never auto-enabled) | `security` | A |
 | `docs/presets/README.md` | Preset router and selection rules | `lead` | B |
 | `docs/presets/*.md` | Stack overlay presets (12 files: generic, fullstack-web, frontend-web, backend-api, mobile, desktop, data-ml-ai, cli-library, automation-devops, game-interactive, systems-embedded, custom) | `lead` | B |
 | `.opencode/agents/*.md` | OpenCode adapters for role definitions: lead, architect, research, security, verifier, builder | `lead` | A |

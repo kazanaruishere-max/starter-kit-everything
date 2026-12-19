@@ -27,6 +27,9 @@
     "lint": null,
     "typecheck": null
   },
+  "mcp": {
+    "pinned": "@upstash/context7-mcp@4.9.15"
+  },
   "upgrade": {
     "sourceRef": "upstream/main",
     "operatorOwned": [
