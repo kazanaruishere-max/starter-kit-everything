@@ -22,10 +22,23 @@ jobs:
           fetch-depth: 0
       - name: Run template integrity check (Node core)
         run: node scripts/ste.mjs check
-      - name: Secret scan
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+      - name: Install gitleaks
+        shell: bash
+        run: |
+          version=8.30.1
+          case "$RUNNER_OS" in
+            Linux) asset="gitleaks_${version}_linux_x64.tar.gz" ;;
+            macOS) asset="gitleaks_${version}_darwin_arm64.tar.gz" ;;
+            Windows) asset="gitleaks_${version}_windows_x64.tar.gz" ;;
+          esac
+          gh release download "v${version}" --repo gitleaks/gitleaks --pattern "$asset" --dir "$RUNNER_TEMP/gl"
+          mkdir -p "$RUNNER_TEMP/gl/bin"
+          tar -xzf "$RUNNER_TEMP/gl/$asset" -C "$RUNNER_TEMP/gl/bin"
+          echo "$RUNNER_TEMP/gl/bin" >> "$GITHUB_PATH"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Secret scan (gitleaks, full history)
+        run: gitleaks git --redact --verbose .
 
   example-cli-todo:
     strategy:
