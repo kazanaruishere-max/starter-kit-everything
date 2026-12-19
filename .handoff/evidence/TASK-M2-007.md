@@ -3,9 +3,9 @@
 - **Task:** TASK-M2-007 (anti-hallucination enforcement)
 - **Date:** 2026-12-19
 - **Base:** `aa13deb` (feat/m2-token-state)
-- **commit:** aa13deb
-- **exit:** 0
-- **timestamp:** 2026-12-19T00:00:00Z
+- exit: 0
+- timestamp: 2026-12-19T10:40:00Z
+- commit: adadfc2
 
 ## Acceptance output (raw tail)
 
