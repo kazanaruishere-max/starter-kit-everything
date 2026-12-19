@@ -1,7 +1,7 @@
 ## Skills Injected
-{file:.opencode/skills/promote/SKILL.md}
-{file:.opencode/skills/milestone-gate/SKILL.md}
-{file:.opencode/skills/invariants/SKILL.md}
+{file:.agents/skills/promote/SKILL.md}
+{file:.agents/skills/milestone-gate/SKILL.md}
+{file:.agents/skills/invariants/SKILL.md}
 
 ## Procedure
 1. Confirm MVP evidence exists in `.handoff/evidence/` and read the current profile.

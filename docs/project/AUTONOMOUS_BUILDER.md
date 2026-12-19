@@ -8,15 +8,15 @@ Operational execution contract for autonomous builders from any CLI harness (Cla
 
 | CLI | Entry File | Notes |
 | :--- | :--- | :--- |
-| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Pointer only; skills may be read from `.opencode/skills/` as fallback docs. |
+| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Pointer only; skills generated into `.claude/skills/` (`ste sync`, hash-checked) or read from `.agents/skills/` as fallback docs. |
 | Codex CLI | `AGENTS.md` | Codex reads `AGENTS.md` natively (project + global scope). |
-| OpenCode | `AGENTS.md` + `opencode.json` | Full skills, agents, commands via `.opencode/`. |
-| Antigravity | `AGENTS.md` (+ `.agents/skills.json`) | Reads `AGENTS.md`; skills manifest exposes `.opencode/skills/`. |
+| OpenCode | `AGENTS.md` + `opencode.json` | Full skills, agents, commands via `.opencode/` adapter; canonical skills in `.agents/skills/`. |
+| Antigravity | `AGENTS.md` (+ `.agents/skills/`) | Reads `AGENTS.md`; native skills from `.agents/skills/`. |
 | omp | `AGENTS.md` (+ `.opencode/`, `CLAUDE.md`) | omp discovers project `.opencode`/`.claude`/`.agents` and `AGENTS.md`. |
 | Generic | `AGENTS.md` | If unable to read files or run commands -> `BLOCKED`. |
 
 ### 1.1 Universal Skill Binding
-Canonical task protocol: `task-protocol` (`.opencode/skills/task-protocol/SKILL.md`). Steering protocol: `steer` (`.opencode/skills/steer/SKILL.md`).
+Canonical task protocol: `task-protocol` (`.agents/skills/task-protocol/SKILL.md`). Steering protocol: `steer` (`.agents/skills/steer/SKILL.md`).
 
 Builders MUST declare one of:
 ```yaml
@@ -28,7 +28,7 @@ Or if no skill system exists:
 ```yaml
 skills_loaded: []
 fallback_docs_read:
-  - ".opencode/skills/task-protocol/SKILL.md"
+  - ".agents/skills/task-protocol/SKILL.md"
   - "docs/project/AUTONOMOUS_BUILDER.md"
   - "VERIFY.md"
 builder_harness: <harness>

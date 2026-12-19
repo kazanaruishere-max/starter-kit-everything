@@ -24,7 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Added
 - Steering layer: `steer` skill, `/steer`, `/status`, `builder` role, `steered`/`preset` state, steering logs, decision log, risk register.
 - 12 stack presets (`docs/presets/`) with `custom` fallback.
-- Verified harness matrix (`docs/harnesses.md`) for OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic; `.agents/skills.json` manifest.
+- Verified harness matrix (`docs/harnesses.md`) for OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic; Antigravity skills manifest (later retired by ADR-007 in favour of native `.agents/skills`).
 - i18n policy with derived-translation headers; Indonesian example (`docs/i18n/id/README.md`).
 - ADR template + ADR-001 (STE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.

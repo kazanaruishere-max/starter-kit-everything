@@ -13,3 +13,4 @@ One row per architectural or steering decision. Accepted ADRs are immutable; lat
 | `ADR-004` | 2026-12-19 | Security | gitleaks in CI (SHA-pinned); Node-regex pre-commit fallback + warning | `docs/adr/ADR-004-secret-scanning.md` |
 | `ADR-005` | 2026-12-19 | Security | Harness permissions: verified-only shipping (URL+date), else UNVERIFIED | `docs/adr/ADR-005-harness-permissions.md` |
 | `STEER-20261219-ste-harden` | 2026-12-19 | Steering | Hardening decisions 1A/2A/3A/4A; order T1→T2→T3→T7→T4→T5→T6→T8 | `.handoff/steering/STEER-20261219-ste-harden.md` |
+| `ADR-007` | 2026-12-19 | Architecture | Neutral skill home: `.agents/skills/` canonical, no symlinks, `ste sync` generated copies hash-checked by `ste check` | `docs/adr/ADR-007-neutral-skill-home.md` |

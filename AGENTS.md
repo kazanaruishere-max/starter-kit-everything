@@ -6,7 +6,7 @@ Harness-neutral entrypoint for any agentic CLI (OpenCode, Claude Code, Codex CLI
 
 1. `.handoff/STATE.md` - the only mandatory document read at session start.
 2. If `STATE.md` names an active task packet: read it and its Required Reading only.
-3. If `steered: false` and the operator wants project work: `.opencode/skills/steer/SKILL.md` + `docs/presets/README.md`.
+3. If `steered: false` and the operator wants project work: `.agents/skills/steer/SKILL.md` + `docs/presets/README.md`.
 4. Load `docs/project/invariant-cheatsheet.md` via the `invariants` skill before any builder task (mandated by `task-protocol`).
 
 Do NOT read the whole repository upfront. Details live on demand in `docs/project/` (read map in `agent-state.md`).

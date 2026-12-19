@@ -28,3 +28,6 @@ After `/steer`, this file becomes the project requirement registry: keep `REQ-AR
 | `REQ-PROD-001` | Production | Stack selection matrix + ADR required before production promotion | `DRAFT` | `ADR-006` | `GATE-ARCH` |
 | `REQ-PROD-002` | Production | Opt-in blueprints (DB, auth, secrets, CI/CD, IaC, observability, backup, container, orchestration) | `DRAFT` | `ADR-006` | `GATE-RELEASE` |
 | `REQ-PROD-003` | Production | No pre-installed stack; Kubernetes only when the matrix justifies it | `DRAFT` | `ADR-006` | `GATE-ARCH` |
+| `REQ-STE-018` | Harness | Canonical skills live in `.agents/skills/`; `.opencode/` is a thin adapter only; no symlinks | `DRAFT` | `ADR-007` | `GATE-ARCH` |
+| `REQ-STE-019` | Harness | Generated skill copies via `ste sync` (`.claude/skills` + manifest); `ste check` hash-verifies copies and rejects unmarked duplicates | `DRAFT` | `ADR-007` | `GATE-RELEASE` |
+| `REQ-STE-020` | Roles | Harness-neutral role map in `docs/roles.md`; `.opencode/agents/` thin adapters | `DRAFT` | `docs/roles.md` | `GATE-ARCH` |

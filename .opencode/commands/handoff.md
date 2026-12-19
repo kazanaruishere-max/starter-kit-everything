@@ -1,5 +1,5 @@
 ## Skills Injected
-{file:.opencode/skills/handoff/SKILL.md}
+{file:.agents/skills/handoff/SKILL.md}
 
 ## Procedure
 1. Read `docs/project/agent-state.md` and current `.handoff/latest.md`.

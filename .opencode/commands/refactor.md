@@ -2,7 +2,7 @@
 1. Refactoring goal is behavior-preserving (zero external behavior changes).
 
 ## Skills Injected
-{file:.opencode/skills/task-protocol/SKILL.md}
+{file:.agents/skills/task-protocol/SKILL.md}
 
 ## Procedure
 1. Identify existing characterization tests (or require adding them first).

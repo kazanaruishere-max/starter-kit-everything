@@ -1,0 +1,38 @@
+{
+  "generated_by": "ste sync",
+  "source_root": ".agents/skills",
+  "files": {
+    "handoff/SKILL.md": {
+      "source": ".agents/skills/handoff/SKILL.md",
+      "sha256": "9924cab6c0e6c760daa891e39c355cdf25313fa566417cb73211b977c9a69689"
+    },
+    "invariants/SKILL.md": {
+      "source": ".agents/skills/invariants/SKILL.md",
+      "sha256": "dc026043d26175c7d964bce6063fe8fa78b9c7d1c6b7d28be1c87b2406097640"
+    },
+    "milestone-gate/SKILL.md": {
+      "source": ".agents/skills/milestone-gate/SKILL.md",
+      "sha256": "5c03078deed894fe48b0d250f11e646bfab2cd2532c94c4ce3441ef4206e12a2"
+    },
+    "mvp/SKILL.md": {
+      "source": ".agents/skills/mvp/SKILL.md",
+      "sha256": "0c4d4790794f36bb2d706c9f0bacde8b8df5f94f3d59e3620ef5f694e52a31e7"
+    },
+    "promote/SKILL.md": {
+      "source": ".agents/skills/promote/SKILL.md",
+      "sha256": "0d1dcd55d417f6676f623ff9744c0b3016002bb48dfa2002a694d8a286148d26"
+    },
+    "steer/SKILL.md": {
+      "source": ".agents/skills/steer/SKILL.md",
+      "sha256": "31b55e12d0bb7069e53ba5b7f0f5dcd68ed07cabc81e563a9c6561b9e1caf23d"
+    },
+    "task-protocol/SKILL.md": {
+      "source": ".agents/skills/task-protocol/SKILL.md",
+      "sha256": "0a0a842eb5774c1a1888d67ed06164032aeb11ec273c6bdc6f699466425c20e6"
+    },
+    "verify/SKILL.md": {
+      "source": ".agents/skills/verify/SKILL.md",
+      "sha256": "cc3aabf254ca0f1bf32f284cfb2dc149ab7fcdf92fe8a03cbe1f19a0b081a8bb"
+    }
+  }
+}

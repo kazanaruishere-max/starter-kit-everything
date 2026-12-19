@@ -1,6 +1,6 @@
 ## Skills Injected
-{file:.opencode/skills/invariants/SKILL.md}
-{file:.opencode/skills/milestone-gate/SKILL.md}
+{file:.agents/skills/invariants/SKILL.md}
+{file:.agents/skills/milestone-gate/SKILL.md}
 
 ## Procedure
 1. Read `docs/project/agent-state.md`, the `VERIFY.md` gate map, `.handoff/latest.md`, `.handoff/tasks/TASK-INDEX.md`, `.handoff/plans/PLAN-REGISTER.md`, and the newest `.handoff/steering/` log (if any).

@@ -11,7 +11,7 @@ synced_rev: ste-v1
 STE adalah template proyek yang dijalankan oleh AI agent: `AGENTS.md` + `docs/` menjadi kontrak netral untuk harness apa pun (OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic).
 
 ## Alur Singkat
-1. **Steer** — `/steer` (atau baca `.opencode/skills/steer/SKILL.md`) menanyakan tujuan, jenis proyek, stack, constraints, success criteria, lalu memilih satu preset di `docs/presets/` dan menulis dokumen proyek: `VERIFY.md`, invariant, architecture, requirements, ADR stack, dan log `.handoff/steering/`.
+1. **Steer** — `/steer` (atau baca `.agents/skills/steer/SKILL.md`) menanyakan tujuan, jenis proyek, stack, constraints, success criteria, lalu memilih satu preset di `docs/presets/` dan menulis dokumen proyek: `VERIFY.md`, invariant, architecture, requirements, ADR stack, dan log `.handoff/steering/`.
 2. **Plan** — `/plan` mengisi `docs/project/architecture.md` + ADR.
 3. **Task** — `/task` membuat task packet scope-locked di `.handoff/tasks/`.
 4. **Build** — `builder` mengeksekusi hanya `allowed_paths` dan melaporkan bukti.

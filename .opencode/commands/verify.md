@@ -2,8 +2,8 @@
 1. Builder has finished implementation and submitted raw outputs.
 
 ## Skills Injected
-{file:.opencode/skills/verify/SKILL.md}
-{file:.opencode/skills/milestone-gate/SKILL.md}
+{file:.agents/skills/verify/SKILL.md}
+{file:.agents/skills/milestone-gate/SKILL.md}
 
 ## Procedure
 1. Invoke `verifier` subagent in read-only audit mode.

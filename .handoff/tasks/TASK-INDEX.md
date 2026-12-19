@@ -10,3 +10,4 @@
 | `TASK-M2-005` | Harness permissions, verified only (T5) | A | `DONE` | `opencode` | `.handoff/tasks/TASK-M2-005-harness-perms.md` |
 | `TASK-M2-006` | Profiles, quick steer, MVP, promote, upgrade (T6) | A | `DONE` | `opencode` | `.handoff/tasks/TASK-M2-006-profiles.md` |
 | `TASK-M2-008` | CI matrix + adoption + v1.0.0 (T8) | B | `DONE` | `opencode` | `.handoff/tasks/TASK-M2-008-matrix-release.md` |
+| `TASK-P1-001` | Neutral skill home + generated copies + enforcement (P1) | A | `DONE` | `opencode` | `.handoff/tasks/TASK-P1-001-neutral-skill-home.md` |

@@ -4,7 +4,7 @@
 3. `docs/project/agent-state.md` has been checked for current `base_commit` (must be a real commit SHA, never `null`/`"HEAD"`).
 
 ## Skills Injected
-{file:.opencode/skills/task-protocol/SKILL.md}
+{file:.agents/skills/task-protocol/SKILL.md}
 
 ## Procedure
 1. Follow `task-protocol` and `docs/project/task-packet-template.md`.

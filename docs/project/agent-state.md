@@ -12,7 +12,7 @@ audit_protocol: "AUDIT_BY_EXCEPTION"
 verification_protocol: "BUILDER_SELF_VERIFY_FIRST"
 active_task: null
 task_packet: null
-branch: "main"
+branch: "feat/p1-neutral-skill-home"
 base_ref: "main"
 base_commit: null
 allowed_paths: []
@@ -21,7 +21,7 @@ gate_status:
   GATE-MVP: "QUEUED"
   GATE-SECURITY: "QUEUED"
   GATE-RELEASE: "QUEUED"
-next_action: "Run /steer (or read .opencode/skills/steer/SKILL.md on harnesses without slash commands) to turn this template into a concrete project."
+next_action: "Run /steer (or read .agents/skills/steer/SKILL.md on harnesses without slash commands) to turn this template into a concrete project."
 ---
 
 # Agent State

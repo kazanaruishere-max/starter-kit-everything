@@ -1,7 +1,7 @@
 ## Skills Injected
-{file:.opencode/skills/mvp/SKILL.md}
-{file:.opencode/skills/task-protocol/SKILL.md}
-{file:.opencode/skills/invariants/SKILL.md}
+{file:.agents/skills/mvp/SKILL.md}
+{file:.agents/skills/task-protocol/SKILL.md}
+{file:.agents/skills/invariants/SKILL.md}
 
 ## Procedure
 1. Run `node scripts/ste.mjs detect .` and read the project SSOT (`.handoff/STATE.md`, requirements, active preset).
