@@ -23,13 +23,11 @@ $ git diff --check
 (exit 0)
 ```
 
-## CI matrix (claim pending green)
-`.github/workflows/ci.yml` runs on ubuntu-latest, macos-latest, windows-latest:
-- `node scripts/ste.mjs check` + gitleaks secret scan
-- `examples/cli-todo`: `uv run --frozen pytest -q` (setup-uv pinned `36300bab3f61b84e19f32b6bd26b7897f3c7e951` = v10.4.2)
-Actions SHA-pinned; `permissions: contents: read`.
+## CI matrix (verified green)
+Run [50482727924](https://github.com/kazanaruishere-max/starter-kit-everything/actions/runs/50482727924) at `15f46f7`:
+`ste-check (ubuntu-latest)` success · `ste-check (macos-latest)` success · `ste-check (windows-latest)` success · `example-cli-todo (ubuntu-latest)` success · `example-cli-todo (macos-latest)` success · `example-cli-todo (windows-latest)` success.
 
-**Cross-OS is NOT claimed until all legs are green.** Run links are attached to the PR once the workflow runs (this evidence file is updated in the PR; the local run above is Windows only).
+Earlier runs failed honestly and were fixed: `50482399155` (gitleaks-action 404 on Windows -> CLI), `50482582192` (wrong Windows asset name -> per-OS zip). Cross-OS is now claimed from this green run.
 
 ## Notes
 - Old `.github/workflows/ste-check.yml` consolidated into `ci.yml` (one workflow, 3-OS matrix).
