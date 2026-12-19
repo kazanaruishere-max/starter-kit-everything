@@ -77,6 +77,7 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.opencode/skills/promote/SKILL.md`, `.opencode/commands/promote.md` | MVP -> production gap packets | `lead` | B |
 | `.handoff/evidence/TASK-M2-006.md` | T6 verification evidence record | `verifier` | C |
 | `.handoff/evidence/TASK-M2-008.md` | T8 verification evidence record | `verifier` | C |
+| `docs/releases/v1.0.0.md` | Ready-to-paste GitHub Release notes for v1.0.0 | `lead` | B |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
 | `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |
