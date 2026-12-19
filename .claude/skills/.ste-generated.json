@@ -4,35 +4,35 @@
   "files": {
     "handoff/SKILL.md": {
       "source": ".agents/skills/handoff/SKILL.md",
-      "sha256": "9924cab6c0e6c760daa891e39c355cdf25313fa566417cb73211b977c9a69689"
+      "sha256": "7008be41345fc94a157136b5b95042e4a946b8b3a005aa4304a3c3515ccb550c"
     },
     "invariants/SKILL.md": {
       "source": ".agents/skills/invariants/SKILL.md",
-      "sha256": "dc026043d26175c7d964bce6063fe8fa78b9c7d1c6b7d28be1c87b2406097640"
+      "sha256": "7642565b65ee4358316726f25addb0416959d9efb9b35d38ebe777b19b3d2ea2"
     },
     "milestone-gate/SKILL.md": {
       "source": ".agents/skills/milestone-gate/SKILL.md",
-      "sha256": "5c03078deed894fe48b0d250f11e646bfab2cd2532c94c4ce3441ef4206e12a2"
+      "sha256": "c0d3e8242bfb6598f72830254fc48bfd73dc2464bc48ab04a9179d818f8bfa80"
     },
     "mvp/SKILL.md": {
       "source": ".agents/skills/mvp/SKILL.md",
-      "sha256": "0c4d4790794f36bb2d706c9f0bacde8b8df5f94f3d59e3620ef5f694e52a31e7"
+      "sha256": "1c1c2ac121d8676b64d6560365975b23d66f431d660f2ee5f005ba593011969d"
     },
     "promote/SKILL.md": {
       "source": ".agents/skills/promote/SKILL.md",
-      "sha256": "0d1dcd55d417f6676f623ff9744c0b3016002bb48dfa2002a694d8a286148d26"
+      "sha256": "88caf3356cbe03654fe1f180daf3433a025ad0b39b911666c3ac7f9a7029226d"
     },
     "steer/SKILL.md": {
       "source": ".agents/skills/steer/SKILL.md",
-      "sha256": "31b55e12d0bb7069e53ba5b7f0f5dcd68ed07cabc81e563a9c6561b9e1caf23d"
+      "sha256": "34544541874bdc7b3a81186af52c374b4093ce14975f50e5145e81b8132feef0"
     },
     "task-protocol/SKILL.md": {
       "source": ".agents/skills/task-protocol/SKILL.md",
-      "sha256": "0a0a842eb5774c1a1888d67ed06164032aeb11ec273c6bdc6f699466425c20e6"
+      "sha256": "2d5da9653064392a0e531460eb9e03bf87131b75f79893e3884bbcd1f79112fc"
     },
     "verify/SKILL.md": {
       "source": ".agents/skills/verify/SKILL.md",
-      "sha256": "cc3aabf254ca0f1bf32f284cfb2dc149ab7fcdf92fe8a03cbe1f19a0b081a8bb"
+      "sha256": "97883dc304080c0392be8a40f43a4e21e1ccd8ee78c650994b7fedcc6f5d6722"
     }
   }
 }

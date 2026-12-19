@@ -90,7 +90,11 @@ function walkMd(root, dirs) {
 }
 
 function sha256File(path) {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
+  // ponytail: normalize CRLF -> LF before hashing; .gitattributes stores text as LF but Windows checkouts may be CRLF, and generated-copy equality must hold cross-OS. Binary files keep raw bytes.
+  const buf = readFileSync(path);
+  const textish = /\.(md|json|txt|ya?ml|mjs|js|ts|sh|ps1)$/i.test(path) || buf.includes(0) === false;
+  const data = textish ? buf.toString("utf8").replace(/\r\n/g, "\n") : buf;
+  return createHash("sha256").update(data).digest("hex");
 }
 
 function listSkillDirs(root, relDir = SKILLS_ROOT) {
