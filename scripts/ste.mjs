@@ -188,6 +188,7 @@ const REQUIRED = [
   "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
   ".claude/settings.json",
   "ste.config.json", "docs/schemas/ste.config.schema.json", "docs/PROFILES.md",
+  "docs/mcp.md", "mcp.example.json", "docs/i18n/zh-CN/README.md", "docs/i18n/ar/README.md",
   "docs/project/stack-selection.md", "docs/blueprints/README.md",
   "docs/blueprints/database.md", "docs/blueprints/auth.md", "docs/blueprints/secrets-management.md",
   "docs/blueprints/ci-cd.md", "docs/blueprints/infrastructure-as-code.md",
@@ -525,6 +526,34 @@ function testConfigSchema(root, errs) {
   errs.bump();
 }
 
+// ---- MCP template (opt-in only) ------------------------------------------
+
+const MCP_PIN = "@upstash/context7-mcp@4.9.15";
+
+function testMcpTemplate(root, errs) {
+  const text = readText(root, "mcp.example.json");
+  if (text == null) return;
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { errs.add(`Invalid JSON in mcp.example.json: ${e.message}`); return; }
+  const servers = doc.mcpServers;
+  if (!servers || typeof servers !== "object") { errs.add("mcp.example.json must have an mcpServers object"); return; }
+  const entries = Object.entries(servers);
+  if (entries.length !== 1 || entries[0][0] !== "context7") { errs.add("mcp.example.json must define exactly one server named 'context7'"); return; }
+  const server = entries[0][1] ?? {};
+  if (server.disabled !== true) errs.add("mcp.example.json context7 must stay disabled: true (opt-in only)");
+  if (server.command !== "npx") errs.add("mcp.example.json context7 command must be 'npx'");
+  const args = Array.isArray(server.args) ? server.args.map(String) : [];
+  if (!args.includes(MCP_PIN)) errs.add(`mcp.example.json context7 must pin ${MCP_PIN}`);
+  if (args.some((a) => /@latest$/.test(a))) errs.add("mcp.example.json must not use @latest");
+  const envKey = server.env?.CONTEXT7_API_KEY;
+  if (envKey !== "" && envKey != null) errs.add("mcp.example.json must not contain a CONTEXT7_API_KEY value (env name only, empty)");
+  if (/(?:api[_-]?key|secret|token)\s*[:=]\s*["'][^"'\s]{8,}["']/i.test(text)) errs.add("mcp.example.json contains a secret-like value; never commit keys");
+  const cfg = loadConfig(root);
+  if (cfg.mcp?.pinned !== MCP_PIN) errs.add(`ste.config.json mcp.pinned must be '${MCP_PIN}'`);
+  console.log(`mcp: pinned=${cfg.mcp?.pinned ?? "none"} template=${MCP_PIN} disabled=${server.disabled === true}`);
+  errs.bump();
+}
+
 // ---- upgrade (T6) --------------------------------------------------------
 
 function isOperatorOwned(rel, patterns) {
@@ -661,6 +690,7 @@ function runCheck(root) {
   testLineBudgets(root, errs);
   testTemplateFence(root, errs);
   testConfigSchema(root, errs);
+  testMcpTemplate(root, errs);
   testEvidence(root, errs);
   testHandoffClaims(root, errs);
   testTbdVerify(root, errs);

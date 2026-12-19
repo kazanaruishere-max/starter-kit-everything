@@ -52,6 +52,14 @@
         "typecheck": { "type": ["string", "null"] }
       }
     },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pinned"],
+      "properties": {
+        "pinned": { "type": "string", "minLength": 1, "description": "Optional pinned MCP server spec (see docs/mcp.md); provenance only, never a secret." }
+      }
+    },
     "upgrade": {
       "type": "object",
       "additionalProperties": false,

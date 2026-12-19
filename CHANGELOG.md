@@ -3,6 +3,14 @@
 All notable changes to Starter Kit Everything (STE) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- README repositioned around the Operator ⇄ Harness → STE → Operator loop, MVP vs production depth, harness neutrality, ECC complement, and a language switcher.
+- Derived README summaries: `docs/i18n/id/README.md` refreshed; `docs/i18n/zh-CN/README.md` and `docs/i18n/ar/README.md` added (English canonical).
+- Opt-in MCP support: `docs/mcp.md` (pinned Context7 `@upstash/context7-mcp@4.9.15`, audit rules) and inert `mcp.example.json` validated by `ste check` (disabled by default, no key, no floating `@latest`).
+- `ste check` now validates the MCP template (single server, disabled, pinned spec, no secret-like value) and requires the new docs/translations.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
