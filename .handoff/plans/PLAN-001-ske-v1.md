@@ -28,4 +28,4 @@ Make SKE a harness-neutral, intent-driven starter kit: operator states what the 
 - `git diff --check`; JSON parses; PR opened on fork; human merges.
 
 ## Traceability
-`REQ-SKE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ste-template-build`.
+`REQ-SKE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ske-template-build`.

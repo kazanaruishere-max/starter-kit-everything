@@ -57,10 +57,10 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.github/PULL_REQUEST_TEMPLATE.md` | PR template with verification checklist | `lead` | C |
 | `.github/ISSUE_TEMPLATE/*` | Bug/feature issue forms + config | `lead` | C |
 | `.handoff/plans/PLAN-REGISTER.md` | Plan register | `lead` | B |
-| `.handoff/plans/PLAN-001-ste-v1.md` | Approved SKE v1 plan | `lead` | B |
+| `.handoff/plans/PLAN-001-ske-v1.md` | Approved SKE v1 plan | `lead` | B |
 | `.handoff/research/BRIEF-TEMPLATE.md` | Research brief template | `research` | C |
 | `.handoff/steering/STEER-TEMPLATE.md` | Steering log template | `lead` | B |
-| `.handoff/steering/STEER-20261219-ste-template-build.md` | Steering log for SKE v1 build | `lead` | C |
+| `.handoff/steering/STEER-20261219-ske-template-build.md` | Steering log for SKE v1 build | `lead` | C |
 | `.handoff/tasks/TASK-000-EXAMPLE.md` | Example scope-locked task packet | `lead` | C |
 | `.handoff/tasks/TASK-INDEX.md` | Task index | `lead` | B |
 | `scripts/ske-check.ps1` | Read-only template integrity validator | `verifier` | A |
@@ -93,10 +93,10 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `docs/adr/ADR-007-neutral-skill-home.md` | Accepted decision: `.agents/skills` canonical home, generated copies, no symlinks | `architect` | A |
 | `.handoff/evidence/TASK-PROD-001.md` | Matrix/blueprints verification evidence record | `verifier` | C |
 | `.handoff/research/AUDIT-2026-12-19.md` | Phase-0 gap audit (5 pillars, cited) | `lead` | B |
-| `.handoff/plans/PLAN-002-ste-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
+| `.handoff/plans/PLAN-002-ske-hardening.md` | Hardening plan (T1–T8 order) | `lead` | B |
 | `.handoff/tasks/TASK-M2-002..008-*.md` | Hardening task packets T2–T8 (DRAFT) | `lead` | B |
-| `.handoff/steering/STEER-20261219-ste-harden.md` | Steering log: 1A/2A/3A/4A + order | `lead` | C |
+| `.handoff/steering/STEER-20261219-ske-harden.md` | Steering log: 1A/2A/3A/4A + order | `lead` | C |
 | `docs/adr/ADR-002-node-tooling-core.md` | Node core decision (proposed) | `architect` | A |
-| `docs/adr/ADR-003-ste-config-profiles.md` | ske.config.json SSOT decision (proposed) | `architect` | A |
+| `docs/adr/ADR-003-ske-config-profiles.md` | ske.config.json SSOT decision (proposed) | `architect` | A |
 | `docs/adr/ADR-004-secret-scanning.md` | gitleaks CI + regex fallback decision (proposed) | `architect` | A |
 | `docs/adr/ADR-005-harness-permissions.md` | Verified-only harness permissions (proposed) | `architect` | A |

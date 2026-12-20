@@ -1,4 +1,4 @@
-# STEER-20261219-ste-template-build
+# STEER-20261219-ske-template-build
 
 - **Date:** 2026-12-19
 - **Operator:** `kazanaruishere-max`

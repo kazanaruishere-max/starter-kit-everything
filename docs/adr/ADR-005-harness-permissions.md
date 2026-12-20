@@ -31,4 +31,4 @@ Safety tiers A/B/C exist in the contract, but no repo file maps them to real har
 - Current minimal permissions before T5: `opencode.json:9-11`; tier contract: `docs/project/agent-contract.md` §6.2.
 - T5 verification (2026-12-19): `https://opencode.ai/docs/permissions/` (V2 `permissions` array; legacy object form still loaded by local CLI 1.19.6 via `opencode debug config`), `https://code.claude.com/docs/en/settings` (`permissions.allow/deny` in `.claude/settings.json`). Codex `https://developers.openai.com/codex/config-file/config-reference` documented but not shipped (machine-level user policy).
 - Audit unknown: `.handoff/research/AUDIT-2026-12-19.md` P1 / Unknowns section.
-- Operator rule quoted in `.handoff/steering/STEER-20261219-ste-harden.md`.
+- Operator rule quoted in `.handoff/steering/STEER-20261219-ske-harden.md`.

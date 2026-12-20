@@ -28,4 +28,4 @@ Profile/gate/budget values are scattered: `agent-state.md` frontmatter (`steered
 
 ## Evidence
 - Current scattering: `docs/project/agent-state.md:4-21` (steered/preset/languages), `VERIFY.md:43-50` (gates), `opencode.json:4-8` (instructions), `AGENTS.md:5-14` (reading order).
-- Operator decision 2A recorded in `.handoff/steering/STEER-20261219-ste-harden.md`.
+- Operator decision 2A recorded in `.handoff/steering/STEER-20261219-ske-harden.md`.

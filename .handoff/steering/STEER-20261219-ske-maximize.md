@@ -1,9 +1,9 @@
-# STEER-20261219-ste-maximize
+# STEER-20261219-ske-maximize
 
 - **Date:** 2026-12-19
 - **Operator:** `kazanaruishere-max`
 - **Preset:** `custom` (adoption pass on the SKE template repo)
-- **Mode:** re-steer (previous log: `.handoff/steering/STEER-20261219-ste-template-build.md`)
+- **Mode:** re-steer (previous log: `.handoff/steering/STEER-20261219-ske-template-build.md`)
 
 ## 1. Operator Intent (verbatim)
 > "kayanya kita bener bener bisa maksimalin deh biar bisa menarik banyak user buat cobain template ini."
