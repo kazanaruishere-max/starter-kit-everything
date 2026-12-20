@@ -1,0 +1,68 @@
+name: Beta test report (A1)
+description: Report a fresh-context STE beta run (steer -> mvp -> task -> build -> verify)
+title: "[A1] harness/OS - outcome"
+labels: [beta]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for beta testing STE. Run the kit exactly as a new user would (fresh context, only `README.md`/`AGENTS.md` as entry), and report friction — not fixes. **Do not edit STE during the run.** Full protocol: `docs/beta.md`.
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      options:
+        - OpenCode
+        - Claude Code
+        - Codex CLI
+        - Antigravity
+        - omp
+        - generic / other
+    validations:
+      required: true
+  - type: input
+    id: harness_version
+    attributes:
+      label: Harness version
+      description: e.g. `opencode --version` / `claude --version` output (redact secrets).
+  - type: input
+    id: os
+    attributes:
+      label: OS / shell
+      description: OS + shell (PowerShell 7, bash/zsh, cmd).
+  - type: input
+    id: outcome
+    attributes:
+      label: Outcome
+      description: "PASS (all stages completed) | PARTIAL (completed with friction) | BLOCKED — one line with the furthest stage reached."
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: Friction log
+      description: Every place you got stuck, confused, or had to guess — with the exact docs/commands involved. This is the most valuable part.
+    validations:
+      required: true
+  - type: textarea
+    id: stages
+    attributes:
+      label: Stage evidence
+      description: "Paste the verbatim tail of each stage's key command (steer log path, mvp output, task packet, build output, ste check tail). Redact secrets."
+  - type: textarea
+    id: vs_without_ste
+    attributes:
+      label: With vs without STE
+      description: How did this compare to doing the same tiny project without STE? (time, clarity, mistakes avoided/caused)
+  - type: textarea
+    id: readme_claims
+    attributes:
+      label: README claims: proven / not proven
+      description: Which README promises held up (loop, MVP quickstart, harness neutrality, verify gate) and which did not?
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Consent
+      options:
+        - label: I ran this in a fresh context and did not edit STE during the run (friction notes only).
+          required: true

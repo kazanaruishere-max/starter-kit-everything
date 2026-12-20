@@ -38,3 +38,6 @@ Attach the verbatim output of every check you ran. Do not summarize or fabricate
 
 ## Reporting bugs / requesting features
 Use the issue templates. For security issues follow `SECURITY.md` (do not open a public issue).
+
+## Beta testing (A1)
+Want to prove STE works (or find where it doesn't)? Follow `docs/beta.md`: fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no STE edits during the run, then file the **Beta test report (A1)** issue template with your friction log. Three independent runs across ≥2 harnesses gate the `v1.0.0-beta.1` tag.
