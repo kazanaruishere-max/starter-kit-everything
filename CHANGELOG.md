@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+- Renamed the acronym STE -> **SKE** (Starter Kit Everything) across active docs, output, and templates; tool filenames are `ske.mjs` / `ske.config.json` / `ske-check.ps1` / `ske-init.*`. History keeps the old name where it is a record.
+
 ### Planned (v1.1.0, after A1)
 - Project identity rewrite on steer (README first), adopt mode for existing repos, and template development artifact split. Plan: `.handoff/plans/PLAN-003-v1.1-identity-adopt.md`; steer behavior stays frozen for A1.
 
