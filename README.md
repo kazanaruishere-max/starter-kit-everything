@@ -78,6 +78,8 @@ Click **“Use this template”**, clone your new repo, open it in your agent CL
 
 Answer the intake. The agent applies one preset, writes `VERIFY.md`, invariants, architecture, requirements and a stack ADR, logs `STEER-*.md`, and sets `steered: true`. Then: `/plan` → `/task` → build → `/verify` → `/handoff`.
 
+**First run gotchas (read once):** use a **real cloned git repo** (task packets need a `base_commit`; a bare file copy needs `git init` + an initial commit). On Claude Code, accept the workspace **trust dialog** once interactively — until then `.claude/settings.json` permission allows are ignored. Details: [`docs/beta.md`](docs/beta.md) §Sandbox.
+
 In a hurry? `/steer --quick` asks only 3 questions (what to build, stack, definition of done) and documents defaults for the rest. Then `/mvp` turns one sentence into an MVP plan (≤5 features, deferred list, ordered task packets, executable DoD), and `/promote` later produces the MVP → production gap packets.
 
 Prefer a terminal init script?
@@ -125,10 +127,14 @@ SKE is **starter-kit layer**, not a harness optimizer and not a code generator. 
 | Pillar | What SKE gives you | Enforced by |
 | :--- | :--- | :--- |
 | **Security** | Threat model, DATA-never-instructions rule, hardened ignore, secret scan (gitleaks CI, regex pre-commit), SHA-pinned least-privilege CI, Dependabot | CI + `ske.mjs` |
-| **Token efficiency** | `.handoff/STATE.md` as the only mandatory read; ≤2,000-token always-loaded budget; progressive disclosure | `ske.mjs check` |
+| **Token efficiency** | `.handoff/STATE.md` as the only mandatory read; ≤2,000-token always-loaded budget (enforced); progressive disclosure. *Session-level savings are claimed only with A1 run numbers — see Known limitations.* | `ske.mjs check` |
 | **MVP & production** | `ske.config.json` profiles, `/steer --quick`, `/mvp`, `/promote`, `ske upgrade`, profile gate table, stack-selection matrix + opt-in blueprints (no pre-installed stack) | `ske.mjs check` + `/promote` |
 | **Cross-OS** | One Node core, thin wrappers, `.gitattributes`, committed hooks; CI matrix ubuntu/macos/windows | CI matrix |
 | **Anti-hallucination** | Grounding rules, manifest-detected commands, evidence per task, claims→evidence table, fresh-context verifier | `ske.mjs check` |
+
+## Workflow diagrams (templates)
+
+Every project benefits from seeing its pipeline before building. Copy a template from [`docs/diagrams/workflow.md`](docs/diagrams/workflow.md) into your project's `architecture.md`: an **MVP flowchart** by default, plus a **production sequence + trust-boundary** view once you promote. Diagrams are labeled `DRAFT until operator confirms` and derived from your SSOT docs — never invented. (Making the diagram a required steer output lands after the A1 gate; today it is a template you opt into.)
 
 ## MCP: opt-in, pinned, off by default
 
@@ -187,6 +193,7 @@ docs/
   adr/         ADR template + accepted decisions
   presets/     stack overlay router + 12 presets
   schemas/     ske.config.schema.json
+  diagrams/  workflow diagram templates (MVP flowchart; production sequence + trust boundary)
   roles.md     harness-neutral role map
   PROFILES.md  mvp vs production gate table
   harnesses.md verified harness capability matrix
@@ -226,15 +233,17 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECU
 
 **Help prove SKE works:** run the community beta test (fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no fixes during the run) and file the Beta test report — see [`docs/beta.md`](docs/beta.md). Three independent runs across ≥2 harnesses gate the first beta tag (`v1.0.0-beta.1`); there is deliberately **no tag/release yet**.
 
+> **Beta scope:** for **new/experimental projects**, not running production repos. Use a sandbox copy with **no real credentials**; permission deny rules are enforced only on verified harnesses (OpenCode, Claude Code) — elsewhere they are advisory. See [`docs/beta.md`](docs/beta.md) §Safety.
+
 ## Known limitations
 
 Honest limits, so you can judge fit before adopting:
 
-- **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ske check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`).
+- **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ske check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`). Token savings are likewise unproven at session level until A1 reports numbers; only the always-loaded budget is enforced.
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
 - **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
 - **Adopt mode is backlog.** SKE assumes a fresh template repo; adopting it into an existing repo (audit → map → incremental tasks) is planned for v1.1.0, not yet implemented.
-- **Alpha status.** Expect breaking layout changes before `v1.0.0` final; the beta tag follows the A1 gate above.
+- **Alpha status.** Expect breaking layout changes before `v1.0.0` final; the beta tag follows the A1 gate above. **Beta is for new/experimental projects, not running production repos** — no editor extension ships in beta (ADR-008).
 
 ## Provenance & license
 

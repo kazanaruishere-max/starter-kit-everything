@@ -48,6 +48,8 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `SECURITY.md` | Security reporting policy | `lead` | B |
 | `CHANGELOG.md` | Release notes (Unreleased + 0.1.0) | `lead` | B |
 | `docs/beta.md` | Community beta test kit (A1 protocol + reporting gate) | `lead` | B |
+| `docs/diagrams/workflow.md` | Workflow diagram templates (MVP flowchart; production sequence + trust boundary) | `architect` | B |
+| `docs/adr/ADR-008-defer-editor-extension.md` | Accepted decision: defer editor extension until beta gate | `architect` | B |
 | `.github/ISSUE_TEMPLATE/beta_test.yml` | Beta test report form (fresh-context A1 runs) | `lead` | C |
 | `examples/steer-transcript.md` | Illustrative steering transcript | `lead` | C |
 | `examples/cli-todo/**` | Runnable steered example (src, tests, pyproject, steered snapshot) | `builder` | C |
