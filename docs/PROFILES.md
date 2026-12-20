@@ -23,7 +23,7 @@
 ## Commands
 - MVP: `node scripts/ste.mjs check`, `node scripts/ste.mjs detect .`, then the project's detected test/lint commands.
 - Production: MVP commands + `node scripts/ste.mjs audit .` + `node scripts/ste.mjs secret-scan .` + CI green.
-- Promotion (`/promote`): fills `docs/project/stack-selection.md`, selects opt-in blueprints, emits task packets. No stack is pre-installed by STE.
+- Promotion (`/promote`): fills `docs/project/stack-selection.md`, selects opt-in blueprints, emits task packets. No stack is pre-installed by SKE.
 
 ## Switching
 Edit `profile` in `ste.config.json` (or let `/promote` propose it). `/promote` never edits code; it produces gap-analysis task packets. A profile change is a Tier A decision recorded in `docs/project/decision-log.md`.

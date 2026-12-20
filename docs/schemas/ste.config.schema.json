@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/ste.config.schema.json",
-  "title": "STE project configuration",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything-v2/docs/schemas/ste.config.schema.json",
+  "title": "SKE project configuration",
   "description": "Declared SSOT for profile, preset, language, budgets, gates, commands, and upgrade policy. Runtime state stays in docs/project/agent-state.md.",
   "type": "object",
   "additionalProperties": false,

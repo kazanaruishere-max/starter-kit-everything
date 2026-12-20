@@ -25,7 +25,7 @@ Antigravity permission config, omp permission config, Codex project config (user
 $ node scripts/ste.mjs check
 budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 452 checks passed          (exit 0)
+SKE check OK: 452 checks passed          (exit 0)
 
 $ node -e "JSON.parse(opencode.json); JSON.parse(.claude/settings.json)" -> both JSON OK
 

@@ -24,7 +24,7 @@
     },
     "steer/SKILL.md": {
       "source": ".agents/skills/steer/SKILL.md",
-      "sha256": "34544541874bdc7b3a81186af52c374b4093ce14975f50e5145e81b8132feef0"
+      "sha256": "20071305d6095bb990758c4c0eef6cb46d065f1660651526c7e1e16f33c9603f"
     },
     "task-protocol/SKILL.md": {
       "source": ".agents/skills/task-protocol/SKILL.md",

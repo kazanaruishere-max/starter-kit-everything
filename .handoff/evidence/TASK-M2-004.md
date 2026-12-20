@@ -14,7 +14,7 @@ $ node scripts/ste.mjs check
 state: steered=false preset=unset tbd-preset-markers=16
 budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 447 checks passed          (exit 0)
+SKE check OK: 447 checks passed          (exit 0)
 
 $ node scripts/ste.mjs secret-scan .
 WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.

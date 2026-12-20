@@ -1,16 +1,16 @@
 ---
 name: steer
-description: Converts operator intent into project configuration - intake, preset overlay, SSOT rewrite, steering log. Use when the operator states what the project should be, changes stack or scope, or onboards a fresh STE repository. Quick mode asks 3 questions. Do not use while an active build task exists.
+description: Converts operator intent into project configuration - intake, preset overlay, SSOT rewrite, steering log. Use when the operator states what the project should be, changes stack or scope, or onboards a fresh SKE repository. Quick mode asks 3 questions. Do not use while an active build task exists.
 compatibility: universal
 ---
 
-# Steer Skill - Shape STE to the Operator's Intent
+# Steer Skill - Shape SKE to the Operator's Intent
 
 ## 0. Quick Mode (`/steer --quick`)
 Ask ONLY: (1) what to build, (2) stack, (3) definition of done. Everything else gets documented defaults (preset's stack defaults, `profile: mvp`, `operator_language: auto`, empty non-goals -> confirm later). Record each default used in the steering log with `default:` tag. Full intake below stays available via `/steer`.
 
 ## 1. Purpose
-STE ships unsteered (`steered: false`, from `ste.config.json`; mirror in `docs/project/agent-state.md`). Steering turns raw intent into a concrete project setup by applying exactly one preset overlay and writing the project's SSOT docs. Re-steer any time intent changes.
+SKE ships unsteered (`steered: false`, from `ste.config.json`; mirror in `docs/project/agent-state.md`). Steering turns raw intent into a concrete project setup by applying exactly one preset overlay and writing the project's SSOT docs. Re-steer any time intent changes.
 
 ## 2. Preconditions
 1. `active_task: null` in `docs/project/agent-state.md`. If a task is active -> `NEEDS_DECISION` (finish/handoff it first).

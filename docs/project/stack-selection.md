@@ -1,6 +1,6 @@
 # Stack Selection Matrix (required in `production`)
 
-Production mode does **not** ship a pre-installed stack. STE ships the *selection process* and the *eligibility standard*; the agent fills the matrix, records the result as a stack ADR, and only then may a blueprint be chosen. This keeps "any language/framework" real: the template carries judgement, not a frozen stack.
+Production mode does **not** ship a pre-installed stack. SKE ships the *selection process* and the *eligibility standard*; the agent fills the matrix, records the result as a stack ADR, and only then may a blueprint be chosen. This keeps "any language/framework" real: the template carries judgement, not a frozen stack.
 
 ## Rules
 1. Every production promotion fills this matrix for each candidate decision (language, framework, database, hosting, auth) and records it in `docs/adr/ADR-<NNN>-stack-<slug>.md`.

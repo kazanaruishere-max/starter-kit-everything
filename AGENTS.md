@@ -1,4 +1,4 @@
-# Agent Entrypoint - Starter Kit Everything (STE)
+# Agent Entrypoint - Starter Kit Everything (SKE)
 
 Harness-neutral entrypoint for any agentic CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic). Adapters: `docs/harnesses.md`. Full policy: `docs/project/agent-contract.md`.
 

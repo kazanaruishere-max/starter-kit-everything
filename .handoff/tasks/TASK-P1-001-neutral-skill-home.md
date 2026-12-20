@@ -7,7 +7,7 @@ metadata:
   tier: A
   target_milestone: M3
   target_branch: feat/p1-neutral-skill-home
-  covers_req: [REQ-STE-018, REQ-STE-019, REQ-STE-020]
+  covers_req: [REQ-SKE-018, REQ-SKE-019, REQ-SKE-020]
   depends_on: []
   base_commit: 1c83221
   builder_harness: opencode
@@ -52,9 +52,9 @@ Historical evidence, steer logs, releases, and ADRs other than ADR-001's adapter
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-018` | `.agents/skills/**`, ADR-007 | `ste check` canonical root + duplicate scan | exit 0 |
-| `REQ-STE-019` | `scripts/ste.mjs:runSync`, `testGeneratedSkills` | drift duplicate negative tests (temp copies) | exit 1 on negatives |
-| `REQ-STE-020` | `docs/roles.md` | `ste check` required file + paths | exit 0 |
+| `REQ-SKE-018` | `.agents/skills/**`, ADR-007 | `ste check` canonical root + duplicate scan | exit 0 |
+| `REQ-SKE-019` | `scripts/ste.mjs:runSync`, `testGeneratedSkills` | drift duplicate negative tests (temp copies) | exit 1 on negatives |
+| `REQ-SKE-020` | `docs/roles.md` | `ste check` required file + paths | exit 0 |
 
 ## 6. Hard Invariants
 - English canonical docs; no secrets; human-only merge/release.

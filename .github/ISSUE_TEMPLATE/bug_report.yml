@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in STE is broken or behaves unexpectedly
+description: Something in SKE is broken or behaves unexpectedly
 labels: [bug]
 body:
   - type: markdown
@@ -30,7 +30,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, shell, harness (OpenCode / Claude Code / Codex CLI / Antigravity / omp / generic), and STE version or commit.
+      description: OS, shell, harness (OpenCode / Claude Code / Codex CLI / Antigravity / omp / generic), and SKE version or commit.
     validations:
       required: true
   - type: textarea

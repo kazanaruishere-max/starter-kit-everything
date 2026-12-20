@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-node-core
   worktree_dir: .worktrees/node-core
-  covers_req: [REQ-STE-007]
+  covers_req: [REQ-SKE-007]
   depends_on: []
   base_commit: <pin-at-approval: git rev-parse HEAD on main>
   builder_harness: opencode
@@ -48,10 +48,10 @@ Max 3 files/task rule is suspended for this infra task by operator order (ADR-00
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-007` | `scripts/ste.mjs:check` | dual-run ps1 vs mjs | identical exit codes |
+| `REQ-SKE-007` | `scripts/ste.mjs:check` | dual-run ps1 vs mjs | identical exit codes |
 
 ## 6. Hard Invariants
-- Node = STE tooling only, never a user-project dependency (ADR-002).
+- Node = SKE tooling only, never a user-project dependency (ADR-002).
 - Zero runtime dependencies; no network in tooling.
 
 ## 7. Test Matrix

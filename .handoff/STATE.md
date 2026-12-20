@@ -1,9 +1,9 @@
-# STE State
+# SKE State
 
 > The only mandatory read at session start. Keep <= 60 lines. Rotate older entries into `.handoff/archive/` with a <= 10-line `SUMMARY.md`.
 
 - Updated: 2026-12-19
-- Project: Starter Kit Everything (STE)
+- Project: Starter Kit Everything (SKE)
 - Phase: M3 release (v1.0.0 ready to publish)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none

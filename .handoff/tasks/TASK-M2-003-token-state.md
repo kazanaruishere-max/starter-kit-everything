@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-token-state
   worktree_dir: .worktrees/token-state
-  covers_req: [REQ-STE-008, REQ-STE-009]
+  covers_req: [REQ-SKE-008, REQ-SKE-009]
   depends_on: [TASK-M2-002]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -47,8 +47,8 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-008` | `scripts/ste.mjs:budget` | over-budget fixture copy | exit 1 + sizes |
-| `REQ-STE-009` | `.opencode/skills/task-protocol/SKILL.md` | ste-check grep | pass |
+| `REQ-SKE-008` | `scripts/ste.mjs:budget` | over-budget fixture copy | exit 1 + sizes |
+| `REQ-SKE-009` | `.opencode/skills/task-protocol/SKILL.md` | ste-check grep | pass |
 
 ## 6. Hard Invariants
 - Invariants concept retained; only loading policy changes (1A).

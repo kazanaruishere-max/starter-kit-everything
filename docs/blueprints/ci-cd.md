@@ -1,6 +1,6 @@
 # Blueprint: CI/CD
 
-**When:** any shared or deployed project. STE already ships a 3-OS CI for the template itself; this blueprint is for *your* project.
+**When:** any shared or deployed project. SKE already ships a 3-OS CI for the template itself; this blueprint is for *your* project.
 
 ## Checklist
 - [ ] CI runs on every PR: build, tests, lint, typecheck (commands detected from real manifests).

@@ -1,4 +1,4 @@
-# PLAN-001: STE v1 — From Agentic Workflow Template to Starter Kit Everything
+# PLAN-001: SKE v1 — From Agentic Workflow Template to Starter Kit Everything
 
 - **Date:** 2026-12-19
 - **Owner:** `lead`
@@ -7,7 +7,7 @@
 - **Base:** `AeternaQT/aeterna-workflow-template` @ `910ddc5`
 
 ## Goal
-Make STE a harness-neutral, intent-driven starter kit: operator states what the project should be; the agent reshapes the template into a configured project, then plans/builds/verifies under the strict base contract.
+Make SKE a harness-neutral, intent-driven starter kit: operator states what the project should be; the agent reshapes the template into a configured project, then plans/builds/verifies under the strict base contract.
 
 ## Work Items
 1. **Steering layer** — `steer` skill + `/steer`, `/status`, `builder` agent, `steered/preset` state, steering logs, decision log.
@@ -28,4 +28,4 @@ Make STE a harness-neutral, intent-driven starter kit: operator states what the 
 - `git diff --check`; JSON parses; PR opened on fork; human merges.
 
 ## Traceability
-`REQ-STE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ste-template-build`.
+`REQ-SKE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ste-template-build`.

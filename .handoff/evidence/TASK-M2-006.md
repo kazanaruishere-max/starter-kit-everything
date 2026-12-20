@@ -17,7 +17,7 @@ $ node scripts/ste.mjs check
 budget: total ~933 / 2000 tokens
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 490 checks passed          (exit 0)
+SKE check OK: 490 checks passed          (exit 0)
 
 $ node scripts/ste.mjs upgrade      (after git fetch upstream)
 upgrade: upstream/main (910ddc58): 109 changed file(s)

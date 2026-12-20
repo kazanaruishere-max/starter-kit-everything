@@ -1,4 +1,4 @@
-# ADR-002: Node.js Core for STE Tooling (Zero Runtime Dependencies)
+# ADR-002: Node.js Core for SKE Tooling (Zero Runtime Dependencies)
 
 - **Status:** Proposed
 - **Date:** 2026-12-19
@@ -9,7 +9,7 @@
 ## Context
 Tooling is PowerShell-only (`scripts/ste-check.ps1`, `ste-init.ps1`) with a bash shim that shells out to pwsh (`ste-init.sh:43-47`). Cross-OS parity on macOS/Linux/Windows is unproven (CI ubuntu-only). Pillar 4 requires ONE cross-platform core; operator decision **3A**: Node ≥18, ESM, zero runtime dependencies.
 
-**Scope clarification (operator):** Node is for **STE tooling only**. It is never a dependency of user projects. If Node is missing, tooling prints a friendly message with install pointers and exits nonzero — it never fails silently and never auto-downloads code.
+**Scope clarification (operator):** Node is for **SKE tooling only**. It is never a dependency of user projects. If Node is missing, tooling prints a friendly message with install pointers and exits nonzero — it never fails silently and never auto-downloads code.
 
 ## Decision
 1. Tooling core = Node.js ≥18 ESM, zero runtime dependencies (`scripts/ste.mjs` + thin wrappers `ste-check.ps1`/`ste-init.ps1`/`ste-init.sh`).
@@ -18,7 +18,7 @@ Tooling is PowerShell-only (`scripts/ste-check.ps1`, `ste-init.ps1`) with a bash
 4. `scripts/ste-check.ps1` remains a wrapper (not the logic owner) after T2; behavior parity is verified by dual-run in T2 acceptance.
 
 ## Alternatives Considered
-1. **Python stdlib + uv** — rejected: STE template targets arbitrary stacks; Python adds interpreter/version friction on Windows/macOS clean machines and per-project `uv` assumptions.
+1. **Python stdlib + uv** — rejected: SKE template targets arbitrary stacks; Python adds interpreter/version friction on Windows/macOS clean machines and per-project `uv` assumptions.
 2. **Shell + PowerShell parity forever** — rejected: duplicated logic (current state), POSIX shim depends on pwsh, no single budget/evidence engine.
 3. **TypeScript build step** — rejected: contradicts zero-dep/no-build simplicity; plain ESM suffices.
 

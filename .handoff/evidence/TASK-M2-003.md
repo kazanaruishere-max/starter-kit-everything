@@ -13,7 +13,7 @@ budget: AGENTS.md 30 lines, ~530 tokens
 budget: CLAUDE.md 16 lines, ~160 tokens
 budget: .handoff/STATE.md 28 lines, ~243 tokens
 budget: total ~933 / 2000 tokens
-STE check OK: 441 checks passed   (exit 0)
+SKE check OK: 441 checks passed   (exit 0)
 ```
 Before T3 (audit measurement): AGENTS 663 + CLAUDE 303 + state 912 + invariants 636 = 2.514 tokens (over). T3 always-loaded = 933 tokens.
 
@@ -21,13 +21,13 @@ Before T3 (audit measurement): AGENTS 663 + CLAUDE 303 + state 912 + invariants 
 ```
 budget: AGENTS.md 110 lines, ~848 tokens
 ERROR: AGENTS.md exceeds 100 lines (110)
-STE check FAILED: 1 error(s)   (exit 1)
+SKE check FAILED: 1 error(s)   (exit 1)
 ```
 
 ## Negative 2 (invariants mandate removed)
 ```
 ERROR: task-protocol missing INVARIANTS-BEFORE-BUILDER mandate (must reference invariant-cheatsheet.md)
-STE check FAILED: 2 error(s)   (exit 1)
+SKE check FAILED: 2 error(s)   (exit 1)
 ```
 
 ## Other checks

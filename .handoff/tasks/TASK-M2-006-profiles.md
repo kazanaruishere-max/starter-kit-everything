@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-profiles
   worktree_dir: .worktrees/profiles
-  covers_req: [REQ-STE-015, REQ-STE-016]
+  covers_req: [REQ-SKE-015, REQ-SKE-016]
   depends_on: [TASK-M2-003, TASK-M2-007]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -48,8 +48,8 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-015` | `ste.config.json` + gates | invalid-config fixture | exit 1 |
-| `REQ-STE-016` | mvp/promote/upgrade dry-runs | `examples/cli-todo` | packets + skip-list recorded |
+| `REQ-SKE-015` | `ste.config.json` + gates | invalid-config fixture | exit 1 |
+| `REQ-SKE-016` | mvp/promote/upgrade dry-runs | `examples/cli-todo` | packets + skip-list recorded |
 
 ## 6. Hard Invariants
 - Human-only merge/promotion; promotion never edits code by itself.

@@ -7,7 +7,7 @@
 - **Superseded by:** -
 
 ## Context
-The operator asked whether production mode should ship Kubernetes, Postgres and similar stacks pre-installed. STE's own principle is "steering, not scaffolding" (ADR-001, `docs/presets/README.md`): pre-installing a stack contradicts it, creates maintenance and staleness, expands the attack surface (K8s RBAC/netpol/secrets/image supply chain), and removes the agent's selection role. Most projects do not need Kubernetes, and a fixed stack makes "any language/framework" false.
+The operator asked whether production mode should ship Kubernetes, Postgres and similar stacks pre-installed. SKE's own principle is "steering, not scaffolding" (ADR-001, `docs/presets/README.md`): pre-installing a stack contradicts it, creates maintenance and staleness, expands the attack surface (K8s RBAC/netpol/secrets/image supply chain), and removes the agent's selection role. Most projects do not need Kubernetes, and a fixed stack makes "any language/framework" false.
 
 ## Decision
 1. Production mode = **contract + selection + opt-in blueprints**. No stack is pre-installed.
