@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Operator:** `kazanaruishere-max`
-- **Preset:** `custom` (adoption pass on the STE template repo)
+- **Preset:** `custom` (adoption pass on the SKE template repo)
 - **Mode:** re-steer (previous log: `.handoff/steering/STEER-20261219-ste-template-build.md`)
 
 ## 1. Operator Intent (verbatim)
@@ -11,7 +11,7 @@
 Then approved execution of the P0–P5 maximize plan ("Execute").
 
 ## 2. Intake Answers
-- **Goal:** Maximize STE adoption so many users try the template.
+- **Goal:** Maximize SKE adoption so many users try the template.
 - **Decisions locked by operator:** all software stacks; neutral core multi-harness; strict contract kept; canonical English + on-demand international translations; fork for stars/attribution.
 - **Adoption defaults accepted in plan:** MIT license, PowerShell + bash init scripts, one runnable example, skip docs site for now.
 

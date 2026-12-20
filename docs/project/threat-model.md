@@ -1,6 +1,6 @@
 # Threat Model (STRIDE-lite, 1 page)
 
-Scope: the STE template repository and any project created from it; trust root is the human operator.
+Scope: the SKE template repository and any project created from it; trust root is the human operator.
 
 ## Assets
 - Operator intent and approvals (steering logs, task packets, `allowed_paths`, `base_commit`).

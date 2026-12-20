@@ -23,7 +23,7 @@ No secret scanning exists (grep 0 hits; `.gitignore` is the only guard). Pillar 
 3. **GitHub native secret scanning only** — rejected: unavailable on private/fork contexts without GHAS and not usable pre-commit.
 
 ## Consequences
-- **Positive:** maintained detection in CI; offline developers still get a warning-grade pre-commit check; zero install required to clone/use STE.
+- **Positive:** maintained detection in CI; offline developers still get a warning-grade pre-commit check; zero install required to clone/use SKE.
 - **Negative / Trade-offs:** CI gains one pinned third-party action (supply-chain surface — mitigated by SHA pin + `contents: read` permissions in T4); regex fallback has false negatives (documented, CI is the gate).
 - **Follow-up:** T4 implements + pins SHA; T8 CI matrix includes macos/windows legs.
 

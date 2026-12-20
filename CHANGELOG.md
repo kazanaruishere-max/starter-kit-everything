@@ -1,12 +1,12 @@
 # Changelog
 
-All notable changes to Starter Kit Everything (STE) are documented here.
+All notable changes to Starter Kit Everything (SKE) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
-- README repositioned around the Operator ⇄ Harness → STE → Operator loop, MVP vs production depth, harness neutrality, ECC complement, and a language switcher.
+- README repositioned around the Operator ⇄ Harness → SKE → Operator loop, MVP vs production depth, harness neutrality, ECC complement, and a language switcher.
 - Derived README summaries: `docs/i18n/id/README.md` refreshed; `docs/i18n/zh-CN/README.md` and `docs/i18n/ar/README.md` added (English canonical).
 - Opt-in MCP support: `docs/mcp.md` (pinned Context7 `@upstash/context7-mcp@4.9.15`, audit rules) and inert `mcp.example.json` validated by `ste check` (disabled by default, no key, no floating `@latest`).
 - `ste check` now validates the MCP template (single server, disabled, pinned spec, no secret-like value) and requires the new docs/translations.
@@ -25,7 +25,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Changed
 - `ste-check.ps1` is now a thin wrapper; validator logic lives in the Node core.
 - Agent state is runtime state; declared settings moved to `ste.config.json` (config wins on conflict).
-- README leads with a 60-second quickstart, the five pillars, and an honest "What STE is NOT".
+- README leads with a 60-second quickstart, the five pillars, and an honest "What SKE is NOT".
 
 ## [0.1.0] - 2026-12-19
 
@@ -34,7 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - 12 stack presets (`docs/presets/`) with `custom` fallback.
 - Verified harness matrix (`docs/harnesses.md`) for OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic; Antigravity skills manifest (later retired by ADR-007 in favour of native `.agents/skills`).
 - i18n policy with derived-translation headers; Indonesian example (`docs/i18n/id/README.md`).
-- ADR template + ADR-001 (STE meta-architecture), architecture SSOT, template integrity validator.
+- ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
 - Fork of `AeternaQT/aeterna-workflow-template` @ `910ddc5` (strict base contract retained).
 

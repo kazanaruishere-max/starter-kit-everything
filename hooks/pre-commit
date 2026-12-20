@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# STE pre-commit hook (works on macOS/Linux/Windows via git hooksPath).
+# SKE pre-commit hook (works on macOS/Linux/Windows via git hooksPath).
 # Uses gitleaks when installed; otherwise the zero-dep Node regex fallback.
 set -u
 

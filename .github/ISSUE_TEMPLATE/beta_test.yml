@@ -1,12 +1,12 @@
 name: Beta test report (A1)
-description: Report a fresh-context STE beta run (steer -> mvp -> task -> build -> verify)
+description: Report a fresh-context SKE beta run (steer -> mvp -> task -> build -> verify)
 title: "[A1] harness/OS - outcome"
 labels: [beta]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for beta testing STE. Run the kit exactly as a new user would (fresh context, only `README.md`/`AGENTS.md` as entry), and report friction — not fixes. **Do not edit STE during the run.** Full protocol: `docs/beta.md`.
+        Thanks for beta testing SKE. Run the kit exactly as a new user would (fresh context, only `README.md`/`AGENTS.md` as entry), and report friction — not fixes. **Do not edit SKE during the run.** Full protocol: `docs/beta.md`.
   - type: dropdown
     id: harness
     attributes:
@@ -52,8 +52,8 @@ body:
   - type: textarea
     id: vs_without_ste
     attributes:
-      label: With vs without STE
-      description: How did this compare to doing the same tiny project without STE? (time, clarity, mistakes avoided/caused)
+      label: With vs without SKE
+      description: How did this compare to doing the same tiny project without SKE? (time, clarity, mistakes avoided/caused)
   - type: textarea
     id: readme_claims
     attributes:
@@ -64,5 +64,5 @@ body:
     attributes:
       label: Consent
       options:
-        - label: I ran this in a fresh context and did not edit STE during the run (friction notes only).
+        - label: I ran this in a fresh context and did not edit SKE during the run (friction notes only).
           required: true

@@ -1,6 +1,6 @@
 # MCP Support
 
-STE ships **no MCP server by default**. This document describes how to connect an optional, pinned, disabled-by-default MCP server (Context7) without weakening the zero-dependency core: nothing is installed, nothing starts, and no secret is bundled.
+SKE ships **no MCP server by default**. This document describes how to connect an optional, pinned, disabled-by-default MCP server (Context7) without weakening the zero-dependency core: nothing is installed, nothing starts, and no secret is bundled.
 
 ## 1. What is (and is not) shipped
 
@@ -16,11 +16,11 @@ STE ships **no MCP server by default**. This document describes how to connect a
 - Runtime requirement (upstream README): Node.js >= v20.18.1; API key optional (higher rate limits / private repos).
 - License: MIT.
 
-STE **does not bundle a key**. The template references the env var name only (`CONTEXT7_API_KEY`). Never commit a real key; never put one in shared config.
+SKE **does not bundle a key**. The template references the env var name only (`CONTEXT7_API_KEY`). Never commit a real key; never put one in shared config.
 
 ## 3. Enable it yourself (opt-in)
 
-Pick **one** of these and set `CONTEXT7_API_KEY` in your shell / secret manager. STE never edits your harness config for you.
+Pick **one** of these and set `CONTEXT7_API_KEY` in your shell / secret manager. SKE never edits your harness config for you.
 
 > **Verification status:** the per-harness shapes below are adapted from the Context7 upstream README (accessed 2026-12-19), not re-verified against each harness's official MCP docs in this pass. Treat them as examples; open your harness's official MCP documentation before editing its config, and record URL + date if you add an adapter.
 

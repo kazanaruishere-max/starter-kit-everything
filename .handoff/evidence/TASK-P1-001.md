@@ -16,7 +16,7 @@ sync: 8 file(s) -> .claude/skills (manifest .claude/skills/.ste-generated.json)
 $ node scripts/ste.mjs check
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 531 checks passed          (exit 0)
+SKE check OK: 531 checks passed          (exit 0)
 
 $ opencode --pure debug skill
 (exit 0 only if CLI present; local run listed canonical skills from .agents/skills)
@@ -25,9 +25,9 @@ $ git diff --check
 (exit 0)
 
 Negative tests (temp copies, removed after use):
-- unmarked duplicate .opencode/skills/steer/SKILL.md -> STE check FAILED, exit 1
-- generated drift (.claude/skills/steer/SKILL.md edited) -> STE check FAILED, exit 1
-- unlisted file in generated target (.claude/skills/notes.txt) -> STE check FAILED, exit 1
+- unmarked duplicate .opencode/skills/steer/SKILL.md -> SKE check FAILED, exit 1
+- generated drift (.claude/skills/steer/SKILL.md edited) -> SKE check FAILED, exit 1
+- unlisted file in generated target (.claude/skills/notes.txt) -> SKE check FAILED, exit 1
 ```
 
 ## Notes

@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-antihallucination
   worktree_dir: .worktrees/antihallucination
-  covers_req: [REQ-STE-010, REQ-STE-011]
+  covers_req: [REQ-SKE-010, REQ-SKE-011]
   depends_on: [TASK-M2-002, TASK-M2-003]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -46,8 +46,8 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-010` | `scripts/ste.mjs:evidence` | done-without-evidence fixture | exit 1 |
-| `REQ-STE-011` | `VERIFY.md` + detector | cli-todo manifest | commands detected, exit 0 |
+| `REQ-SKE-010` | `scripts/ste.mjs:evidence` | done-without-evidence fixture | exit 1 |
+| `REQ-SKE-011` | `VERIFY.md` + detector | cli-todo manifest | commands detected, exit 0 |
 
 ## 6. Hard Invariants
 - Evidence beats text: checkable rules are enforced; obedience-only rules listed as advisory.

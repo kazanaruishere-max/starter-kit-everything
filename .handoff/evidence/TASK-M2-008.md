@@ -13,7 +13,7 @@
 $ node scripts/ste.mjs check
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 498 checks passed          (exit 0)
+SKE check OK: 498 checks passed          (exit 0)
 
 $ cd examples/cli-todo && uv run --frozen pytest -q
 .........                                                                [100%]
@@ -31,5 +31,5 @@ Earlier runs failed honestly and were fixed: `50482399155` (gitleaks-action 404 
 
 ## Notes
 - Old `.github/workflows/ste-check.yml` consolidated into `ci.yml` (one workflow, 3-OS matrix).
-- `v1.0.0` section added to `CHANGELOG.md`; README now leads with quickstart + five pillars + "What STE is NOT"; CONTRIBUTING gained a preset guide.
+- `v1.0.0` section added to `CHANGELOG.md`; README now leads with quickstart + five pillars + "What SKE is NOT"; CONTRIBUTING gained a preset guide.
 - Tag/release is human-only and not performed here.

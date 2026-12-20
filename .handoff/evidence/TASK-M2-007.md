@@ -17,7 +17,7 @@ budget: CLAUDE.md 16 lines, ~160 tokens
 budget: .handoff/STATE.md 28 lines, ~243 tokens
 budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=1
-STE check OK: 442 checks passed
+SKE check OK: 442 checks passed
 
 $ node scripts/ste.mjs detect examples/cli-todo
 DETECTED: uv run pytest -q  <- pyproject.toml (pytest)
@@ -43,7 +43,7 @@ $ git diff --check
 added to TASK-INDEX: | `TASK-M2-999` | Fake | A | DONE | - | - |
 $ node scripts/ste.mjs check <temp>
 ERROR: Task TASK-M2-999 is done but .handoff/evidence/TASK-M2-999.md is missing
-STE check FAILED: 1 error(s)
+SKE check FAILED: 1 error(s)
 exit 1
 ```
 

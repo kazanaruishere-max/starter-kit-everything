@@ -19,7 +19,7 @@ budget: total ~1002 / 2000 tokens
 config: profile=mvp preset=unset steered=false
 mcp: pinned=@upstash/context7-mcp@4.9.15 template=@upstash/context7-mcp@4.9.15 disabled=true
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 568 checks passed          (exit 0)
+SKE check OK: 568 checks passed          (exit 0)
 
 $ git diff --check
 (exit 0)
@@ -31,7 +31,7 @@ Negative tests (temp copies, removed after use):
 ```
 
 ## Notes
-- README is now value-first for open source: Operator/Harness/STE loop, MVP vs production depth, verified harness table, ECC complement, MCP opt-in, honest limits, language switcher.
+- README is now value-first for open source: Operator/Harness/SKE loop, MVP vs production depth, verified harness table, ECC complement, MCP opt-in, honest limits, language switcher.
 - i18n wave 1 under `docs/i18n/` (policy-compliant): `id` refreshed; `zh-CN` and `ar` added. English remains canonical (`docs/i18n/README.md`).
 - MCP is opt-in only: `docs/mcp.md` + inert `mcp.example.json` (Context7 pinned `@upstash/context7-mcp@4.9.15`, `disabled: true`, no key). No harness MCP config shipped; no `@latest`.
 - `ste check` gained the MCP template assertions; CI 3-OS re-runs on the PR.

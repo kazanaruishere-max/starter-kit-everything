@@ -1,4 +1,4 @@
-# STE Steering Transcript (2 minutes)
+# SKE Steering Transcript (2 minutes)
 
 Illustrative first-run transcript. Names and answers are illustrative; the steps and files are real.
 
@@ -53,7 +53,7 @@ pwsh -NoProfile -File scripts/ste-check.ps1
 ```
 ```text
 state: steered=True preset=cli-library tbd-preset-markers=0
-STE check OK: 341 checks passed
+SKE check OK: 341 checks passed
 ```
 
 Next action reported: `/plan` (design) or `/task` (first build task). No code was written during steering.

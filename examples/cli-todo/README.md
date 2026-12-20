@@ -1,12 +1,12 @@
 # Example: cli-todo (steered project)
 
-A minimal, runnable STE-steered project: offline CLI task tracker in Python
+A minimal, runnable SKE-steered project: offline CLI task tracker in Python
 (preset `cli-library`, stack ADR = `docs/adr/ADR-002-stack-cli-library.md`).
 
 ## Run it
 
 ```powershell
-uv run python -m todo_app add "Ship STE v1"
+uv run python -m todo_app add "Ship SKE v1"
 uv run python -m todo_app list
 uv run python -m todo_app done 1
 ```

@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-harness-perms
   worktree_dir: .worktrees/harness-perms
-  covers_req: [REQ-STE-014]
+  covers_req: [REQ-SKE-014]
   depends_on: [TASK-M2-004]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -44,7 +44,7 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-014` | `docs/harnesses.md` posture table | ste-check JSON parse | exit 0; UNVERIFIED rows explicit |
+| `REQ-SKE-014` | `docs/harnesses.md` posture table | ste-check JSON parse | exit 0; UNVERIFIED rows explicit |
 
 ## 6. Hard Invariants
 - ADR-005: verified-only shipping is absolute.

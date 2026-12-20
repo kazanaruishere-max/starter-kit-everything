@@ -1,21 +1,21 @@
-# Beta Test Kit (A1) — Test STE Like a New User
+# Beta Test Kit (A1) — Test SKE Like a New User
 
-STE is in **alpha/dogfood**: template, validator, and docs are strong and CI-green, but the core loop has not yet been proven end-to-end by an agent in a real project (see "Known limitations" in `docs/releases/v1.0.0.md`). This kit turns community testing into that proof.
+SKE is in **alpha/dogfood**: template, validator, and docs are strong and CI-green, but the core loop has not yet been proven end-to-end by an agent in a real project (see "Known limitations" in `docs/releases/v1.0.0.md`). This kit turns community testing into that proof.
 
 ## The test (30–60 minutes)
 
-**Goal:** from a fresh context, act exactly like a new user and build one small real project with STE — then report every friction point. Do **not** fix STE during the run; friction notes are the deliverable.
+**Goal:** from a fresh context, act exactly like a new user and build one small real project with SKE — then report every friction point. Do **not** fix SKE during the run; friction notes are the deliverable.
 
 ### Rules
 
-1. **Fresh context.** Start a brand-new agent session. Do not import prior STE knowledge; enter only through `README.md` and `AGENTS.md` like a user would.
+1. **Fresh context.** Start a brand-new agent session. Do not import prior SKE knowledge; enter only through `README.md` and `AGENTS.md` like a user would.
 2. **You pick the harness.** OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic — note its version. (`Claude Code` is especially valuable: it proves harness-neutrality.)
 3. **Build a real, new project** (not `examples/cli-todo`). Suggested minimal projects — pick your own tiny idea instead if you prefer:
    - CLI expense tracker storing JSON (`exp-tracker`)
    - Markdown link checker for a docs folder
    - Tiny static page generator from a folder of `.md` files
 4. **Walk the loop in order:** `/steer` → `/mvp` → `/task` → build (one packet) → `/verify`. Do not run `/promote` yet (A1 gate; production discovery is P2/v1.1.0).
-5. **No STE edits during the run.** If something is wrong or unclear, write it down; fix nothing until the run ends.
+5. **No SKE edits during the run.** If something is wrong or unclear, write it down; fix nothing until the run ends.
 6. **Record evidence.** Keep verbatim output tails (`ste check`, build/test commands). No secrets, no absolute private paths in reports.
 
 ### Sandbox first
@@ -42,21 +42,21 @@ Open an issue with the **Beta test report (A1)** template and include:
 - harness + version, OS/shell, outcome (`PASS` / `PARTIAL` / `BLOCKED` + furthest stage);
 - **friction log** — every stuck/confused/guessed step (this is the most valuable part);
 - stage evidence (verbatim tails, redacted);
-- with-STE vs without-STE comparison (time, clarity, mistakes avoided/caused);
+- with-SKE vs without-SKE comparison (time, clarity, mistakes avoided/caused);
 - which README claims were **proven** / **not proven**;
 - token usage if your harness reports it (optional).
 
-You may also attach your completed end-to-end run as a PR against the sandbox (steer log + packets + evidence) for maintainers to reproduce — please don't PR edits to STE itself from a test run; file them as friction notes instead.
+You may also attach your completed end-to-end run as a PR against the sandbox (steer log + packets + evidence) for maintainers to reproduce — please don't PR edits to SKE itself from a test run; file them as friction notes instead.
 
 ## Sample run prompt (copy into your harness)
 
-> You are starting fresh in this repository. Read only `README.md` and `AGENTS.md` first, then follow them. Build a small REAL project: [your idea]. Work strictly in order: steer -> mvp -> task -> build -> verify. Do not run promote. Do not edit the STE kit itself during the run; steer logs and project state are fine. Answer intake in one batch, then proceed stage by stage, reporting raw command output at each step.
+> You are starting fresh in this repository. Read only `README.md` and `AGENTS.md` first, then follow them. Build a small REAL project: [your idea]. Work strictly in order: steer -> mvp -> task -> build -> verify. Do not run promote. Do not edit the SKE kit itself during the run; steer logs and project state are fine. Answer intake in one batch, then proceed stage by stage, reporting raw command output at each step.
 
 ## How maintainers use reports
 
 - Triage: each report becomes an A1 friction entry; fixes land only *after* runs, prioritized by (blocker → confusion → polish).
-- Gate: **3 independent PASS/PARTIAL runs across ≥2 harnesses** (including at least one non-OpenCode) unlock the `v1.0.0-beta.1` tag/release. Until then STE stays alpha — no final `v1.0.0` tag.
-- Existing-repo users: "adopt mode" is tracked as backlog (v1.1.0); if you tried STE on an existing repo, say so in the report — that scenario is unproven today.
+- Gate: **3 independent PASS/PARTIAL runs across ≥2 harnesses** (including at least one non-OpenCode) unlock the `v1.0.0-beta.1` tag/release. Until then SKE stays alpha — no final `v1.0.0` tag.
+- Existing-repo users: "adopt mode" is tracked as backlog (v1.1.0); if you tried SKE on an existing repo, say so in the report — that scenario is unproven today.
 
 ## First-run friction we already know (calibration)
 

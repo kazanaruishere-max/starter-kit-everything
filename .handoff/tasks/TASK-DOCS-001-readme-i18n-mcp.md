@@ -7,7 +7,7 @@ metadata:
   tier: B
   target_milestone: M3
   target_branch: feat/readme-i18n-mcp
-  covers_req: [REQ-STE-021, REQ-STE-022, REQ-STE-023]
+  covers_req: [REQ-SKE-021, REQ-SKE-022, REQ-SKE-023]
   depends_on: [TASK-P1-001]
   base_commit: 4d15146
   builder_harness: opencode
@@ -33,16 +33,16 @@ metadata:
 - No merges/tags/releases by agents.
 
 ## 4. Requirements
-1. README sells STE's value for open source: the operator/harness/STE loop, MVP vs production depth, verified harness support, ECC complement, MCP opt-in, honest limits.
+1. README sells SKE's value for open source: the operator/harness/SKE loop, MVP vs production depth, verified harness support, ECC complement, MCP opt-in, honest limits.
 2. Derived READMEs for `id`, `zh-CN`, `ar` under `docs/i18n/` with `derived_from`, `lang`, `synced_rev`; English wins.
 3. MCP: pinned Context7 `@upstash/context7-mcp@4.9.15` documented with audit rules and an inert template; harness configs untouched; `ste check` rejects enabled/unpinned/secret-bearing templates.
 
 ## 5. RTM
 | REQ ID | Implementation | Test Case | Target |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-021` | `README.md` | path/link check | exit 0 |
-| `REQ-STE-022` | `docs/i18n/{id,zh-CN,ar}/README.md` | i18n header + derived_from check | exit 0 |
-| `REQ-STE-023` | `mcp.example.json`, `docs/mcp.md`, `testMcpTemplate` | negative temp copies (enabled/@latest/key) | exit 1 each |
+| `REQ-SKE-021` | `README.md` | path/link check | exit 0 |
+| `REQ-SKE-022` | `docs/i18n/{id,zh-CN,ar}/README.md` | i18n header + derived_from check | exit 0 |
+| `REQ-SKE-023` | `mcp.example.json`, `docs/mcp.md`, `testMcpTemplate` | negative temp copies (enabled/@latest/key) | exit 1 each |
 
 ## 6. Hard Invariants
 - Zero secrets in repo/docs; no pre-installed stack; harness claims verified-only.

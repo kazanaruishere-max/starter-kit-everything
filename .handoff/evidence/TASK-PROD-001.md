@@ -14,7 +14,7 @@ $ node scripts/ste.mjs check
 budget: total ~952 / 2000 tokens
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
-STE check OK: 534 checks passed          (exit 0)
+SKE check OK: 534 checks passed          (exit 0)
 
 $ git diff --check
 (exit 0)
@@ -25,7 +25,7 @@ $ git diff --check
 ```text
 copied repo to temp, set ste.config.json profile=production:
 ERROR: production profile: 2 TBD-VERIFY placeholder(s) in VERIFY.md
-STE check FAILED: 1 error(s)              (exit 1)
+SKE check FAILED: 1 error(s)              (exit 1)
 ```
 
 ## Positives
