@@ -1,4 +1,4 @@
-# ADR-001: STE Meta-Architecture — Neutral Core, Thin Adapters, Steering Overlay
+# ADR-001: SKE Meta-Architecture — Neutral Core, Thin Adapters, Steering Overlay
 
 - **Status:** Accepted
 - **Date:** 2026-12-19

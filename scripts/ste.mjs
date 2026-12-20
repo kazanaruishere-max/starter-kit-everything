@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// STE tooling core (Node >=18, ESM, zero runtime dependencies).
+// SKE tooling core (Node >=18, ESM, zero runtime dependencies).
 // Subcommands: check [root] | sync [root] | init <target> [--force]
-// Node is STE tooling only — never a dependency of user projects.
+// Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
@@ -13,8 +13,8 @@ const MIN_NODE = 18;
 
 function failFriendly(msg) {
   console.error(msg);
-  console.error("STE tooling requires Node.js >= 18 (https://nodejs.org/).");
-  console.error("Install Node, then re-run. STE projects do not depend on Node at runtime.");
+  console.error("SKE tooling requires Node.js >= 18 (https://nodejs.org/).");
+  console.error("Install Node, then re-run. SKE projects do not depend on Node at runtime.");
 }
 
 function nodeOk() {
@@ -696,10 +696,10 @@ function runCheck(root) {
   testTbdVerify(root, errs);
   if (errs.list.length > 0) {
     for (const e of errs.list) console.log(`ERROR: ${e}`);
-    console.log(`STE check FAILED: ${errs.list.length} error(s)`);
+    console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
     return 1;
   }
-  console.log(`STE check OK: ${errs.count} checks passed`);
+  console.log(`SKE check OK: ${errs.count} checks passed`);
   return 0;
 }
 
@@ -835,7 +835,7 @@ function runInit(srcRoot, target, force) {
     if (SKIP_TOP.has(name)) continue;
     cpSync(join(srcRoot, name), join(dest, name), { recursive: true, force: true });
   }
-  console.log(`Initialized STE project at: ${dest}`);
+  console.log(`Initialized SKE project at: ${dest}`);
   console.log("");
   console.log("Next steps:");
   console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
@@ -895,7 +895,7 @@ function runSync(root) {
 function main(argv) {
   const [cmd, ...rest] = argv;
   if (!nodeOk()) {
-    failFriendly(`STE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`);
+    failFriendly(`SKE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`);
     return 2;
   }
   const scriptDir = dirname(fileURLToPath(import.meta.url));

@@ -1,6 +1,6 @@
-# Contributing to Starter Kit Everything (STE)
+# Contributing to Starter Kit Everything (SKE)
 
-Thanks for helping make STE better. Keep changes small, traceable, and verified.
+Thanks for helping make SKE better. Keep changes small, traceable, and verified.
 
 ## Before you start
 1. Read `AGENTS.md` and `.handoff/STATE.md`. This repo is the **template itself** (`steered: false`); the strict contract in `docs/project/agent-contract.md` applies.
@@ -40,4 +40,4 @@ Attach the verbatim output of every check you ran. Do not summarize or fabricate
 Use the issue templates. For security issues follow `SECURITY.md` (do not open a public issue).
 
 ## Beta testing (A1)
-Want to prove STE works (or find where it doesn't)? Follow `docs/beta.md`: fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no STE edits during the run, then file the **Beta test report (A1)** issue template with your friction log. Three independent runs across ≥2 harnesses gate the `v1.0.0-beta.1` tag.
+Want to prove SKE works (or find where it doesn't)? Follow `docs/beta.md`: fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no SKE edits during the run, then file the **Beta test report (A1)** issue template with your friction log. Three independent runs across ≥2 harnesses gate the `v1.0.0-beta.1` tag.

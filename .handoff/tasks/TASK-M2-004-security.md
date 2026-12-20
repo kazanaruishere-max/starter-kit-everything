@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-security
   worktree_dir: .worktrees/security
-  covers_req: [REQ-STE-012, REQ-STE-013]
+  covers_req: [REQ-SKE-012, REQ-SKE-013]
   depends_on: [TASK-M2-002]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -49,8 +49,8 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-012` | CI workflow + hooks | seeded-secret fixture repo | scan FAILs |
-| `REQ-STE-013` | threat-model + AGENTS rule | ste-check | exit 0 |
+| `REQ-SKE-012` | CI workflow + hooks | seeded-secret fixture repo | scan FAILs |
+| `REQ-SKE-013` | threat-model + AGENTS rule | ste-check | exit 0 |
 
 ## 6. Hard Invariants
 - Zero plaintext secrets; merge ban; operator = trust root.

@@ -8,7 +8,7 @@ metadata:
   target_milestone: M2
   target_branch: feat/m2-matrix-release
   worktree_dir: .worktrees/matrix-release
-  covers_req: [REQ-STE-017]
+  covers_req: [REQ-SKE-017]
   depends_on: [TASK-M2-002, TASK-M2-003, TASK-M2-004, TASK-M2-005, TASK-M2-006, TASK-M2-007]
   base_commit: <pin-at-approval>
   builder_harness: opencode
@@ -26,7 +26,7 @@ metadata:
 
 ## 2. Scope (`allowed_paths`)
 - `.github/workflows/*` (matrix: ubuntu/macos/windows; validator + example tests; SHA-pinned; `contents: read`)
-- `README.md` (60s quickstart lead, pillar table, honest “what STE is NOT”)
+- `README.md` (60s quickstart lead, pillar table, honest “what SKE is NOT”)
 - `CHANGELOG.md` (v1.0.0 cut)
 - `CONTRIBUTING.md` (preset contribution guide)
 
@@ -41,7 +41,7 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-STE-017` | CI matrix workflow | 3-OS runs | all success |
+| `REQ-SKE-017` | CI matrix workflow | 3-OS runs | all success |
 
 ## 6. Hard Invariants
 - Cross-OS claimed only once CI is green (raw run links in evidence).

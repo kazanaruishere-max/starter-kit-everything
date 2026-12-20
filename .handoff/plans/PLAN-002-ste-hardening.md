@@ -1,4 +1,4 @@
-# PLAN-002: STE Hardening — Secure, Token-Efficient, Cross-OS, Anti-Hallucination
+# PLAN-002: SKE Hardening — Secure, Token-Efficient, Cross-OS, Anti-Hallucination
 
 - **Date:** 2026-12-19
 - **Owner:** `lead`
@@ -7,10 +7,10 @@
 - **Order (operator):** T1 → T2 (Node core) → T3 → T7 → T4 → T5 → T6 → T8
 
 ## Goal
-Harden STE across five pillars (security, token budget, mvp/production profiles, cross-OS, anti-hallucination) without breaking the existing contract (envelope, tiers A/B/C, `allowed_paths` scope lock, traceability IDs, verification ladder, human-only merge). One-sentence idea → working MVP must be ~60 seconds via `/steer --quick` / `/mvp`.
+Harden SKE across five pillars (security, token budget, mvp/production profiles, cross-OS, anti-hallucination) without breaking the existing contract (envelope, tiers A/B/C, `allowed_paths` scope lock, traceability IDs, verification ladder, human-only merge). One-sentence idea → working MVP must be ~60 seconds via `/steer --quick` / `/mvp`.
 
 ## Operator Decisions Locked
-1A STATE.md sole mandatory start read; invariants on-demand · 2A `ste.config.json` SSOT · 3A Node ≥18 ESM zero-dep core (STE tooling only) · 4A gitleaks CI + Node-regex pre-commit fallback · T5 verified-only shipping (URL+date, else UNVERIFIED) · `ste upgrade` **absent** today (grep 0 hits, T6 designs it).
+1A STATE.md sole mandatory start read; invariants on-demand · 2A `ste.config.json` SSOT · 3A Node ≥18 ESM zero-dep core (SKE tooling only) · 4A gitleaks CI + Node-regex pre-commit fallback · T5 verified-only shipping (URL+date, else UNVERIFIED) · `ste upgrade` **absent** today (grep 0 hits, T6 designs it).
 
 ## Work Items (task packets in `.handoff/tasks/`)
 - **T1** Audit + ADRs + this plan (this PR). Acceptance: `ste-check.ps1` exit 0.

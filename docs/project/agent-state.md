@@ -2,7 +2,7 @@
 state_version: 2
 updated_utc: "2026-12-19"
 config_ref: "ste.config.json"
-project: "Starter Kit Everything (STE)"
+project: "Starter Kit Everything (SKE)"
 phase: "P0 Template Foundation"
 mode: "PLANNING_ONLY"
 steered: false

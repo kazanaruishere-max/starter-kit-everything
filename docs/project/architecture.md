@@ -1,9 +1,9 @@
-# Architecture — Starter Kit Everything (STE)
+# Architecture — Starter Kit Everything (SKE)
 
-> After `/steer`, sections 1–4 are replaced with the project's architecture (keep the headings). For the template repo itself, this documents how STE is built.
+> After `/steer`, sections 1–4 are replaced with the project's architecture (keep the headings). For the template repo itself, this documents how SKE is built.
 
 ## 1. Context & Goals
-STE is a harness-neutral, contract-driven project operating system: the operator states intent to any AI agent CLI, the agent reshapes the template into a coordinated project (SSOT docs, presets, task packets, verification, handoff) and executes work under the strict contract inherited from `aeterna-workflow-template` @ `910ddc5`.
+SKE is a harness-neutral, contract-driven project operating system: the operator states intent to any AI agent CLI, the agent reshapes the template into a coordinated project (SSOT docs, presets, task packets, verification, handoff) and executes work under the strict contract inherited from `aeterna-workflow-template` @ `910ddc5`.
 
 ## 2. Layers & Module Boundaries
 | Layer | Files | Responsibility |

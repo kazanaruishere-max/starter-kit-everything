@@ -6,10 +6,10 @@
 - **Mode:** fresh steer
 
 ## 1. Operator Intent (verbatim)
-> "clone ini https://github.com/AeternaQT/aeterna-workflow-template gw mau menyempurnakan template starter kit ini menjadi starter kit everything atau STE jadi starter kit ini ngebantu development lebih mateng dan juga lebih terkordinasi jadi lu mau buat apa tinggal kordinasi ke ai agent nanti ai agent tinggal ubah template ngikutin kemauan lu."
+> "clone ini https://github.com/AeternaQT/aeterna-workflow-template gw mau menyempurnakan template starter kit ini menjadi starter kit everything atau SKE jadi starter kit ini ngebantu development lebih mateng dan juga lebih terkordinasi jadi lu mau buat apa tinggal kordinasi ke ai agent nanti ai agent tinggal ubah template ngikutin kemauan lu."
 
 ## 2. Intake Answers
-- **Goal:** Turn the workflow template into Starter Kit Everything (STE): any software project, coordinated by AI agents; operator states intent, agent reshapes the kit.
+- **Goal:** Turn the workflow template into Starter Kit Everything (SKE): any software project, coordinated by AI agents; operator states intent, agent reshapes the kit.
 - **Project type:** meta-template repository (`docs/presets/*` covers all software categories).
 - **Stack & toolchain:** Markdown/YAML/JSON + PowerShell validator (`scripts/ste-check.ps1`); no production runtime.
 - **Constraints:** neutral core supporting OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic; keep the strict base contract; fork (not detached copy); docs in English with international-language support (on-demand derived translations).
@@ -20,7 +20,7 @@
 ## 3. Decisions
 | ID | Decision | Rationale | Supersedes |
 | :--- | :--- | :--- | :--- |
-| `ADR-001` | STE meta-architecture | Merge operator decisions with verified harness facts | `-` |
+| `ADR-001` | SKE meta-architecture | Merge operator decisions with verified harness facts | `-` |
 
 ## 4. Files Changed
 - `AGENTS.md`, `CLAUDE.md`, `README.md`, `VERIFY.md`, `opencode.json`, `.agents/skills.json`
