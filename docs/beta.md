@@ -6,6 +6,13 @@ SKE is in **alpha/dogfood**: template, validator, and docs are strong and CI-gre
 
 **Goal:** from a fresh context, act exactly like a new user and build one small real project with SKE — then report every friction point. Do **not** fix SKE during the run; friction notes are the deliverable.
 
+### Safety (beta scope)
+
+- **New/experimental projects only** — do not beta-test SKE on a running production repo (adopt mode for existing repos is backlog, v1.1.0).
+- **Sandbox, no real credentials.** Run in a throwaway copy with dummy/empty env vars. Never paste a real key into the sandbox, steer logs, or your report.
+- **Deny rules are enforced only where verified** (OpenCode `opencode.json`, Claude Code `.claude/settings.json`). On other harnesses they are advisory — stay alert for destructive commands.
+- **Humans merge.** Agents never merge, tag, or release; review every diff before accepting it.
+
 ### Rules
 
 1. **Fresh context.** Start a brand-new agent session. Do not import prior SKE knowledge; enter only through `README.md` and `AGENTS.md` like a user would.
@@ -34,6 +41,8 @@ git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ste-b
 ```
 
 If you copy without `.git`, initialize one (`git init` + an initial commit) — task packets need a real `base_commit`.
+
+**Claude Code first run:** accept the workspace **trust dialog** interactively once. Until then Claude Code ignores `.claude/settings.json` permission allows (observed in A1-F2). If the sandbox was copied without `.git`, `git init` first (A1-F3). Report if either trips you up.
 
 ## Reporting back (issue template: "Beta test report (A1)")
 
