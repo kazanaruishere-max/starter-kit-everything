@@ -10,7 +10,7 @@ compatibility: universal
 Assess a working MVP against the `production` profile and emit task packets for the gaps. Promotion never edits code by itself; it proposes, the operator approves packets, builders execute.
 
 ## 2. Preconditions
-1. Read `ste.config.json` (current profile), `.handoff/STATE.md`, `docs/PROFILES.md`, `docs/project/stack-selection.md`, `docs/blueprints/README.md`, `VERIFY.md`, `docs/project/threat-model.md`, and the task index.
+1. Read `ske.config.json` (current profile), `.handoff/STATE.md`, `docs/PROFILES.md`, `docs/project/stack-selection.md`, `docs/blueprints/README.md`, `VERIFY.md`, `docs/project/threat-model.md`, and the task index.
 2. MVP acceptance evidence exists (`.handoff/evidence/`). If not, report `BLOCKED` (a promotion of unverified work is not a promotion).
 
 ## 3. Procedure
@@ -28,7 +28,7 @@ Assess a working MVP against the `production` profile and emit task packets for 
    - docs (README/runbook/API)
    - release checklist (version, changelog, sign-off)
 5. **Task packets:** one gap per packet (`TASK-PROD-*`) with `allowed_paths`, acceptance commands, and profile gate reference. Register them.
-6. **Proposal:** update `ste.config.json` `profile` only after the operator approves (record in `decision-log.md`). The skill itself does not flip the profile.
+6. **Proposal:** update `ske.config.json` `profile` only after the operator approves (record in `decision-log.md`). The skill itself does not flip the profile.
 7. **Report:** envelope with gap table (`REQ-PROD-*` rows added to requirements) and `next_action`.
 
 ## 4. Output Format

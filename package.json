@@ -1,5 +1,5 @@
 {
-  "name": "ste-tooling",
+  "name": "ske-tooling",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "check": "node scripts/ste.mjs check",
-    "init": "node scripts/ste.mjs init"
+    "check": "node scripts/ske.mjs check",
+    "init": "node scripts/ske.mjs init"
   }
 }

@@ -23,7 +23,7 @@ metadata:
 
 ## 2. Scope (`allowed_paths`)
 - `README.md`, `docs/mcp.md`, `mcp.example.json`, `docs/i18n/id/README.md`, `docs/i18n/zh-CN/README.md`, `docs/i18n/ar/README.md`
-- `scripts/ste.mjs` (MCP template check only), `ste.config.json`, `docs/schemas/ste.config.schema.json`
+- `scripts/ske.mjs` (MCP template check only), `ske.config.json`, `docs/schemas/ske.config.schema.json`
 - `docs/project/{code-ownership,requirements,decision-log}.md`, `CHANGELOG.md`
 - `.handoff/{STATE.md,latest.md,tasks/TASK-INDEX.md,tasks/TASK-DOCS-001-readme-i18n-mcp.md,evidence/TASK-DOCS-001.md}`
 
@@ -35,7 +35,7 @@ metadata:
 ## 4. Requirements
 1. README sells SKE's value for open source: the operator/harness/SKE loop, MVP vs production depth, verified harness support, ECC complement, MCP opt-in, honest limits.
 2. Derived READMEs for `id`, `zh-CN`, `ar` under `docs/i18n/` with `derived_from`, `lang`, `synced_rev`; English wins.
-3. MCP: pinned Context7 `@upstash/context7-mcp@4.9.15` documented with audit rules and an inert template; harness configs untouched; `ste check` rejects enabled/unpinned/secret-bearing templates.
+3. MCP: pinned Context7 `@upstash/context7-mcp@4.9.15` documented with audit rules and an inert template; harness configs untouched; `ske check` rejects enabled/unpinned/secret-bearing templates.
 
 ## 5. RTM
 | REQ ID | Implementation | Test Case | Target |
@@ -50,7 +50,7 @@ metadata:
 
 ## 7. Acceptance Commands
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 git diff --check
 ```
 

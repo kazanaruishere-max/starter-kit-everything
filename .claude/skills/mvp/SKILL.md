@@ -10,7 +10,7 @@ compatibility: universal
 Convert a one-sentence idea into an executable MVP plan that respects the strict contract: small scope, explicit deferrals, traceable requirements, ordered task packets, and a definition of done made of runnable commands.
 
 ## 2. Preconditions
-1. `ste.config.json` `profile` is `mvp` (if `production`, warn and ask; do not silently downgrade).
+1. `ske.config.json` `profile` is `mvp` (if `production`, warn and ask; do not silently downgrade).
 2. Read `.handoff/STATE.md`, `docs/project/invariant-cheatsheet.md`, `docs/PROFILES.md`, and the active preset file.
 3. If `steered: false`, run the `steer` skill first (or `steer --quick`) so the preset is set.
 
@@ -20,7 +20,7 @@ Convert a one-sentence idea into an executable MVP plan that respects the strict
 3. **Deferred list:** every rejected/other idea, one line each, with the reason (`later`, `needs-decision`, `out-of-scope`).
 4. **Requirements:** assign `REQ-MVP-001..` IDs (plus keep `REQ-ARCH-001`, `REQ-SEC-001`) and add them to `docs/project/requirements.md`.
 5. **Task packets:** write ordered packets `TASK-M<M>-001..` (template: `docs/project/task-packet-template.md`) in `.handoff/tasks/`, each with `allowed_paths`, acceptance commands, and dependency order. Register in `TASK-INDEX.md`.
-6. **Definition of done (executable):** list exact commands (from `node scripts/ste.mjs detect .`, plus the preset's) that must exit 0, and the smoke path.
+6. **Definition of done (executable):** list exact commands (from `node scripts/ske.mjs detect .`, plus the preset's) that must exit 0, and the smoke path.
 7. **Plan register:** add `PLAN-MVP-<slug>` to `.handoff/plans/PLAN-REGISTER.md`; ADR only if the stack choice is not already recorded.
 8. **Report:** standard envelope. Do NOT implement code in this step; next action = build `TASK-M*-001`.
 

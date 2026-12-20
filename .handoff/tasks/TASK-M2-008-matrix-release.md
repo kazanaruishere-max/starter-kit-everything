@@ -35,7 +35,7 @@ metadata:
 - Tagging/releasing without operator instruction (prepare notes only).
 
 ## 4. Requirements
-1. `ste-check` + `examples/cli-todo` tests pass on ubuntu-latest, macos-latest, windows-latest.
+1. `ske-check` + `examples/cli-todo` tests pass on ubuntu-latest, macos-latest, windows-latest.
 2. README leads with quickstart + pillar summary + NOT section; CHANGELOG v1.0.0 drafted.
 
 ## 5. Requirement Traceability Matrix (RTM)
@@ -54,7 +54,7 @@ metadata:
 
 ## 8. Acceptance Commands
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 git diff --check
 # CI run links pasted in PR + evidence file
 ```

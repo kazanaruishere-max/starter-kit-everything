@@ -16,16 +16,16 @@ Make SKE a harness-neutral, intent-driven starter kit: operator states what the 
 4. **i18n** — English canonical; operator-language replies; on-demand derived translations with headers; example `docs/i18n/id/README.md`.
 5. **Coordination registers** — architecture.md, ADR template + ADR-001, decision log, risk register, plan/task/steer logs.
 6. **Hardening** — real SHA `base_commit` rule, `steered` gate, placeholder policy, build vs steer separation.
-7. **Integrity check** — `scripts/ste-check.ps1` (required files, JSON, skill frontmatter, internal paths, i18n headers, `TBD-PRESET` vs `steered`).
+7. **Integrity check** — `scripts/ske-check.ps1` (required files, JSON, skill frontmatter, internal paths, i18n headers, `TBD-PRESET` vs `steered`).
 
 ## Scope / Non-goals
 - In scope: docs, agent/command/skill definitions, validator, manifests, registers.
 - Out of scope: code scaffolding generator, dependency installs, upstream pushes, auto-merge.
 
 ## Verification
-- `pwsh -NoProfile -File scripts/ste-check.ps1` → exit 0.
-- Dry-run `/steer` simulation on 2 presets in temp copies → `ste-check` exit 0; negative test fails as expected.
+- `pwsh -NoProfile -File scripts/ske-check.ps1` → exit 0.
+- Dry-run `/steer` simulation on 2 presets in temp copies → `ske-check` exit 0; negative test fails as expected.
 - `git diff --check`; JSON parses; PR opened on fork; human merges.
 
 ## Traceability
-`REQ-SKE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ste-template-build`.
+`REQ-SKE-001..006` (see `docs/project/requirements.md`) → `ADR-001` → `STEER-20261219-ske-template-build`.

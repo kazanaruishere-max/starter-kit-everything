@@ -34,7 +34,7 @@ const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pyt
 
 const SKILLS_ROOT = ".agents/skills";
 const GENERATED_SKILL_TARGETS = [
-  { dir: ".claude/skills", manifest: ".claude/skills/.ste-generated.json" },
+  { dir: ".claude/skills", manifest: ".claude/skills/.ske-generated.json" },
 ];
 
 function readText(root, rel) {
@@ -55,7 +55,7 @@ const DEFAULT_BUDGET = {
 };
 
 function loadConfig(root) {
-  const text = readText(root, "ste.config.json");
+  const text = readText(root, "ske.config.json");
   const cfg = { profile: "mvp", steered: false, preset: "unset", budget: { ...DEFAULT_BUDGET }, gates: { tbdVerifyBlockedInProduction: true }, upgrade: { sourceRef: "upstream/main", operatorOwned: [] } };
   if (text == null) return cfg;
   try {
@@ -161,13 +161,13 @@ const REQUIRED = [
   ".agents/skills/steer/SKILL.md", ".agents/skills/task-protocol/SKILL.md",
   ".agents/skills/invariants/SKILL.md", ".agents/skills/milestone-gate/SKILL.md",
   ".agents/skills/verify/SKILL.md", ".agents/skills/handoff/SKILL.md",
-  ".claude/skills/.ste-generated.json",
+  ".claude/skills/.ske-generated.json",
   "docs/project/agent-state.md", "docs/project/agent-contract.md", "docs/project/AUTONOMOUS_BUILDER.md",
   "docs/project/invariant-cheatsheet.md", "docs/project/clean-code-rules.md", "docs/project/architecture.md",
   "docs/project/requirements.md", "docs/project/code-ownership.md", "docs/project/REPO_BOUNDARY.md",
   "docs/project/RESEARCH_SOURCES.md", "docs/project/task-packet-template.md",
   "docs/project/decision-log.md", "docs/project/risk-register.md",
-  "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ste-meta-architecture.md",
+  "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ske-meta-architecture.md",
   "docs/presets/README.md", "docs/presets/generic.md", "docs/presets/fullstack-web.md",
   "docs/presets/frontend-web.md", "docs/presets/backend-api.md", "docs/presets/mobile.md",
   "docs/presets/desktop.md", "docs/presets/data-ml-ai.md", "docs/presets/cli-library.md",
@@ -175,7 +175,7 @@ const REQUIRED = [
   "docs/presets/systems-embedded.md", "docs/presets/custom.md",
   "docs/harnesses.md", "docs/i18n/README.md", "docs/i18n/id/README.md",
   "LICENSE", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
-  "scripts/ste-init.ps1", "scripts/ste-init.sh",
+  "scripts/ske-init.ps1", "scripts/ske-init.sh",
   "examples/steer-transcript.md", "examples/cli-todo/README.md",
   "examples/cli-todo/pyproject.toml", "examples/cli-todo/STEERED-SNAPSHOT.md",
   "examples/cli-todo/src/todo_app/core.py", "examples/cli-todo/src/todo_app/store.py",
@@ -187,7 +187,7 @@ const REQUIRED = [
   ".handoff/STATE.md", ".handoff/latest.md", ".handoff/plans/PLAN-REGISTER.md", ".handoff/tasks/TASK-INDEX.md",
   "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
   ".claude/settings.json",
-  "ste.config.json", "docs/schemas/ste.config.schema.json", "docs/PROFILES.md",
+  "ske.config.json", "docs/schemas/ske.config.schema.json", "docs/PROFILES.md",
   "docs/mcp.md", "mcp.example.json", "docs/i18n/zh-CN/README.md", "docs/i18n/ar/README.md",
   "docs/project/stack-selection.md", "docs/blueprints/README.md",
   "docs/blueprints/database.md", "docs/blueprints/auth.md", "docs/blueprints/secrets-management.md",
@@ -198,7 +198,7 @@ const REQUIRED = [
   ".agents/skills/promote/SKILL.md", ".opencode/commands/promote.md",
   "docs/roles.md", "docs/adr/ADR-007-neutral-skill-home.md",
   ".handoff/tasks/TASK-000-EXAMPLE.md", ".handoff/research/BRIEF-TEMPLATE.md",
-  ".handoff/steering/STEER-TEMPLATE.md", "scripts/ste-check.ps1",
+  ".handoff/steering/STEER-TEMPLATE.md", "scripts/ske-check.ps1",
 ];
 
 function testRequired(root, errs) {
@@ -215,7 +215,7 @@ function parseJson(text, rel, errs) {
 
 function testJson(root, errs) {
   const parsed = {};
-  for (const rel of ["opencode.json", ".claude/settings.json", ".claude/skills/.ste-generated.json", "ste.config.json", "docs/schemas/ste.config.schema.json"]) {
+  for (const rel of ["opencode.json", ".claude/settings.json", ".claude/skills/.ske-generated.json", "ske.config.json", "docs/schemas/ske.config.schema.json"]) {
     const text = readText(root, rel);
     if (text == null) continue;
     parsed[rel] = parseJson(text, rel, errs);
@@ -303,31 +303,31 @@ function testGeneratedSkills(root, errs) {
     if (!existsSync(manifestPath)) { errs.add(`Missing generated skill manifest: ${manifestRel}`); continue; }
     let manifest;
     try { manifest = JSON.parse(readFileSync(manifestPath, "utf8")); } catch (e) { errs.add(`Invalid JSON in ${manifestRel}: ${e.message}`); continue; }
-    if (manifest.generated_by !== "ste sync" || manifest.source_root !== SKILLS_ROOT || typeof manifest.files !== "object" || manifest.files === null) {
-      errs.add(`${manifestRel} is not a valid ste sync generated manifest`);
+    if (manifest.generated_by !== "ske sync" || manifest.source_root !== SKILLS_ROOT || typeof manifest.files !== "object" || manifest.files === null) {
+      errs.add(`${manifestRel} is not a valid ske sync generated manifest`);
       continue;
     }
     const listed = manifest.files;
     for (const [rel, meta] of Object.entries(listed)) {
       if (!meta || typeof meta.source !== "string" || typeof meta.sha256 !== "string") { errs.add(`${manifestRel}: invalid entry '${rel}'`); continue; }
-      if (!canonical[rel]) { errs.add(`${manifestRel}: stale entry '${rel}' (run node scripts/ste.mjs sync)`); continue; }
+      if (!canonical[rel]) { errs.add(`${manifestRel}: stale entry '${rel}' (run node scripts/ske.mjs sync)`); continue; }
       const src = canonical[rel];
       if (meta.source !== src.source) errs.add(`${manifestRel}: source mismatch for '${rel}' (expected ${src.source})`);
-      if (meta.sha256 !== src.sha256) errs.add(`${manifestRel}: source hash changed for '${rel}' (run node scripts/ste.mjs sync)`);
+      if (meta.sha256 !== src.sha256) errs.add(`${manifestRel}: source hash changed for '${rel}' (run node scripts/ske.mjs sync)`);
       const destRel = `${target.dir}/${rel}`;
       const destPath = join(root, destRel);
-      if (!existsSync(destPath)) { errs.add(`Generated copy missing: ${destRel} (run node scripts/ste.mjs sync)`); continue; }
-      if (sha256File(destPath) !== src.sha256) errs.add(`Generated copy differs from source: ${destRel} (run node scripts/ste.mjs sync)`);
+      if (!existsSync(destPath)) { errs.add(`Generated copy missing: ${destRel} (run node scripts/ske.mjs sync)`); continue; }
+      if (sha256File(destPath) !== src.sha256) errs.add(`Generated copy differs from source: ${destRel} (run node scripts/ske.mjs sync)`);
       allowedGenerated.add(destRel);
       errs.bump();
     }
     for (const rel of Object.keys(canonical)) {
-      if (!(rel in listed)) errs.add(`${manifestRel}: missing generated entry '${rel}' (run node scripts/ste.mjs sync)`);
+      if (!(rel in listed)) errs.add(`${manifestRel}: missing generated entry '${rel}' (run node scripts/ske.mjs sync)`);
     }
     const manifestFileRel = toPosix(relative(dir, manifestPath));
     for (const f of dirFiles(root, target.dir)) {
       if (f === manifestFileRel) continue;
-      if (!(f in listed)) errs.add(`Unregistered file in generated target: ${target.dir}/${f} (run node scripts/ste.mjs sync)`);
+      if (!(f in listed)) errs.add(`Unregistered file in generated target: ${target.dir}/${f} (run node scripts/ske.mjs sync)`);
     }
     errs.bump();
   }
@@ -402,10 +402,10 @@ function testSteeredState(root, errs) {
   const mirrorSteered = fm.match(/^steered:\s*(true|false)\s*$/m);
   const mirrorPreset = fm.match(/^preset:\s*"?([^"\r\n]+)"?/m);
   if (mirrorSteered && (mirrorSteered[1] === "true") !== steered) {
-    errs.add(`agent-state.md mirror 'steered: ${mirrorSteered[1]}' conflicts with ste.config.json steered=${steered} (config is SSOT)`);
+    errs.add(`agent-state.md mirror 'steered: ${mirrorSteered[1]}' conflicts with ske.config.json steered=${steered} (config is SSOT)`);
   }
   if (mirrorPreset && mirrorPreset[1].trim() !== preset) {
-    errs.add(`agent-state.md mirror 'preset: ${mirrorPreset[1].trim()}' conflicts with ste.config.json preset=${preset} (config is SSOT)`);
+    errs.add(`agent-state.md mirror 'preset: ${mirrorPreset[1].trim()}' conflicts with ske.config.json preset=${preset} (config is SSOT)`);
   }
   let markers = 0;
   const hits = [];
@@ -505,22 +505,22 @@ function getPath(obj, dotted) {
 }
 
 function testConfigSchema(root, errs) {
-  const text = readText(root, "ste.config.json");
+  const text = readText(root, "ske.config.json");
   if (text == null) return;
   let cfg;
-  try { cfg = JSON.parse(text); } catch { errs.add("Invalid JSON in ste.config.json"); return; }
+  try { cfg = JSON.parse(text); } catch { errs.add("Invalid JSON in ske.config.json"); return; }
   for (const [dotted, allowed] of Object.entries(CONFIG_ENUMS)) {
     const v = getPath(cfg, dotted);
-    if (!allowed.includes(v)) errs.add(`ste.config.json '${dotted}' must be one of [${allowed.join(", ")}] (got ${JSON.stringify(v)})`);
+    if (!allowed.includes(v)) errs.add(`ske.config.json '${dotted}' must be one of [${allowed.join(", ")}] (got ${JSON.stringify(v)})`);
   }
   const b = cfg.budget ?? {};
   for (const [k, v] of Object.entries(b)) {
-    if (!Number.isInteger(v) || v <= 0) errs.add(`ste.config.json budget.${k} must be a positive integer (got ${JSON.stringify(v)})`);
+    if (!Number.isInteger(v) || v <= 0) errs.add(`ske.config.json budget.${k} must be a positive integer (got ${JSON.stringify(v)})`);
   }
-  if (!Array.isArray(cfg.upgrade?.operatorOwned)) errs.add("ste.config.json upgrade.operatorOwned must be an array");
+  if (!Array.isArray(cfg.upgrade?.operatorOwned)) errs.add("ske.config.json upgrade.operatorOwned must be an array");
   if (cfg.steered) {
     const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
-    if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) errs.add("ste.config.json steered=true requires a stack ADR");
+    if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) errs.add("ske.config.json steered=true requires a stack ADR");
   }
   console.log(`config: profile=${cfg.profile} preset=${cfg.preset} steered=${cfg.steered}`);
   errs.bump();
@@ -549,7 +549,7 @@ function testMcpTemplate(root, errs) {
   if (envKey !== "" && envKey != null) errs.add("mcp.example.json must not contain a CONTEXT7_API_KEY value (env name only, empty)");
   if (/(?:api[_-]?key|secret|token)\s*[:=]\s*["'][^"'\s]{8,}["']/i.test(text)) errs.add("mcp.example.json contains a secret-like value; never commit keys");
   const cfg = loadConfig(root);
-  if (cfg.mcp?.pinned !== MCP_PIN) errs.add(`ste.config.json mcp.pinned must be '${MCP_PIN}'`);
+  if (cfg.mcp?.pinned !== MCP_PIN) errs.add(`ske.config.json mcp.pinned must be '${MCP_PIN}'`);
   console.log(`mcp: pinned=${cfg.mcp?.pinned ?? "none"} template=${MCP_PIN} disabled=${server.disabled === true}`);
   errs.bump();
 }
@@ -596,7 +596,7 @@ function runUpgrade(root, dryRun) {
       mkdirSync(dirname(join(root, f)), { recursive: true });
       writeFileSync(join(root, f), blob.stdout);
     }
-    console.log("upgrade: done. Review the diff, then run node scripts/ste.mjs check.");
+    console.log("upgrade: done. Review the diff, then run node scripts/ske.mjs check.");
   } else {
     console.log("upgrade: dry run only (add --apply to write).");
   }
@@ -633,7 +633,7 @@ function testTbdVerify(root, errs) {
   const v = readText(root, "VERIFY.md");
   if (v == null) return;
   const count = (v.match(/TBD-VERIFY/g) ?? []).length;
-  const cfg = readText(root, "ste.config.json");
+  const cfg = readText(root, "ske.config.json");
   let profile = "mvp";
   if (cfg) { try { profile = JSON.parse(cfg).profile ?? "mvp"; } catch { /* reported by testJson when required */ } }
   console.log(`verify: profile=${profile} tbd-verify-markers=${count}`);
@@ -841,10 +841,10 @@ function runInit(srcRoot, target, force) {
   console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
   console.log("  2. Run /steer if your harness exposes commands; otherwise say 'Follow .agents/skills/steer/SKILL.md'.");
   console.log("  3. Answer intake, then /plan -> /task -> build -> /verify.");
-  const check = join(dest, "scripts/ste.mjs");
+  const check = join(dest, "scripts/ske.mjs");
   if (existsSync(check)) {
     const r = spawnSync(process.execPath, [check, "check", dest], { stdio: "inherit" });
-    if (r.status !== 0) { console.error(`ste-check failed in initialized project (exit ${r.status}).`); return 1; }
+    if (r.status !== 0) { console.error(`ske-check failed in initialized project (exit ${r.status}).`); return 1; }
   }
   return 0;
 }
@@ -869,7 +869,7 @@ function runSync(root) {
         mkdirSync(dirname(dest), { recursive: true });
         copyFileSync(join(root, meta.source), dest);
       }
-      const manifest = { generated_by: "ste sync", source_root: SKILLS_ROOT, files: canonical };
+      const manifest = { generated_by: "ske sync", source_root: SKILLS_ROOT, files: canonical };
       writeFileSync(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
       for (const rel of stale) {
         if (canonical[rel]) continue;
@@ -910,7 +910,7 @@ function main(argv) {
   }
   if (cmd === "init") {
     const target = rest.find((a) => !a.startsWith("-"));
-    if (!target) { console.error("Usage: ste.mjs init <target-dir> [--force]"); return 2; }
+    if (!target) { console.error("Usage: ske.mjs init <target-dir> [--force]"); return 2; }
     return runInit(repoRoot, target, rest.includes("--force"));
   }
   if (cmd === "detect") {
@@ -928,7 +928,7 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ste.mjs check [root] | sync [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 

@@ -12,8 +12,8 @@
 - [ ] Pre-commit hook + CI secret scan enabled (gitleaks in CI).
 
 ## Verify hints
-- `node scripts/ste.mjs secret-scan .` -> clean.
-- `node scripts/ste.mjs audit .` -> `secrets in logs/handoff: 0`.
+- `node scripts/ske.mjs secret-scan .` -> clean.
+- `node scripts/ske.mjs audit .` -> `secrets in logs/handoff: 0`.
 - Startup with a missing secret fails with a non-sensitive message.
 
 ## Risks

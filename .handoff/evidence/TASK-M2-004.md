@@ -10,24 +10,24 @@
 ## Acceptance output (raw tail)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 state: steered=false preset=unset tbd-preset-markers=16
 budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=2
 SKE check OK: 447 checks passed          (exit 0)
 
-$ node scripts/ste.mjs secret-scan .
+$ node scripts/ske.mjs secret-scan .
 WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.
 secret-scan OK: no matches (regex fallback)     (exit 0)
 
-$ node scripts/ste.mjs audit .
+$ node scripts/ske.mjs audit .
 audit: 0 runtime dependencies, 0 dev dependencies
 audit: LICENSE present
 audit: secrets in logs/handoff: 0
 audit: SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json
 audit OK                                  (exit 0)
 
-$ node scripts/ste.mjs hooks
+$ node scripts/ske.mjs hooks
 hooks: core.hooksPath=(unset)              (exit 0)
 ```
 
@@ -38,12 +38,12 @@ seeded fake AWS key in leak.txt:
 SECRET? leak.txt:1 (aws-access-key)
 secret-scan FAILED: 1 finding(s)          (exit 1)
 
-node scripts/ste.mjs init C:\
+node scripts/ske.mjs init C:\
 Refusing to initialize into 'C:\': target must not be the template root or a filesystem root.  (exit 1)
-node scripts/ste.mjs init .   (template root)
+node scripts/ske.mjs init .   (template root)
 Refusing to initialize into 'C:\Users\Lenovo\PROJECT\STARTER-KIT EVERYTHING': ...   (exit 1)
 
-temp git repo: node scripts/ste.mjs hooks --install
+temp git repo: node scripts/ske.mjs hooks --install
 hooks: installed core.hooksPath=hooks
 hooks: core.hooksPath=hooks                (exit 0)
 ```

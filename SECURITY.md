@@ -24,7 +24,7 @@ Keep reports free of secrets and private data.
 These are best-effort targets for a small maintainer team, not a contractual SLA.
 
 ## Scope
-In scope: template/contract flaws that could cause secret leakage, unsafe agent behavior, or integrity-check bypasses; `scripts/ste.mjs` and `scripts/ste-init.*`/`hooks/` defects (e.g. path traversal, unsafe copy, process execution, secret-scan bypass); CI workflow permission/pinning issues.
+In scope: template/contract flaws that could cause secret leakage, unsafe agent behavior, or integrity-check bypasses; `scripts/ske.mjs` and `scripts/ske-init.*`/`hooks/` defects (e.g. path traversal, unsafe copy, process execution, secret-scan bypass); CI workflow permission/pinning issues.
 Out of scope: vulnerabilities in downstream projects created from this template; issues requiring local write access or a malicious operator (the operator is the trust root); model-provider breaches.
 
 ## Disclosure

@@ -1,9 +1,9 @@
-# STEER-20261219-ste-maximize
+# STEER-20261219-ske-maximize
 
 - **Date:** 2026-12-19
 - **Operator:** `kazanaruishere-max`
 - **Preset:** `custom` (adoption pass on the SKE template repo)
-- **Mode:** re-steer (previous log: `.handoff/steering/STEER-20261219-ste-template-build.md`)
+- **Mode:** re-steer (previous log: `.handoff/steering/STEER-20261219-ske-template-build.md`)
 
 ## 1. Operator Intent (verbatim)
 > "kayanya kita bener bener bisa maksimalin deh biar bisa menarik banyak user buat cobain template ini."
@@ -22,13 +22,13 @@ Then approved execution of the P0–P5 maximize plan ("Execute").
 
 ## 4. Files Changed
 - `LICENSE`, `README.md` (hero rewrite), `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`
-- `scripts/ste-init.ps1`, `scripts/ste-init.sh`
+- `scripts/ske-init.ps1`, `scripts/ske-init.sh`
 - `examples/steer-transcript.md`, `examples/cli-todo/**`
-- `.github/workflows/ste-check.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`
-- `scripts/ste-check.ps1` (required files + Linux path fix + scan roots), registers/handoff
+- `.github/workflows/ske-check.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`
+- `scripts/ske-check.ps1` (required files + Linux path fix + scan roots), registers/handoff
 
 ## 5. Verification
-- `pwsh -NoProfile -File scripts/ste-check.ps1` -> see PR report-back (verbatim).
+- `pwsh -NoProfile -File scripts/ske-check.ps1` -> see PR report-back (verbatim).
 - `uv run pytest -q` in `examples/cli-todo/` -> see PR report-back.
 
 ## 6. Open Questions / Risks

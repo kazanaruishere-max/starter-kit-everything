@@ -16,7 +16,7 @@ SKE is in **alpha/dogfood**: template, validator, and docs are strong and CI-gre
    - Tiny static page generator from a folder of `.md` files
 4. **Walk the loop in order:** `/steer` → `/mvp` → `/task` → build (one packet) → `/verify`. Do not run `/promote` yet (A1 gate; production discovery is P2/v1.1.0).
 5. **No SKE edits during the run.** If something is wrong or unclear, write it down; fix nothing until the run ends.
-6. **Record evidence.** Keep verbatim output tails (`ste check`, build/test commands). No secrets, no absolute private paths in reports.
+6. **Record evidence.** Keep verbatim output tails (`ske check`, build/test commands). No secrets, no absolute private paths in reports.
 
 ### Sandbox first
 
@@ -24,13 +24,13 @@ Clone/copy the template into a throwaway directory so the run cannot pollute you
 
 ```powershell
 # PowerShell (Windows)
-git clone https://github.com/kazanaruishere-max/starter-kit-everything-v2.git ste-beta-sandbox
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ste-beta-sandbox
 # or: "Use this template" on GitHub, then open the copy in your agent CLI
 ```
 
 ```bash
 # bash (macOS/Linux)
-git clone https://github.com/kazanaruishere-max/starter-kit-everything-v2.git ste-beta-sandbox
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ste-beta-sandbox
 ```
 
 If you copy without `.git`, initialize one (`git init` + an initial commit) — task packets need a real `base_commit`.

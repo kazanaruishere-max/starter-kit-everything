@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Thin wrapper — all logic lives in scripts/ste.mjs (Node core, zero deps).
-# Usage: ./scripts/ste-init.sh <target-dir> [--force]
+# Thin wrapper — all logic lives in scripts/ske.mjs (Node core, zero deps).
+# Usage: ./scripts/ske-init.sh <target-dir> [--force]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CORE="$SCRIPT_DIR/ste.mjs"
+CORE="$SCRIPT_DIR/ske.mjs"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "SKE init needs Node.js >= 18 (https://nodejs.org/). Install Node, then re-run." >&2

@@ -10,7 +10,7 @@
 ## Acceptance output (raw tail, local)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 state: steered=false preset=unset tbd-preset-markers=16
 budget: AGENTS.md 30 lines, ~537 tokens
 budget: CLAUDE.md 16 lines, ~163 tokens
@@ -34,5 +34,5 @@ Negative tests (temp copies, removed after use):
 - README is now value-first for open source: Operator/Harness/SKE loop, MVP vs production depth, verified harness table, ECC complement, MCP opt-in, honest limits, language switcher.
 - i18n wave 1 under `docs/i18n/` (policy-compliant): `id` refreshed; `zh-CN` and `ar` added. English remains canonical (`docs/i18n/README.md`).
 - MCP is opt-in only: `docs/mcp.md` + inert `mcp.example.json` (Context7 pinned `@upstash/context7-mcp@4.9.15`, `disabled: true`, no key). No harness MCP config shipped; no `@latest`.
-- `ste check` gained the MCP template assertions; CI 3-OS re-runs on the PR.
+- `ske check` gained the MCP template assertions; CI 3-OS re-runs on the PR.
 - Release/tag stays human-only.

@@ -31,7 +31,7 @@
 - `docs/project/decision-log.md` — ...
 
 ## 5. Verification
-- `pwsh -NoProfile -File scripts/ste-check.ps1` -> `<exit code>` (paste raw output in report)
+- `pwsh -NoProfile -File scripts/ske-check.ps1` -> `<exit code>` (paste raw output in report)
 
 ## 6. Open Questions / Risks
 - ...

@@ -16,7 +16,7 @@
 ## Verify hints (use only what exists)
 - Migration command exits 0 on a fresh DB.
 - Test suite passes with DB tests isolated (no live shared DB).
-- `node scripts/ste.mjs audit .` reports no secrets in config/logs.
+- `node scripts/ske.mjs audit .` reports no secrets in config/logs.
 
 ## Risks
 - Dev/prod drift (schema not migrated), N+1 queries, missing indexes, secrets in connection strings.

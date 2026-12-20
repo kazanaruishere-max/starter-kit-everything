@@ -15,7 +15,7 @@ Safety tiers A/B/C exist in the contract, but no repo file maps them to real har
    - Claude Code: `.claude/settings.json` **only if** official docs confirm the exact keys used.
    - Codex CLI / Antigravity / omp / generic: document verified entry points; ship config only where syntax is verified, else UNVERIFIED.
 2. Defaults (where the harness supports them): deny `rm -rf`, `git push --force`, `git reset --hard`, network-pipe-to-shell, reads of `.env`/keys/credentials, writes outside repo. Unsupported controls are documented as advisory.
-3. `docs/harnesses.md` gains a per-harness "permission posture" column: `verified (URL, date)` | `UNVERIFIED` | `not supported`. ste-check validates JSON only, never semantics it cannot verify.
+3. `docs/harnesses.md` gains a per-harness "permission posture" column: `verified (URL, date)` | `UNVERIFIED` | `not supported`. ske-check validates JSON only, never semantics it cannot verify.
 
 ## Alternatives Considered
 1. **Ship best-guess configs for every harness** — rejected: fabricated keys silently ignored or, worse, falsely trusted.
@@ -31,4 +31,4 @@ Safety tiers A/B/C exist in the contract, but no repo file maps them to real har
 - Current minimal permissions before T5: `opencode.json:9-11`; tier contract: `docs/project/agent-contract.md` §6.2.
 - T5 verification (2026-12-19): `https://opencode.ai/docs/permissions/` (V2 `permissions` array; legacy object form still loaded by local CLI 1.19.6 via `opencode debug config`), `https://code.claude.com/docs/en/settings` (`permissions.allow/deny` in `.claude/settings.json`). Codex `https://developers.openai.com/codex/config-file/config-reference` documented but not shipped (machine-level user policy).
 - Audit unknown: `.handoff/research/AUDIT-2026-12-19.md` P1 / Unknowns section.
-- Operator rule quoted in `.handoff/steering/STEER-20261219-ste-harden.md`.
+- Operator rule quoted in `.handoff/steering/STEER-20261219-ske-harden.md`.

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  ste-check:
+  ske-check:
     strategy:
       fail-fast: false
       matrix:
@@ -21,7 +21,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Run template integrity check (Node core)
-        run: node scripts/ste.mjs check
+        run: node scripts/ske.mjs check
       - name: Install gitleaks (POSIX)
         if: runner.os != 'Windows'
         shell: bash

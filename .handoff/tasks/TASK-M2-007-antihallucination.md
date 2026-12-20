@@ -30,7 +30,7 @@ metadata:
 - `VERIFY.md` (manifest-detected commands; `TBD-VERIFY` marking; production-profile gate reads config from T6 — interim: TBD-VERIFY allowed only when profile unset/mvp)
 - `.opencode/agents/verifier.md` (fresh-context: packet+diff only; rerun acceptance; never trust builder summary)
 - `.opencode/skills/verify/SKILL.md`, `.opencode/skills/handoff/SKILL.md` (evidence file + claims table)
-- `scripts/ste.mjs` (evidence-presence check; TBD-VERIFY check; claims-table lint)
+- `scripts/ske.mjs` (evidence-presence check; TBD-VERIFY check; claims-table lint)
 - `docs/project/agent-contract.md` (enforced-vs-advisory list appended, concepts extended only)
 
 ## 3. Forbidden Scope
@@ -38,7 +38,7 @@ metadata:
 - Deleting/renaming contract concepts.
 
 ## 4. Requirements
-1. Task marked done without `.handoff/evidence/<task-id>.md` (command, exit code, raw tail, timestamp, SHA) → ste-check FAIL.
+1. Task marked done without `.handoff/evidence/<task-id>.md` (command, exit code, raw tail, timestamp, SHA) → ske-check FAIL.
 2. VERIFY commands detected from real manifests (package.json/pyproject/Makefile/Cargo/go.mod) and executed once; undetected → `TBD-VERIFY` (flagged in production profile).
 3. Every handoff entry ends with claims→evidence table; unevidenced claims labeled `unverified`.
 4. Enforced-vs-advisory table published; advisory items explicitly not script-checked.
@@ -46,7 +46,7 @@ metadata:
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-SKE-010` | `scripts/ste.mjs:evidence` | done-without-evidence fixture | exit 1 |
+| `REQ-SKE-010` | `scripts/ske.mjs:evidence` | done-without-evidence fixture | exit 1 |
 | `REQ-SKE-011` | `VERIFY.md` + detector | cli-todo manifest | commands detected, exit 0 |
 
 ## 6. Hard Invariants
@@ -60,7 +60,7 @@ metadata:
 
 ## 8. Acceptance Commands
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 uv run pytest -q   # in examples/cli-todo (manifest-detected path)
 git diff --check
 ```

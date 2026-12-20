@@ -1,4 +1,4 @@
-# STEER-20261219-ste-template-build
+# STEER-20261219-ske-template-build
 
 - **Date:** 2026-12-19
 - **Operator:** `kazanaruishere-max`
@@ -11,7 +11,7 @@
 ## 2. Intake Answers
 - **Goal:** Turn the workflow template into Starter Kit Everything (SKE): any software project, coordinated by AI agents; operator states intent, agent reshapes the kit.
 - **Project type:** meta-template repository (`docs/presets/*` covers all software categories).
-- **Stack & toolchain:** Markdown/YAML/JSON + PowerShell validator (`scripts/ste-check.ps1`); no production runtime.
+- **Stack & toolchain:** Markdown/YAML/JSON + PowerShell validator (`scripts/ske-check.ps1`); no production runtime.
 - **Constraints:** neutral core supporting OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic; keep the strict base contract; fork (not detached copy); docs in English with international-language support (on-demand derived translations).
 - **Success criteria:** steering layer works (`steer` skill + `/steer`, `/status`, `builder`), presets cover all stacks, harness matrix verified, registers (ADR/decision/risk/task/plan/steer), template validator exits 0, dry-run steer passes on 2 presets.
 - **Non-goals:** scaffold generator, installing project dependencies, pushing to upstream, auto-merge.
@@ -25,14 +25,14 @@
 ## 4. Files Changed
 - `AGENTS.md`, `CLAUDE.md`, `README.md`, `VERIFY.md`, `opencode.json`, `.agents/skills.json`
 - `docs/project/*` (state, contract, builder, invariants, requirements, clean-code, architecture, ownership, decision log, risk register)
-- `docs/adr/ADR-000-template.md`, `docs/adr/ADR-001-ste-meta-architecture.md`
+- `docs/adr/ADR-000-template.md`, `docs/adr/ADR-001-ske-meta-architecture.md`
 - `docs/presets/*` (router + 12 presets), `docs/harnesses.md`, `docs/i18n/*`
 - `.opencode/agents/builder.md`, `.opencode/commands/steer.md`, `.opencode/commands/status.md`, `.opencode/skills/steer/SKILL.md`
 - `.handoff/steering/*`, `.handoff/latest.md`, `.handoff/plans/*`
-- `scripts/ste-check.ps1`
+- `scripts/ske-check.ps1`
 
 ## 5. Verification
-- `pwsh -NoProfile -File scripts/ste-check.ps1` -> see PR report-back (verbatim output attached there).
+- `pwsh -NoProfile -File scripts/ske-check.ps1` -> see PR report-back (verbatim output attached there).
 - Dry-run steer on `generic` and `backend-api` presets in temp copies -> raw output attached in PR.
 
 ## 6. Open Questions / Risks

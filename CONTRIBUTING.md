@@ -16,7 +16,7 @@ Thanks for helping make SKE better. Keep changes small, traceable, and verified.
 
 ## Verify before opening a PR (must pass)
 ```powershell
-node scripts/ste.mjs check   # template integrity, exit 0
+node scripts/ske.mjs check   # template integrity, exit 0
 # example project (if you touched examples/)
 #   uv run pytest -q  (from examples/cli-todo/)
 git diff --check            # no whitespace/conflict errors
@@ -25,7 +25,7 @@ Attach the verbatim output of every check you ran. Do not summarize or fabricate
 
 ## PR checklist
 - [ ] Scope stays within the issue; no drive-by refactors.
-- [ ] `node scripts/ste.mjs check` exits 0 (paste output).
+- [ ] `node scripts/ske.mjs check` exits 0 (paste output).
 - [ ] New files registered in `docs/project/code-ownership.md`.
 - [ ] Docs updated (`README.md`/`docs/*`) when behavior or layout changed; `CHANGELOG.md` entry added.
 - [ ] No secrets, no absolute local paths, no copied rule text in adapters.
@@ -34,7 +34,7 @@ Attach the verbatim output of every check you ran. Do not summarize or fabricate
 1. Copy the shape of an existing `docs/presets/<id>.md` (use when, default stack, verify commands, conventions, invariants, ownership seeds).
 2. Never invent commands: list only commands that exist, or mark the toolchain setup as the first task.
 3. Add the preset to the router table in `docs/presets/README.md` and to the `preset` enum docs (`docs/project/agent-state.md`, `steer` skill).
-4. Keep it <= 40 lines and run `node scripts/ste.mjs check`.
+4. Keep it <= 40 lines and run `node scripts/ske.mjs check`.
 
 ## Reporting bugs / requesting features
 Use the issue templates. For security issues follow `SECURITY.md` (do not open a public issue).

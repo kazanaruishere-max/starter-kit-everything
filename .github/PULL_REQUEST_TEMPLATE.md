@@ -3,7 +3,7 @@
 ## Summary
 
 ## Verification (paste verbatim output)
-- [ ] `pwsh -NoProfile -File scripts/ste-check.ps1` → exit 0
+- [ ] `pwsh -NoProfile -File scripts/ske-check.ps1` → exit 0
 - [ ] `git diff --check` → exit 0
 - [ ] Example/tests run if touched (paste output)
 

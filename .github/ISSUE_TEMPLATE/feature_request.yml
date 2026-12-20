@@ -28,4 +28,4 @@ body:
     id: verification
     attributes:
       label: How could this be verified?
-      description: e.g. ste-check, example test, dry-run steer.
+      description: e.g. ske-check, example test, dry-run steer.

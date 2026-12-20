@@ -5,7 +5,7 @@ This document is the **Single Source of Truth** for all non-negotiable project c
 ## 0. Placeholder Policy
 - `TBD-PRESET` marks a value that `/steer` must fill from the chosen preset.
 - While `steered: false` (template state), `TBD-PRESET` markers are legal.
-- Once `steered: true`, any remaining `TBD-PRESET` placeholder in `VERIFY.md` or this file fails `scripts/ste-check.ps1` and blocks `GATE-ARCH` from `PASSED`.
+- Once `steered: true`, any remaining `TBD-PRESET` placeholder in `VERIFY.md` or this file fails `scripts/ske-check.ps1` and blocks `GATE-ARCH` from `PASSED`.
 
 ---
 

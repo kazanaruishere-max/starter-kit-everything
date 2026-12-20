@@ -48,7 +48,7 @@ body:
     id: stages
     attributes:
       label: Stage evidence
-      description: "Paste the verbatim tail of each stage's key command (steer log path, mvp output, task packet, build output, ste check tail). Redact secrets."
+      description: "Paste the verbatim tail of each stage's key command (steer log path, mvp output, task packet, build output, ske check tail). Redact secrets."
   - type: textarea
     id: vs_without_ste
     attributes:

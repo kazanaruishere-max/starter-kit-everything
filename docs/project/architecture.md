@@ -13,7 +13,7 @@ SKE is a harness-neutral, contract-driven project operating system: the operator
 | Steering | `.agents/skills/steer/`, `.opencode/commands/steer.md`, `docs/presets/*`, `docs/adr/*`, `docs/project/decision-log.md` | Turns operator intent into project configuration; logs every change. |
 | Execution | `.opencode/agents/*`, `.opencode/commands/*`, `.agents/skills/*`, `docs/roles.md` | Roles (`lead`, `architect`, `research`, `security`, `verifier`, `builder`) and command workflows. |
 | Working memory | `.handoff/*` | Plans, task packets, research briefs, steering logs, session handoff. |
-| Integrity & i18n | `scripts/ste-check.ps1`, `docs/i18n/*` | Template validation; derived on-demand translations. |
+| Integrity & i18n | `scripts/ske-check.ps1`, `docs/i18n/*` | Template validation; derived on-demand translations. |
 
 ## 3. Data Flow
 1. **Intent → Steer**: operator answers intake -> `steer` picks a preset -> writes project SSOT + stack ADR -> appends `.handoff/steering/STEER-*.md` + `decision-log.md` -> sets `steered: true`.
@@ -26,14 +26,14 @@ SKE is a harness-neutral, contract-driven project operating system: the operator
 | Failure | Guard |
 | :--- | :--- |
 | Building an unsteered template | `steered: false` -> contract §1.2 requires `steer` before plan/task |
-| Leftover `TBD-PRESET` after steer | `scripts/ste-check.ps1` fails when `steered: true` (checked in `VERIFY.md` + `docs/project/invariant-cheatsheet.md`) |
-| Stale/duplicated harness rules | Adapters stay pointers; changes require doc re-verify + ste-check |
+| Leftover `TBD-PRESET` after steer | `scripts/ske-check.ps1` fails when `steered: true` (checked in `VERIFY.md` + `docs/project/invariant-cheatsheet.md`) |
+| Stale/duplicated harness rules | Adapters stay pointers; changes require doc re-verify + ske-check |
 | Drift between ADRs and reality | Accepted ADRs immutable; supersede via new ADR + steering log |
 | Secret leakage | No secrets in source/logs/steer logs; `REQ-SEC-001`; security reviewer |
 | Autonomous merge | `git merge` / `gh pr merge` forbidden for all agents |
 
 ## 5. Extension Points
-- **New preset**: add `docs/presets/<id>.md`, add row in `docs/presets/README.md` and the `preset` enum in `docs/project/agent-state.md`/`steer` skill; update `tests` via `ste-check`.
+- **New preset**: add `docs/presets/<id>.md`, add row in `docs/presets/README.md` and the `preset` enum in `docs/project/agent-state.md`/`steer` skill; update `tests` via `ske-check`.
 - **New harness adapter**: verify official docs, add a thin entry/manifest only, update `docs/harnesses.md` + `code-ownership.md`.
 - **New locale**: add `docs/i18n/<bcp47>/...` with the required header when the operator requests a translation.
 - **New register**: only if traceability requires it; register in `code-ownership.md` and reference from `AGENTS.md` read map.
