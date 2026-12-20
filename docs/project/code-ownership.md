@@ -59,6 +59,7 @@ Every new file MUST be registered here with a single responsible owner and Safet
 | `.github/PULL_REQUEST_TEMPLATE.md` | PR template with verification checklist | `lead` | C |
 | `.github/ISSUE_TEMPLATE/*` | Bug/feature issue forms + config | `lead` | C |
 | `.handoff/plans/PLAN-REGISTER.md` | Plan register | `lead` | B |
+| `.handoff/plans/PLAN-003-v1.1-identity-adopt.md` | Approved v1.1.0 plan: identity rewrite, adopt mode, artifact split | `lead` | B |
 | `.handoff/plans/PLAN-001-ske-v1.md` | Approved SKE v1 plan | `lead` | B |
 | `.handoff/research/BRIEF-TEMPLATE.md` | Research brief template | `research` | C |
 | `.handoff/steering/STEER-TEMPLATE.md` | Steering log template | `lead` | B |
