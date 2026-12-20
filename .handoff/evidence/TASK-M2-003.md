@@ -7,7 +7,7 @@
 
 ## Positive (real repo)
 ```
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 state: steered=false preset=unset tbd-preset-markers=16
 budget: AGENTS.md 30 lines, ~530 tokens
 budget: CLAUDE.md 16 lines, ~160 tokens

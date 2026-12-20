@@ -10,4 +10,4 @@
   5. `docs/project/requirements.md`: concrete `REQ-*` rows from the operator's success criteria.
   6. `docs/adr/ADR-<NNN>-stack-<slug>.md`: decision, rationale, rejected alternatives, evidence for stack claims.
 - **Guardrails:** no invented stack facts; external/version-specific claims route to `research` first; no dependency installs during steer; no weakening of the strict contract or numeric clean-code limits.
-- **Exit condition:** `scripts/ste-check.ps1` passes with `steered: true` and zero `TBD-PRESET` placeholders in `VERIFY.md` and `docs/project/invariant-cheatsheet.md`.
+- **Exit condition:** `scripts/ske-check.ps1` passes with `steered: true` and zero `TBD-PRESET` placeholders in `VERIFY.md` and `docs/project/invariant-cheatsheet.md`.

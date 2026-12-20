@@ -22,6 +22,6 @@ A blueprint is a **checklist + pattern**, never a pre-installed stack. Productio
 
 ## Rules
 - Each blueprint lists: goal, when it applies, checklist, verify hints, risks, and a "do not" list.
-- Blueprint checklists are advisory structure; acceptance commands come from the real project (`node scripts/ste.mjs detect <root>`).
+- Blueprint checklists are advisory structure; acceptance commands come from the real project (`node scripts/ske.mjs detect <root>`).
 - `TBD` items are allowed while `profile: mvp`; production promotion must resolve them or mark `N/A (reason)`.
 - Kubernetes/orchestration is selected only when the matrix justifies it (team, scale, compliance, ops cost).

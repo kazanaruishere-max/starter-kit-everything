@@ -22,7 +22,7 @@ Antigravity permission config, omp permission config, Codex project config (user
 ## Acceptance output (raw tail)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=2
 SKE check OK: 452 checks passed          (exit 0)
@@ -33,4 +33,4 @@ $ opencode --pure debug config -> exit 0 (shipped opencode.json loads)
 ```
 
 ## Notes
-`ste.mjs` now skips `.opencode/node_modules` (installed harness packages) when scanning markdown, so external READMEs cannot break the template check.
+`ske.mjs` now skips `.opencode/node_modules` (installed harness packages) when scanning markdown, so external READMEs cannot break the template check.

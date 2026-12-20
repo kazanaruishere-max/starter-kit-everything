@@ -4,7 +4,7 @@
 set -u
 
 if command -v node >/dev/null 2>&1; then
-  node "$(dirname "$0")/../scripts/ste.mjs" secret-scan --staged
+  node "$(dirname "$0")/../scripts/ske.mjs" secret-scan --staged
   exit $?
 fi
 

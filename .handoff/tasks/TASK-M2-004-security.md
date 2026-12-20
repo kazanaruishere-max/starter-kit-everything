@@ -30,10 +30,10 @@ metadata:
 - `AGENTS.md` (prompt-injection DATA rule)
 - `.gitignore` (hardened patterns)
 - `hooks/` (committed hooks; `core.hooksPath` documented) + Node-core invocation
-- `.github/workflows/ste-check.yml` (top `permissions: contents: read`, SHA-pinned actions incl. gitleaks)
+- `.github/workflows/ske-check.yml` (top `permissions: contents: read`, SHA-pinned actions incl. gitleaks)
 - `.github/dependabot.yml` (actions + dependencies)
-- `scripts/ste.mjs` (init hardening: quoting, traversal reject, no download-exec; regex secret fallback)
-- `scripts/ste-init.ps1`, `scripts/ste-init.sh` (thin wrappers)
+- `scripts/ske.mjs` (init hardening: quoting, traversal reject, no download-exec; regex secret fallback)
+- `scripts/ske-init.ps1`, `scripts/ske-init.sh` (thin wrappers)
 - `SECURITY.md` (supported versions + SLA), `VERIFY.md` (production: dep audit, license check, SBOM-optional note, no-secrets-in-logs check)
 
 ## 3. Forbidden Scope
@@ -43,14 +43,14 @@ metadata:
 ## 4. Requirements
 1. Threat model published (assets, trust boundaries, top risks).
 2. Pre-commit: gitleaks if present else Node regex + warning; CI: gitleaks mandatory (SHA pinned, amendment recorded).
-3. CI least-privilege + Dependabot; ste-init rejects traversal/overwrite-without-flag; no downloaded code executed.
+3. CI least-privilege + Dependabot; ske-init rejects traversal/overwrite-without-flag; no downloaded code executed.
 4. Production profile adds dep-audit + license-check commands to VERIFY.md (profile key respected pre-T6 via config stub only if present).
 
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
 | `REQ-SKE-012` | CI workflow + hooks | seeded-secret fixture repo | scan FAILs |
-| `REQ-SKE-013` | threat-model + AGENTS rule | ste-check | exit 0 |
+| `REQ-SKE-013` | threat-model + AGENTS rule | ske-check | exit 0 |
 
 ## 6. Hard Invariants
 - Zero plaintext secrets; merge ban; operator = trust root.
@@ -63,7 +63,7 @@ metadata:
 
 ## 8. Acceptance Commands
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 git diff --check
 # seeded-secret negative in evidence file (temp dir, deleted after)
 ```

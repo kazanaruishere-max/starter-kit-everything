@@ -19,13 +19,13 @@ Tidak ada harness yang diwajibkan: `AGENTS.md` + `docs/` adalah inti netral; ski
 ## Dua kedalaman: MVP vs Production
 - **MVP (level ide):** `/steer` atau `/steer --quick` — apa yang dibangun, kira-kira untuk siapa, hasil sukses, ≤5 fitur inti, constraints, stack/default, definition of done. Output: scope `REQ-MVP-*`, preset overlay, `VERIFY.md`, task packet awal.
 - **Production (jangka panjang):** `/promote` setelah MVP jalan (atau target profile production) — target user/persona, skala, SLO, keamanan/compliance/data sensitif, deploy/ops, biaya, kegagalan/rollback, ownership. Output: gap table, stack-selection matrix, threat model, blueprint yang relevan, release checklist.
-`ste.config.json` menyimpan profile; tabel gate di `docs/PROFILES.md`. MVP default; promosi eksplisit dan disetujui manusia.
+`ske.config.json` menyimpan profile; tabel gate di `docs/PROFILES.md`. MVP default; promosi eksplisit dan disetujui manusia.
 
 ## Harness yang didukung
 Terverifikasi resmi (2026-12-19): OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic. Harness lain didukung lewat baseline universal `AGENTS.md` + prosedur file biasa. Adapter native hanya ditambahkan untuk harness yang tidak membaca `AGENTS.md`, dan hanya dari docs resmi. Detail: `docs/harnesses.md`.
 
 ## MCP
-Tidak ada MCP server yang dijalankan default. `docs/mcp.md` menjelaskan cara mengaktifkan server pinned secara opt-in (Context7 `@upstash/context7-mcp@4.9.15`) di harness Anda sendiri, plus aturan audit keamanan. `mcp.example.json` adalah template nonaktif yang divalidasi `ste check`.
+Tidak ada MCP server yang dijalankan default. `docs/mcp.md` menjelaskan cara mengaktifkan server pinned secara opt-in (Context7 `@upstash/context7-mcp@4.9.15`) di harness Anda sendiri, plus aturan audit keamanan. `mcp.example.json` adalah template nonaktif yang divalidasi `ske check`.
 
 ## Pelengkap ECC
 SKE melengkapi [ECC](https://github.com/affaan-m/ECC): ECC mengoptimalkan harness (skills, instincts, memory, security), SKE menata proyek dari ide ke MVP/production (contract, steering, presets, SSOT, task scope-locked, gate verifikasi).
@@ -33,4 +33,4 @@ SKE melengkapi [ECC](https://github.com/affaan-m/ECC): ECC mengoptimalkan harnes
 ## Mulai
 `Use this template` → clone → buka di agent CLI → `/steer` (atau: "Follow `.agents/skills/steer/SKILL.md`"). Lalu `/plan` → `/task` → build → `/verify` → `/handoff`. Merge hanya oleh manusia.
 
-Integritas template: `node scripts/ste.mjs check` (setelah edit skill: `node scripts/ste.mjs sync`). Node ≥18 hanya untuk tooling SKE, bukan runtime proyek.
+Integritas template: `node scripts/ske.mjs check` (setelah edit skill: `node scripts/ske.mjs sync`). Node ≥18 hanya untuk tooling SKE, bukan runtime proyek.

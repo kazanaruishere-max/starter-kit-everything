@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
-# Thin wrapper — all logic lives in scripts/ste.mjs (Node core, zero deps).
-# Usage: pwsh -File scripts/ste-init.ps1 <target-dir> [-Force]
+# Thin wrapper — all logic lives in scripts/ske.mjs (Node core, zero deps).
+# Usage: pwsh -File scripts/ske-init.ps1 <target-dir> [-Force]
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Target,
@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$core = Join-Path $PSScriptRoot 'ste.mjs'
+$core = Join-Path $PSScriptRoot 'ske.mjs'
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   Write-Output "SKE init needs Node.js >= 18 (https://nodejs.org/). Install Node, then re-run."
   Write-Output "SKE projects do not depend on Node at runtime; this is tooling only."

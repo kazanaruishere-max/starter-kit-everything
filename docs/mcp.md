@@ -4,7 +4,7 @@ SKE ships **no MCP server by default**. This document describes how to connect a
 
 ## 1. What is (and is not) shipped
 
-- **Shipped:** this document + `mcp.example.json` (an inert template; `ste check` validates it) + the one provenance line in `ste.config.json` (`mcp.pinned`).
+- **Shipped:** this document + `mcp.example.json` (an inert template; `ske check` validates it) + the one provenance line in `ske.config.json` (`mcp.pinned`).
 - **Not shipped:** any runnable MCP config in harness locations (`.mcp.json`, `opencode.json` `mcp`, `.claude/settings.json`), any API key, any `npx -y` unpinned install. Harness configs stay exactly as they are until the operator opts in.
 
 ## 2. Pinned server (verified 2026-12-19)
@@ -109,19 +109,19 @@ Context7's upstream setup writes Antigravity's MCP config to the global `~/.gemi
 
 1. **Pin everything.** Exact versions only (`@upstash/context7-mcp@4.9.15`), no `@latest`, no bare `-y pkg`. Verify with `npm view <pkg> version` on the day you enable it.
 2. **Read the installer.** `npx -y` executes remote code. Read `package.json` scripts and the server entrypoint before first run; keep the server's network/filesystem reach scoped to what the task needs.
-3. **No secrets in repo.** Keys live in env vars / secret managers. Search the diff for your key before committing (`node scripts/ste.mjs secret-scan .`).
+3. **No secrets in repo.** Keys live in env vars / secret managers. Search the diff for your key before committing (`node scripts/ske.mjs secret-scan .`).
 4. **Least privilege.** Enable per project, not globally, unless you need it everywhere. Keep tools allowlists narrow (upstream recommends `query-docs` + `resolve-library-id`).
-5. **Lifecycle.** Re-pin deliberately when you want a newer version; remove the config when the project no longer needs it. `ste check` only validates the inert template; it never starts a server.
+5. **Lifecycle.** Re-pin deliberately when you want a newer version; remove the config when the project no longer needs it. `ske check` only validates the inert template; it never starts a server.
 
-## 5. What `ste check` enforces
+## 5. What `ske check` enforces
 
-`node scripts/ste.mjs check` validates `mcp.example.json`:
+`node scripts/ske.mjs check` validates `mcp.example.json`:
 
 - valid JSON;
 - exactly one server (`context7`);
 - server `disabled: true` (the template must never auto-enable a server);
 - `command: "npx"` and args contain the pinned spec `@upstash/context7-mcp@4.9.15` (no floating `@latest`, no bare package);
 - no non-empty `CONTEXT7_API_KEY` value anywhere in the file (env var **name** only);
-- `ste.config.json` provenance `mcp.pinned` matches `@upstash/context7-mcp@4.9.15`.
+- `ske.config.json` provenance `mcp.pinned` matches `@upstash/context7-mcp@4.9.15`.
 
 Any deviation fails the check — the template cannot silently drift into an enabled or unpinned MCP setup.

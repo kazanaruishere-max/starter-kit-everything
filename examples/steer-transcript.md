@@ -49,7 +49,7 @@ docs/project/decision-log.md         → row pointing to ADR-002 + steer log
 ## 5. Agent verifies and reports
 
 ```powershell
-pwsh -NoProfile -File scripts/ste-check.ps1
+pwsh -NoProfile -File scripts/ske-check.ps1
 ```
 ```text
 state: steered=True preset=cli-library tbd-preset-markers=0

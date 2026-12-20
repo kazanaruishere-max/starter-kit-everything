@@ -10,7 +10,7 @@
 - Task packet: none
 
 ## Done
-- P1 merged: skills canonical in `.agents/skills/` (ADR-007); `.opencode/` thin adapter; `.claude/skills/` generated via `ste sync` + hash check. Evidence `.handoff/evidence/TASK-P1-001.md`.
+- P1 merged: skills canonical in `.agents/skills/` (ADR-007); `.opencode/` thin adapter; `.claude/skills/` generated via `ske sync` + hash check. Evidence `.handoff/evidence/TASK-P1-001.md`.
 - Docs wave: README value-first (loop, MVP vs production, harness table, ECC complement, MCP opt-in) + i18n `id`/`zh-CN`/`ar` + `docs/mcp.md` + inert `mcp.example.json` (Context7 pinned `4.9.15`, disabled, no key). Evidence `.handoff/evidence/TASK-DOCS-001.md`.
 
 ## In Progress

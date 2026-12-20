@@ -10,8 +10,8 @@ intent → steering → plan → task packet → build → verify → human merg
 [English](README.md) · [Bahasa Indonesia](docs/i18n/id/README.md) · [简体中文](docs/i18n/zh-CN/README.md) · [العربية](docs/i18n/ar/README.md)
 
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Template](https://img.shields.io/badge/GitHub-Use%20this%20template-green)](https://github.com/kazanaruishere-max/starter-kit-everything-v2/generate)
-[![CI](https://img.shields.io/badge/CI-ubuntu%20·%20macOS%20·%20windows-green)](https://github.com/kazanaruishere-max/starter-kit-everything-v2/actions)
+[![Template](https://img.shields.io/badge/GitHub-Use%20this%20template-green)](https://github.com/kazanaruishere-max/starter-kit-everything/generate)
+[![CI](https://img.shields.io/badge/CI-ubuntu%20·%20macOS%20·%20windows-green)](https://github.com/kazanaruishere-max/starter-kit-everything/actions)
 [![Status](https://img.shields.io/badge/status-alpha%20%2F%20dogfood-yellow)](docs/beta.md)
 
 </div>
@@ -65,7 +65,7 @@ The same loop asks different questions depending on where you are going. SKE kee
 | Captured | Problem, core outcome, ≤5 must-have features, constraints, stack/default, definition of done | Production gap table, stack-selection matrix, threat model, justified blueprints, rollback/observability/release gates |
 | Output | MVP scope (`REQ-MVP-*`), preset overlay, `VERIFY.md`, first task packets | Production packets (`REQ-PROD-*`), ADRs, release checklist |
 
-`ste.config.json` declares the profile; `docs/PROFILES.md` is the gate table (personas/target users, scale, SLO, security/compliance, deploy/ops, cost, failure/rollback and ownership decisions are recorded as the project's SSOT docs are filled). MVP is the default; promotion is explicit and human-approved. SKE restates its understanding, records assumptions, and never invents an answer.
+`ske.config.json` declares the profile; `docs/PROFILES.md` is the gate table (personas/target users, scale, SLO, security/compliance, deploy/ops, cost, failure/rollback and ownership decisions are recorded as the project's SSOT docs are filled). MVP is the default; promotion is explicit and human-approved. SKE restates its understanding, records assumptions, and never invents an answer.
 
 ## Start in 60 seconds
 
@@ -84,11 +84,11 @@ Prefer a terminal init script?
 
 ```powershell
 # PowerShell (Windows)
-.\scripts\ste-init.ps1 ..\my-app
+.\scripts\ske-init.ps1 ..\my-app
 ```
 ```bash
 # bash (macOS/Linux)
-./scripts/ste-init.sh ../my-app
+./scripts/ske-init.sh ../my-app
 ```
 
 Node.js ≥ 18 is required for SKE tooling only (never for your project at runtime); the scripts print a friendly install message if it is missing.
@@ -98,7 +98,7 @@ Node.js ≥ 18 is required for SKE tooling only (never for your project at runti
 | Harness | Verified entry | Skills |
 | :--- | :--- | :--- |
 | OpenCode | `AGENTS.md` + `opencode.json` | `.agents/skills` (canonical; compat location) |
-| Claude Code | `CLAUDE.md` → `AGENTS.md` | generated `.claude/skills` (`ste sync`, hash-checked) |
+| Claude Code | `CLAUDE.md` → `AGENTS.md` | generated `.claude/skills` (`ske sync`, hash-checked) |
 | Codex CLI | `AGENTS.md` | read as fallback docs |
 | Antigravity | `AGENTS.md` / `GEMINI.md` | `.agents/skills` (native) |
 | omp | `AGENTS.md` / `CLAUDE.md` | `.agents` discovery (native) |
@@ -116,7 +116,7 @@ SKE is **starter-kit layer**, not a harness optimizer and not a code generator. 
 | [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5` | Strict agentic workflow contract (research→build→verify→handoff) | SKE's base contract. SKE adds steering, presets, profiles, harness matrix, i18n, and tooling on top of it. |
 | A plain `AGENTS.md` | One prompt file | SKE replaces the single file with a neutral core + SSOT + adapters, so the same rules survive across CLIs without duplication. |
 | Your MCP servers / skills | Context, docs, tools | SKE stays MCP-agnostic: servers are operator opt-in (`docs/mcp.md`); your skills live in `.agents/skills/` alongside SKE's 8 canonical skills. |
-| Your CI / test stack | Quality gates | SKE detects your manifest commands (`ste detect`) and never invents commands; `VERIFY.md` records only what actually runs in your repo. |
+| Your CI / test stack | Quality gates | SKE detects your manifest commands (`ske detect`) and never invents commands; `VERIFY.md` records only what actually runs in your repo. |
 
 **Rule of thumb:** pick SKE for *project structure and process*, ECC for *agent capability*, and your own tools for *execution*. They stack.
 
@@ -124,15 +124,15 @@ SKE is **starter-kit layer**, not a harness optimizer and not a code generator. 
 
 | Pillar | What SKE gives you | Enforced by |
 | :--- | :--- | :--- |
-| **Security** | Threat model, DATA-never-instructions rule, hardened ignore, secret scan (gitleaks CI, regex pre-commit), SHA-pinned least-privilege CI, Dependabot | CI + `ste.mjs` |
-| **Token efficiency** | `.handoff/STATE.md` as the only mandatory read; ≤2,000-token always-loaded budget; progressive disclosure | `ste.mjs check` |
-| **MVP & production** | `ste.config.json` profiles, `/steer --quick`, `/mvp`, `/promote`, `ste upgrade`, profile gate table, stack-selection matrix + opt-in blueprints (no pre-installed stack) | `ste.mjs check` + `/promote` |
+| **Security** | Threat model, DATA-never-instructions rule, hardened ignore, secret scan (gitleaks CI, regex pre-commit), SHA-pinned least-privilege CI, Dependabot | CI + `ske.mjs` |
+| **Token efficiency** | `.handoff/STATE.md` as the only mandatory read; ≤2,000-token always-loaded budget; progressive disclosure | `ske.mjs check` |
+| **MVP & production** | `ske.config.json` profiles, `/steer --quick`, `/mvp`, `/promote`, `ske upgrade`, profile gate table, stack-selection matrix + opt-in blueprints (no pre-installed stack) | `ske.mjs check` + `/promote` |
 | **Cross-OS** | One Node core, thin wrappers, `.gitattributes`, committed hooks; CI matrix ubuntu/macos/windows | CI matrix |
-| **Anti-hallucination** | Grounding rules, manifest-detected commands, evidence per task, claims→evidence table, fresh-context verifier | `ste.mjs check` |
+| **Anti-hallucination** | Grounding rules, manifest-detected commands, evidence per task, claims→evidence table, fresh-context verifier | `ske.mjs check` |
 
 ## MCP: opt-in, pinned, off by default
 
-SKE ships **no runnable MCP server**. `docs/mcp.md` explains how to enable a pinned server (Context7 `@upstash/context7-mcp@4.9.15`, MIT) in your own harness, plus audit rules (pin versions, read installers, keep keys out of the repo). `mcp.example.json` is an inert, disabled template validated by `ste check`; harness configs stay untouched until you opt in.
+SKE ships **no runnable MCP server**. `docs/mcp.md` explains how to enable a pinned server (Context7 `@upstash/context7-mcp@4.9.15`, MIT) in your own harness, plus audit rules (pin versions, read installers, keep keys out of the repo). `mcp.example.json` is an inert, disabled template validated by `ske check`; harness configs stay untouched until you opt in.
 
 ## What SKE is NOT
 
@@ -150,7 +150,7 @@ SKE ships **no runnable MCP server**. `docs/mcp.md` explains how to enable a pin
 | Stack conventions invented per chat | 12 curated presets (web, frontend, API, mobile, desktop, data/ML/AI, CLI/library, automation, game, systems, `custom`) |
 | No workflow | Intake → plan/ADR → scope-locked task packets → builder → independent verify → human merge |
 | Rules duplicated across CLIs | One canonical skill home (`.agents/skills/`) + thin verified adapters |
-| No proof | `scripts/ste.mjs` validator + per-task acceptance commands with raw output |
+| No proof | `scripts/ske.mjs` validator + per-task acceptance commands with raw output |
 | English-only drift | Canonical English docs; operator-language replies; derived translations on demand (`docs/i18n/`) |
 
 ## How it works
@@ -161,10 +161,10 @@ Operator intent ─► /steer ─► preset overlay + SSOT docs ─► /plan + A
                      └─► .handoff/steering/STEER-*.md + docs/project/decision-log.md
 ```
 
-- **Neutral core** — `AGENTS.md` + `docs/` are the single source of truth for every harness; canonical skills live in `.agents/skills/` (ADR-007). Adapters only point, register, or hold generated copies (`.claude/skills/`, created by `node scripts/ste.mjs sync`, hash-checked by `ste check`; no symlinks).
+- **Neutral core** — `AGENTS.md` + `docs/` are the single source of truth for every harness; canonical skills live in `.agents/skills/` (ADR-007). Adapters only point, register, or hold generated copies (`.claude/skills/`, created by `node scripts/ske.mjs sync`, hash-checked by `ske check`; no symlinks).
 - **Strict contract kept** — output envelope, safety tiers (A/B/C), scope lock (`allowed_paths`), traceability IDs, verification ladder, gate map, human-only merge.
 - **Steering, not scaffolding** — presets are documentation overlays; steering installs nothing and writes no production code.
-- **Two ways in** — new project via “Use this template” or `scripts/ste-init.ps1` / `scripts/ste-init.sh`.
+- **Two ways in** — new project via “Use this template” or `scripts/ske-init.ps1` / `scripts/ske-init.sh`.
 - **Roles are neutral** — `docs/roles.md` maps lead/architect/research/security/verifier/builder to skills; `.opencode/agents/` is only an OpenCode binding.
 
 ## Try it now (examples)
@@ -177,8 +177,8 @@ Operator intent ─► /steer ─► preset overlay + SSOT docs ─► /plan + A
 ```text
 AGENTS.md / CLAUDE.md / opencode.json   # entrypoints + thin adapters
 .agents/skills/        steer, mvp, promote, task-protocol, invariants, milestone-gate, verify, handoff (canonical, ADR-007)
-.claude/skills/        generated copies of .agents/skills (node scripts/ste.mjs sync)
-ste.config.json                                               # profile/preset/language/budget/gates SSOT
+.claude/skills/        generated copies of .agents/skills (node scripts/ske.mjs sync)
+ske.config.json                                               # profile/preset/language/budget/gates SSOT
 mcp.example.json                                              # inert, disabled, pinned MCP template
 VERIFY.md                                                     # toolchain + verification commands + gate map
 docs/
@@ -186,7 +186,7 @@ docs/
                architecture, code-ownership, boundary, research sources, decision log, risk register, threat model
   adr/         ADR template + accepted decisions
   presets/     stack overlay router + 12 presets
-  schemas/     ste.config.schema.json
+  schemas/     ske.config.schema.json
   roles.md     harness-neutral role map
   PROFILES.md  mvp vs production gate table
   harnesses.md verified harness capability matrix
@@ -197,8 +197,8 @@ docs/
   commands/    steer, status, mvp, promote, plan, task, research, verify, handoff, refactor (OpenCode wrappers)
 .handoff/      STATE.md, latest.md, plans/, tasks/, research/, steering/, evidence/, archive/
 examples/      runnable steered examples + steering transcript
-scripts/       ste.mjs (Node core: check/sync/init/detect/secret-scan/audit/hooks/upgrade)
-               + thin wrappers ste-check.ps1, ste-init.ps1, ste-init.sh
+scripts/       ske.mjs (Node core: check/sync/init/detect/secret-scan/audit/hooks/upgrade)
+               + thin wrappers ske-check.ps1, ske-init.ps1, ske-init.sh
 hooks/         committed git hooks (core.hooksPath)
 ```
 
@@ -209,10 +209,10 @@ hooks/         committed git hooks (core.hooksPath)
 ## Template integrity
 
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 ```
 
-Read-only validator (required files, JSON manifests, canonical skill root + generated-copy hashes, skill/agent frontmatter, internal path references, i18n headers, `TBD-PRESET` legality, always-loaded token budget, evidence for done tasks, claims table, profile checks, MCP template pinning/disabled state). After editing `.agents/skills/`, run `node scripts/ste.mjs sync` first. CI runs it on ubuntu, macOS and Windows for every PR, plus the example project's tests.
+Read-only validator (required files, JSON manifests, canonical skill root + generated-copy hashes, skill/agent frontmatter, internal path references, i18n headers, `TBD-PRESET` legality, always-loaded token budget, evidence for done tasks, claims table, profile checks, MCP template pinning/disabled state). After editing `.agents/skills/`, run `node scripts/ske.mjs sync` first. CI runs it on ubuntu, macOS and Windows for every PR, plus the example project's tests.
 
 ## Contributing
 
@@ -230,7 +230,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECU
 
 Honest limits, so you can judge fit before adopting:
 
-- **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ste check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`).
+- **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ske check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`).
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
 - **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
 - **Adopt mode is backlog.** SKE assumes a fresh template repo; adopting it into an existing repo (audit → map → incremental tasks) is planned for v1.1.0, not yet implemented.
@@ -238,4 +238,4 @@ Honest limits, so you can judge fit before adopting:
 
 ## Provenance & license
 
-Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything-v2`](https://github.com/kazanaruishere-max/starter-kit-everything-v2) so contributions count. MIT License — see [`LICENSE`](LICENSE).
+Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything`](https://github.com/kazanaruishere-max/starter-kit-everything) so contributions count. MIT License — see [`LICENSE`](LICENSE).

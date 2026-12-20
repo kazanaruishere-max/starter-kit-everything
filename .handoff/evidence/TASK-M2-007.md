@@ -10,7 +10,7 @@
 ## Acceptance output (raw tail)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 state: steered=false preset=unset tbd-preset-markers=16
 budget: AGENTS.md 30 lines, ~530 tokens
 budget: CLAUDE.md 16 lines, ~160 tokens
@@ -19,11 +19,11 @@ budget: total ~933 / 2000 tokens
 verify: profile=mvp tbd-verify-markers=1
 SKE check OK: 442 checks passed
 
-$ node scripts/ste.mjs detect examples/cli-todo
+$ node scripts/ske.mjs detect examples/cli-todo
 DETECTED: uv run pytest -q  <- pyproject.toml (pytest)
 DETECTED: uv run ruff check .  <- pyproject.toml (ruff)
 
-$ node scripts/ste.mjs detect .
+$ node scripts/ske.mjs detect .
 DETECTED: npm run check  <- package.json#scripts.check
 TBD-VERIFY markers in VERIFY.md: 1
 
@@ -41,7 +41,7 @@ $ git diff --check
 
 ```text
 added to TASK-INDEX: | `TASK-M2-999` | Fake | A | DONE | - | - |
-$ node scripts/ste.mjs check <temp>
+$ node scripts/ske.mjs check <temp>
 ERROR: Task TASK-M2-999 is done but .handoff/evidence/TASK-M2-999.md is missing
 SKE check FAILED: 1 error(s)
 exit 1

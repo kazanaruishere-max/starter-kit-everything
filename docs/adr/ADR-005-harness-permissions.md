@@ -15,7 +15,7 @@ Safety tiers A/B/C exist in the contract, but no repo file maps them to real har
    - Claude Code: `.claude/settings.json` **only if** official docs confirm the exact keys used.
    - Codex CLI / Antigravity / omp / generic: document verified entry points; ship config only where syntax is verified, else UNVERIFIED.
 2. Defaults (where the harness supports them): deny `rm -rf`, `git push --force`, `git reset --hard`, network-pipe-to-shell, reads of `.env`/keys/credentials, writes outside repo. Unsupported controls are documented as advisory.
-3. `docs/harnesses.md` gains a per-harness "permission posture" column: `verified (URL, date)` | `UNVERIFIED` | `not supported`. ste-check validates JSON only, never semantics it cannot verify.
+3. `docs/harnesses.md` gains a per-harness "permission posture" column: `verified (URL, date)` | `UNVERIFIED` | `not supported`. ske-check validates JSON only, never semantics it cannot verify.
 
 ## Alternatives Considered
 1. **Ship best-guess configs for every harness** — rejected: fabricated keys silently ignored or, worse, falsely trusted.

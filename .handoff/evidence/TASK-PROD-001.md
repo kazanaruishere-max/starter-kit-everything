@@ -10,7 +10,7 @@
 ## Acceptance output (raw tail)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 budget: total ~952 / 2000 tokens
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
@@ -23,7 +23,7 @@ $ git diff --check
 ## Negative (production profile with unresolved TBD-VERIFY)
 
 ```text
-copied repo to temp, set ste.config.json profile=production:
+copied repo to temp, set ske.config.json profile=production:
 ERROR: production profile: 2 TBD-VERIFY placeholder(s) in VERIFY.md
 SKE check FAILED: 1 error(s)              (exit 1)
 ```
@@ -36,4 +36,4 @@ SKE check FAILED: 1 error(s)              (exit 1)
 - `REQ-PROD-001..003` added to `docs/project/requirements.md`.
 
 ## Notes
-Blueprints are checklists/patterns (no installs). Acceptance commands for users still come from their real manifests (`ste.mjs detect`).
+Blueprints are checklists/patterns (no installs). Acceptance commands for users still come from their real manifests (`ske.mjs detect`).

@@ -15,7 +15,7 @@ The forked base (`AeternaQT/aeterna-workflow-template` @ `910ddc5`) provides a s
 3. **Steering layer**: `steer` skill + `/steer` command (legal only when `active_task: null`), `/status`, `builder` role, `steered` flag in `agent-state.md`, steering logs in `.handoff/steering/`, and `decision-log.md`. Re-steer supersedes, never erases.
 4. **Presets as documentation overlays**: one file per category (`docs/presets/*`) covering all software stacks with `custom` fallback. No generator, no dependency installs during steer, no invented commands.
 5. **Language policy**: canonical docs English; conversation mirrors operator; derived on-demand translations under `docs/i18n/<bcp47>/` with `derived_from`/`lang`/`synced_rev`; English wins.
-6. **Template integrity**: `scripts/ste-check.ps1` validates required files, JSON manifests, skill frontmatter, internal path references, i18n headers, and `TBD-PRESET` legality tied to `steered`.
+6. **Template integrity**: `scripts/ske-check.ps1` validates required files, JSON manifests, skill frontmatter, internal path references, i18n headers, and `TBD-PRESET` legality tied to `steered`.
 
 ## Alternatives Considered
 1. **OpenCode-only fork** — rejected: operator requires OpenCode, Claude Code, Codex, Antigravity, omp, and others to coordinate across projects/humans.
@@ -26,7 +26,7 @@ The forked base (`AeternaQT/aeterna-workflow-template` @ `910ddc5`) provides a s
 ## Consequences
 - **Positive:** any harness can operate the same core; intent-driven setup is traceable (steer log + ADR + decision log); template state is mechanically validated.
 - **Negative / Trade-offs:** template is documentation-heavy and relies on agent compliance; some harnesses use fallback docs instead of native skill discovery; presets must be kept honest (commands verified in target repo).
-- **Follow-up:** fill preset-specific commands at `/steer`; keep `docs/harnesses.md` verified when CLIs change; template changes run `scripts/ste-check.ps1`.
+- **Follow-up:** fill preset-specific commands at `/steer`; keep `docs/harnesses.md` verified when CLIs change; template changes run `scripts/ske-check.ps1`.
 
 ## Evidence
 - Base repo content: `https://github.com/AeternaQT/aeterna-workflow-template` @ `910ddc5` (accessed 2026-12-19).

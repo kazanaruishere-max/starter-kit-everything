@@ -37,4 +37,4 @@ body:
     id: evidence
     attributes:
       label: Evidence
-      description: Paste verbatim command output (e.g. ste-check) or attach screenshots. Do not paste secrets.
+      description: Paste verbatim command output (e.g. ske-check) or attach screenshots. Do not paste secrets.

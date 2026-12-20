@@ -13,7 +13,7 @@
 
 ## Verify hints
 - Auth tests pass (unit + integration).
-- No secrets in logs or fixtures; `node scripts/ste.mjs audit .` clean.
+- No secrets in logs or fixtures; `node scripts/ske.mjs audit .` clean.
 - Protected endpoint returns 401/403 when unauthenticated/unauthorized.
 
 ## Risks

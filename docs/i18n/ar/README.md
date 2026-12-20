@@ -19,13 +19,13 @@ SKE هي حزمة بداية محايدة تجاه الـ harness تحوّل ف�
 ## عمقان: MVP و Production
 - **MVP (مستوى الفكرة):** `/steer` أو `/steer --quick` — ماذا نبني، لمن تقريباً، معيار النجاح، حتى 5 ميزات أساسية، القيود، المكدس الافتراضي، تعريف الإنجاز. المخرجات: `REQ-MVP-*`، وطبقة preset، و`VERIFY.md`، وحزم مهام أولية.
 - **Production (المنظور الطويل):** `/promote` بعد نجاح MVP (أو عندما يكون profile الإنتاج): المستخدم/الشخصية المستهدفة بدقة، الحجم، SLO، الأمن/الامتثال/حساسية البيانات، النشر والتشغيل، التكلفة، الفشل والرجوع، الملكية. المخرجات: جدول الفجوات، مصفوفة اختيار المكدس، نموذج التهديد، blueprints المبررة، وقائمة الإصدار.
-الإعداد في `ste.config.json`؛ جدول البوابات في `docs/PROFILES.md`. الافتراضي MVP، والترقية صريحة وبموافقة بشرية.
+الإعداد في `ske.config.json`؛ جدول البوابات في `docs/PROFILES.md`. الافتراضي MVP، والترقية صريحة وبموافقة بشرية.
 
 ## الـ harness المدعومة
 مُتحقق منها رسمياً (2026-12-19): OpenCode، Claude Code، Codex CLI، Antigravity، omp، generic. غيرها مدعوم عبر الأساس العام `AGENTS.md` + إجراءات الملفات العادية. لا يُضاف محوّل أصلي إلا لـ harness لا يقرأ `AGENTS.md`، وبالاعتماد على الوثائق الرسمية فقط. التفاصيل: `docs/harnesses.md`.
 
 ## MCP
-لا يُشغَّل أي MCP server افتراضياً. يشرح `docs/mcp.md` كيفية تمكين server مثبّت الإصدار اختيارياً (Context7 `@upstash/context7-mcp@4.9.15`) داخل harness الخاص بك، مع قواعد تدقيق أمني. `mcp.example.json` قالب معطّل يتحقق منه `ste check`.
+لا يُشغَّل أي MCP server افتراضياً. يشرح `docs/mcp.md` كيفية تمكين server مثبّت الإصدار اختيارياً (Context7 `@upstash/context7-mcp@4.9.15`) داخل harness الخاص بك، مع قواعد تدقيق أمني. `mcp.example.json` قالب معطّل يتحقق منه `ske check`.
 
 ## مكمّل لـ ECC
 SKE مكمّل لـ [ECC](https://github.com/affaan-m/ECC): يحسّن ECC الـ harness (skills، instincts، memory، security)، بينما ينظم SKE المشروع من الفكرة إلى MVP/Production (contract، steering، presets، SSOT، مهام محددة النطاق، وبوابات التحقق).
@@ -33,4 +33,4 @@ SKE مكمّل لـ [ECC](https://github.com/affaan-m/ECC): يحسّن ECC ال�
 ## البدء السريع
 `Use this template` → clone → افتحه في agent CLI → `/steer` (أو قل: "Follow `.agents/skills/steer/SKILL.md`"). ثم `/plan` → `/task` → build → `/verify` → `/handoff`. الدمج يتم بشرياً فقط.
 
-سلامة القالب: `node scripts/ste.mjs check` (وبعد تعديل skill: `node scripts/ste.mjs sync`). Node ≥18 لأدوات SKE فقط، وليس اعتماداً زمن تشغيل لمشروعك.
+سلامة القالب: `node scripts/ske.mjs check` (وبعد تعديل skill: `node scripts/ske.mjs sync`). Node ≥18 لأدوات SKE فقط، وليس اعتماداً زمن تشغيل لمشروعك.

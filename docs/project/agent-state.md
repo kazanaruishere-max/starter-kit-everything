@@ -1,7 +1,7 @@
 ---
 state_version: 2
 updated_utc: "2026-12-19"
-config_ref: "ste.config.json"
+config_ref: "ske.config.json"
 project: "Starter Kit Everything (SKE)"
 phase: "P0 Template Foundation"
 mode: "PLANNING_ONLY"
@@ -30,9 +30,9 @@ next_action: "Run /steer (or read .agents/skills/steer/SKILL.md on harnesses wit
 Living state file for agentic orchestration. `active_task: null` means the repository is in **read-only / planning / research / steering mode** — no production code edits are permitted.
 
 ## 2. Steer Fields
-- Declared settings live in `ste.config.json` (SSOT, ADR-003): `profile`, `steered`, `preset`, language, budgets, gates. This file is runtime state and keeps a read-only mirror of `steered`/`preset`; on conflict the config wins and `ste-check` fails.
+- Declared settings live in `ske.config.json` (SSOT, ADR-003): `profile`, `steered`, `preset`, language, budgets, gates. This file is runtime state and keeps a read-only mirror of `steered`/`preset`; on conflict the config wins and `ske-check` fails.
 - `preset`: one id from `docs/presets/README.md` (`generic`, `fullstack-web`, `frontend-web`, `backend-api`, `mobile`, `desktop`, `data-ml-ai`, `cli-library`, `automation-devops`, `game-interactive`, `systems-embedded`, `custom`).
-- `canonical_language: en` and `operator_language` (`auto` = mirror) live in `ste.config.json` `language`.
+- `canonical_language: en` and `operator_language` (`auto` = mirror) live in `ske.config.json` `language`.
 - `base_commit`: `null` in template/unsteered state. When authorizing a task, set it to a **real commit SHA** (`git rev-parse HEAD`); never the literal `"HEAD"`.
 
 ## 3. Read Map

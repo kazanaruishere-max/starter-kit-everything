@@ -5,7 +5,7 @@
 - **Active Task:** `null`
 
 ## Summary
-- P1 (this entry): canonical skills moved to `.agents/skills/` (ADR-007), `.opencode/` thin adapter, `.claude/skills/` generated via `ste sync` and hash-checked; harness matrix re-verified from official docs and neutral role map added. Decision: v1.0.0 held until P1 + enforcement merge; P2 discovery in v1.1.0.
+- P1 (this entry): canonical skills moved to `.agents/skills/` (ADR-007), `.opencode/` thin adapter, `.claude/skills/` generated via `ske sync` and hash-checked; harness matrix re-verified from official docs and neutral role map added. Decision: v1.0.0 held until P1 + enforcement merge; P2 discovery in v1.1.0.
 
 ## Claims → Evidence
 | Claim | Evidence |

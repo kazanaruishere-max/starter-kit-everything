@@ -8,7 +8,7 @@ Operational execution contract for autonomous builders from any CLI harness (Cla
 
 | CLI | Entry File | Notes |
 | :--- | :--- | :--- |
-| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Pointer only; skills generated into `.claude/skills/` (`ste sync`, hash-checked) or read from `.agents/skills/` as fallback docs. |
+| Claude Code | `CLAUDE.md` -> `AGENTS.md` | Pointer only; skills generated into `.claude/skills/` (`ske sync`, hash-checked) or read from `.agents/skills/` as fallback docs. |
 | Codex CLI | `AGENTS.md` | Codex reads `AGENTS.md` natively (project + global scope). |
 | OpenCode | `AGENTS.md` + `opencode.json` | Full skills, agents, commands via `.opencode/` adapter; canonical skills in `.agents/skills/`. |
 | Antigravity | `AGENTS.md` (+ `.agents/skills/`) | Reads `AGENTS.md`; native skills from `.agents/skills/`. |

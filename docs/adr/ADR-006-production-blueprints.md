@@ -28,5 +28,5 @@ The operator asked whether production mode should ship Kubernetes, Postgres and 
 
 ## Evidence
 - Operator decision: production should support any stack but not pre-install (conversation 2026-12-19; PR #10 era).
-- Existing principles: `docs/project/agent-contract.md` (§ merge ban, scope lock), `docs/adr/ADR-001-ste-meta-architecture.md` (steering, not scaffolding).
+- Existing principles: `docs/project/agent-contract.md` (§ merge ban, scope lock), `docs/adr/ADR-001-ske-meta-architecture.md` (steering, not scaffolding).
 - K8s attack surface: `docs/project/threat-model.md` (supply chain, least privilege boundaries).

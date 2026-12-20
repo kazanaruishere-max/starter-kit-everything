@@ -20,4 +20,4 @@
 7. **Any language is allowed.** Common examples: `id`, `es`, `fr`, `de`, `pt-BR`, `ja`, `zh-Hans`, `ar`, `hi`, `ru`, `ko`, `tr`, `vi` — the list is not restrictive.
 
 ## Validation
-`scripts/ste-check.ps1` verifies that every `docs/i18n/<locale>/*.md` file (except this README) has the three header fields and that `derived_from` exists in the repo.
+`scripts/ske-check.ps1` verifies that every `docs/i18n/<locale>/*.md` file (except this README) has the three header fields and that `derived_from` exists in the repo.

@@ -26,5 +26,5 @@ Do NOT read the whole repository upfront. Details live on demand in `docs/projec
 - Canonical docs are English; reply in the operator's language. Derived i18n never overrides English (`docs/i18n/README.md`).
 - Output the standard envelope (`docs/project/agent-contract.md §7`).
 - Never `git merge`, `gh pr merge`, or auto-merge; never commit secrets. Stop after the PR - humans merge.
-- Template self-check: `node scripts/ste.mjs check` (or `scripts/ste-check.ps1`).
+- Template self-check: `node scripts/ske.mjs check` (or `scripts/ske-check.ps1`).
 - Conflicts or failed gates -> `NEEDS_DECISION` or `BLOCKED`; never guess.

@@ -10,7 +10,7 @@
 ## Acceptance output (raw tail, local)
 
 ```text
-$ node scripts/ste.mjs check
+$ node scripts/ske.mjs check
 config: profile=mvp preset=unset steered=false
 verify: profile=mvp tbd-verify-markers=2
 SKE check OK: 498 checks passed          (exit 0)
@@ -25,11 +25,11 @@ $ git diff --check
 
 ## CI matrix (verified green)
 Run [50482727924](https://github.com/kazanaruishere-max/starter-kit-everything/actions/runs/50482727924) at `15f46f7`:
-`ste-check (ubuntu-latest)` success · `ste-check (macos-latest)` success · `ste-check (windows-latest)` success · `example-cli-todo (ubuntu-latest)` success · `example-cli-todo (macos-latest)` success · `example-cli-todo (windows-latest)` success.
+`ske-check (ubuntu-latest)` success · `ske-check (macos-latest)` success · `ske-check (windows-latest)` success · `example-cli-todo (ubuntu-latest)` success · `example-cli-todo (macos-latest)` success · `example-cli-todo (windows-latest)` success.
 
 Earlier runs failed honestly and were fixed: `50482399155` (gitleaks-action 404 on Windows -> CLI), `50482582192` (wrong Windows asset name -> per-OS zip). Cross-OS is now claimed from this green run.
 
 ## Notes
-- Old `.github/workflows/ste-check.yml` consolidated into `ci.yml` (one workflow, 3-OS matrix).
+- Old `.github/workflows/ske-check.yml` consolidated into `ci.yml` (one workflow, 3-OS matrix).
 - `v1.0.0` section added to `CHANGELOG.md`; README now leads with quickstart + five pillars + "What SKE is NOT"; CONTRIBUTING gained a preset guide.
 - Tag/release is human-only and not performed here.

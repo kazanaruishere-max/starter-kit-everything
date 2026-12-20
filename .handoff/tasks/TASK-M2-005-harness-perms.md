@@ -39,12 +39,12 @@ metadata:
 ## 4. Requirements
 1. Each shipped key cites official-doc URL + retrieval date in `docs/harnesses.md`; unverifiable → UNVERIFIED row, no file change for that harness.
 2. Default-deny (where supported): destructive git/fs commands, pipe-to-shell from network, `.env`/key reads, writes outside repo. Tier mapping documented per harness.
-3. JSON validity enforced by `node scripts/ste.mjs check`.
+3. JSON validity enforced by `node scripts/ske.mjs check`.
 
 ## 5. Requirement Traceability Matrix (RTM)
 | REQ ID | Implementation | Test Case | Target Output |
 | :--- | :--- | :--- | :--- |
-| `REQ-SKE-014` | `docs/harnesses.md` posture table | ste-check JSON parse | exit 0; UNVERIFIED rows explicit |
+| `REQ-SKE-014` | `docs/harnesses.md` posture table | ske-check JSON parse | exit 0; UNVERIFIED rows explicit |
 
 ## 6. Hard Invariants
 - ADR-005: verified-only shipping is absolute.
@@ -57,7 +57,7 @@ metadata:
 
 ## 8. Acceptance Commands
 ```powershell
-node scripts/ste.mjs check
+node scripts/ske.mjs check
 git diff --check
 ```
 

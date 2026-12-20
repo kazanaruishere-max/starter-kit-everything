@@ -16,7 +16,7 @@ compatibility: universal
 ## Compaction (keep context small)
 - When `latest.md` exceeds 80 lines: move all but the newest entry to `.handoff/archive/<YYYY-MM-DD>-latest.md`.
 - Maintain `.handoff/archive/SUMMARY.md` as a rolling <= 10-line summary of archived entries.
-- `ste-check` enforces `latest.md <= 80` lines and `STATE.md <= 60` lines.
+- `ske-check` enforces `latest.md <= 80` lines and `STATE.md <= 60` lines.
 
 ## Rules
 - Never invent unverified claims; label them `unverified`.

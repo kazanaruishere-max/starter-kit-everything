@@ -10,7 +10,7 @@ compatibility: universal
 Ask ONLY: (1) what to build, (2) stack, (3) definition of done. Everything else gets documented defaults (preset's stack defaults, `profile: mvp`, `operator_language: auto`, empty non-goals -> confirm later). Record each default used in the steering log with `default:` tag. Full intake below stays available via `/steer`.
 
 ## 1. Purpose
-SKE ships unsteered (`steered: false`, from `ste.config.json`; mirror in `docs/project/agent-state.md`). Steering turns raw intent into a concrete project setup by applying exactly one preset overlay and writing the project's SSOT docs. Re-steer any time intent changes.
+SKE ships unsteered (`steered: false`, from `ske.config.json`; mirror in `docs/project/agent-state.md`). Steering turns raw intent into a concrete project setup by applying exactly one preset overlay and writing the project's SSOT docs. Re-steer any time intent changes.
 
 ## 2. Preconditions
 1. `active_task: null` in `docs/project/agent-state.md`. If a task is active -> `NEEDS_DECISION` (finish/handoff it first).
@@ -44,7 +44,7 @@ Update only these files plus the steer log:
 5. `docs/project/requirements.md` — initial `REQ-*` set from success criteria; keep `REQ-ARCH-001` / `REQ-SEC-001`; mark out-of-scope items `REJECTED`.
 6. `docs/project/code-ownership.md` — seed rows for planned modules, or state `no source files yet`.
 7. `docs/adr/ADR-<NNN>-stack-<slug>.md` — next free number; record stack choice, preset used, rejected alternatives. On re-steer, add a new ADR that supersedes the prior stack ADR; never rewrite accepted ADRs.
-8. `ste.config.json` + `docs/project/agent-state.md` - set config `steered: true`, `preset`, `profile`; mirror `project`, `phase`, `next_action` in state. Set `base_commit` to a real SHA only when authorizing a task.
+8. `ske.config.json` + `docs/project/agent-state.md` - set config `steered: true`, `preset`, `profile`; mirror `project`, `phase`, `next_action` in state. Set `base_commit` to a real SHA only when authorizing a task.
 9. `.handoff/steering/STEER-<YYYYMMDD>-<slug>.md` - log per Step 4.
 10. `docs/project/decision-log.md` - add one row for this steer.
 
@@ -54,7 +54,7 @@ Never touch `.handoff/research/` evidence, accepted ADR bodies, or `docs/project
 Create `.handoff/steering/STEER-<YYYYMMDD>-<slug>.md` from `.handoff/steering/STEER-TEMPLATE.md`: operator intent verbatim, decisions (preset, stack, limits), files changed, open questions, diff vs previous steer.
 
 ### Step 5 - Verify & Report
-1. Run `node scripts/ste.mjs check`; attach verbatim output. Non-zero -> fix placeholders/links first.
+1. Run `node scripts/ske.mjs check`; attach verbatim output. Non-zero -> fix placeholders/links first.
 2. Report using `docs/project/agent-contract.md §7`; `next_action` = `/plan`, `/mvp`, or `/task`.
 3. Commit/push only when the operator asked. Merging is human-only.
 

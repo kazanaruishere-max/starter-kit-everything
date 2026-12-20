@@ -22,13 +22,13 @@ Then approved execution of the P0–P5 maximize plan ("Execute").
 
 ## 4. Files Changed
 - `LICENSE`, `README.md` (hero rewrite), `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`
-- `scripts/ste-init.ps1`, `scripts/ste-init.sh`
+- `scripts/ske-init.ps1`, `scripts/ske-init.sh`
 - `examples/steer-transcript.md`, `examples/cli-todo/**`
-- `.github/workflows/ste-check.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`
-- `scripts/ste-check.ps1` (required files + Linux path fix + scan roots), registers/handoff
+- `.github/workflows/ske-check.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/*`
+- `scripts/ske-check.ps1` (required files + Linux path fix + scan roots), registers/handoff
 
 ## 5. Verification
-- `pwsh -NoProfile -File scripts/ste-check.ps1` -> see PR report-back (verbatim).
+- `pwsh -NoProfile -File scripts/ske-check.ps1` -> see PR report-back (verbatim).
 - `uv run pytest -q` in `examples/cli-todo/` -> see PR report-back.
 
 ## 6. Open Questions / Risks
