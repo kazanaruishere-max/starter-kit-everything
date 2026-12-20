@@ -16,29 +16,59 @@ intent → steering → plan → task packet → build → verify → human merg
 
 </div>
 
-> **Status: alpha / dogfood.** The template, validator, and docs are CI-green on all three OSes, but the core loop has not yet been proven end-to-end by a fresh-context agent run (see [`docs/beta.md`](docs/beta.md) and Known limitations below). SKE was previously abbreviated "STE" in this repo; the acronym is now **SKE** (Starter Kit Everything). History keeps the old name where it is a record.
+> **Status: alpha / dogfood.** The template, validator, and docs are CI-green on all three OSes, but the core loop has not yet been proven end-to-end by a fresh-context agent run (see [`docs/beta.md`](docs/beta.md) and Known limitations below).
 
 ---
 
-## Table of contents
+## Quickstart
+
+Click **“Use this template”**, clone your new repo, open it in your agent CLI, and say:
+
+| Harness | First command |
+| :--- | :--- |
+| OpenCode / omp | `/steer` |
+| Claude Code / Codex CLI / Antigravity / generic | **“Follow `.agents/skills/steer/SKILL.md`”** |
+
+Answer the intake. The agent applies one preset, writes `VERIFY.md`, invariants, architecture, requirements and a stack ADR, logs `STEER-*.md`, and sets `steered: true`. Then: `/plan` → `/task` → build → `/verify` → `/handoff`.
+
+In a hurry? `/steer --quick` asks only 3 questions (what to build, stack, definition of done) and documents defaults for the rest. Then `/mvp` turns one sentence into an MVP plan (≤5 features, deferred list, ordered task packets, executable DoD), and `/promote` later produces the MVP → production gap packets.
+
+**First run gotchas (read once):** use a **real cloned git repo** (task packets need a `base_commit`; a bare file copy needs `git init` + an initial commit). On Claude Code, accept the workspace **trust dialog** once interactively — until then `.claude/settings.json` permission allows are ignored. Details: [`docs/beta.md`](docs/beta.md) §Sandbox.
+
+Prefer a terminal init script?
+
+```powershell
+# PowerShell (Windows)
+.\scripts\ske-init.ps1 ..\my-app
+```
+```bash
+# bash (macOS/Linux)
+./scripts/ske-init.sh ../my-app
+```
+
+Node.js ≥ 18 is required for SKE tooling only (never for your project at runtime); the scripts print a friendly install message if it is missing.
+
+**Demo:** [`examples/steer-transcript.md`](examples/steer-transcript.md) shows a steering pass end to end (illustrative until a real A1 run lands).
+
+<details>
+<summary>Contents</summary>
 
 - [One loop: Operator ⇄ Harness → SKE → Operator](#one-loop-operator--harness--ske--operator)
 - [Two depths: MVP first, Production when you are ready](#two-depths-mvp-first-production-when-you-are-ready)
-- [Start in 60 seconds](#start-in-60-seconds)
 - [Bring your own harness](#bring-your-own-harness)
 - [Five pillars](#five-pillars)
 - [SKE vs the ecosystem (and how to combine)](#ske-vs-the-ecosystem-and-how-to-combine)
 - [MCP: opt-in, pinned, off by default](#mcp-opt-in-pinned-off-by-default)
 - [What SKE is NOT](#what-ske-is-not)
-- [Why SKE instead of a plain `AGENTS.md`?](#why-ske-instead-of-a-plain-agentsmd)
 - [How it works](#how-it-works)
 - [Try it now (examples)](#try-it-now-examples)
 - [Directory layout](#directory-layout)
-- [Presets (`docs/presets/`)](#presets-docspresets)
 - [Template integrity](#template-integrity)
 - [Contributing & beta](#contributing--beta)
 - [Known limitations](#known-limitations)
 - [Provenance & license](#provenance--license)
+
+</details>
 
 ## One loop: Operator ⇄ Harness → SKE → Operator
 
@@ -67,34 +97,6 @@ The same loop asks different questions depending on where you are going. SKE kee
 
 `ske.config.json` declares the profile; `docs/PROFILES.md` is the gate table (personas/target users, scale, SLO, security/compliance, deploy/ops, cost, failure/rollback and ownership decisions are recorded as the project's SSOT docs are filled). MVP is the default; promotion is explicit and human-approved. SKE restates its understanding, records assumptions, and never invents an answer.
 
-## Start in 60 seconds
-
-Click **“Use this template”**, clone your new repo, open it in your agent CLI, and say:
-
-| Harness | First command |
-| :--- | :--- |
-| OpenCode / omp | `/steer` |
-| Claude Code / Codex CLI / Antigravity / generic | **“Follow `.agents/skills/steer/SKILL.md`”** |
-
-Answer the intake. The agent applies one preset, writes `VERIFY.md`, invariants, architecture, requirements and a stack ADR, logs `STEER-*.md`, and sets `steered: true`. Then: `/plan` → `/task` → build → `/verify` → `/handoff`.
-
-**First run gotchas (read once):** use a **real cloned git repo** (task packets need a `base_commit`; a bare file copy needs `git init` + an initial commit). On Claude Code, accept the workspace **trust dialog** once interactively — until then `.claude/settings.json` permission allows are ignored. Details: [`docs/beta.md`](docs/beta.md) §Sandbox.
-
-In a hurry? `/steer --quick` asks only 3 questions (what to build, stack, definition of done) and documents defaults for the rest. Then `/mvp` turns one sentence into an MVP plan (≤5 features, deferred list, ordered task packets, executable DoD), and `/promote` later produces the MVP → production gap packets.
-
-Prefer a terminal init script?
-
-```powershell
-# PowerShell (Windows)
-.\scripts\ske-init.ps1 ..\my-app
-```
-```bash
-# bash (macOS/Linux)
-./scripts/ske-init.sh ../my-app
-```
-
-Node.js ≥ 18 is required for SKE tooling only (never for your project at runtime); the scripts print a friendly install message if it is missing.
-
 ## Bring your own harness
 
 | Harness | Verified entry | Skills |
@@ -114,7 +116,7 @@ SKE is **starter-kit layer**, not a harness optimizer and not a code generator. 
 
 | Project | What it does | How it combines with SKE |
 | :--- | :--- | :--- |
-| [`affaan-m/ECC`](https://github.com/affaan-m/ECC) (325k ★) | Harness performance system: skills, instincts, memory, security, research-first development for Claude Code/Codex/OpenCode/Cursor and beyond | ECC makes your *agent* better; SKE makes your *project* disciplined. Keep both: ECC skills run inside the harness while SKE steers the repo (presets, SSOT, scope-locked tasks, gates). No overlap conflict — different layers. |
+| [`affaan-m/ECC`](https://github.com/affaan-m/ECC) | Harness performance system: skills, instincts, memory, security, research-first development for Claude Code/Codex/OpenCode/Cursor and beyond | ECC makes your *agent* better; SKE makes your *project* disciplined. Keep both: ECC skills run inside the harness while SKE steers the repo (presets, SSOT, scope-locked tasks, gates). Should be complementary; not yet tested together. |
 | [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5` | Strict agentic workflow contract (research→build→verify→handoff) | SKE's base contract. SKE adds steering, presets, profiles, harness matrix, i18n, and tooling on top of it. |
 | A plain `AGENTS.md` | One prompt file | SKE replaces the single file with a neutral core + SSOT + adapters, so the same rules survive across CLIs without duplication. |
 | Your MCP servers / skills | Context, docs, tools | SKE stays MCP-agnostic: servers are operator opt-in (`docs/mcp.md`); your skills live in `.agents/skills/` alongside SKE's 8 canonical skills. |
@@ -221,17 +223,11 @@ node scripts/ske.mjs check
 
 Read-only validator (required files, JSON manifests, canonical skill root + generated-copy hashes, skill/agent frontmatter, internal path references, i18n headers, `TBD-PRESET` legality, always-loaded token budget, evidence for done tasks, claims table, profile checks, MCP template pinning/disabled state). After editing `.agents/skills/`, run `node scripts/ske.mjs sync` first. CI runs it on ubuntu, macOS and Windows for every PR, plus the example project's tests.
 
-## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md). Translations: canonical English wins; derive on demand under `docs/i18n/<locale>/` with the required header (`docs/i18n/README.md`).
-
-**Help prove SKE works:** run the community beta test (fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no fixes during the run) and file the Beta test report — see [`docs/beta.md`](docs/beta.md). Three independent runs across ≥2 harnesses gate the first beta tag.
-
 ## Contributing & beta
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md). Translations: canonical English wins; derive on demand under `docs/i18n/<locale>/` with the required header (`docs/i18n/README.md`).
 
-**Help prove SKE works:** run the community beta test (fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no fixes during the run) and file the Beta test report — see [`docs/beta.md`](docs/beta.md). Three independent runs across ≥2 harnesses gate the first beta tag (`v1.0.0-beta.1`); there is deliberately **no tag/release yet**.
+**Try it and tell us where you got stuck:** run the Quickstart through `/mvp` and report your first friction point in an issue (or the Beta test report if you want to share the full run) — see [`docs/beta.md`](docs/beta.md). A full report is optional; three independent runs across ≥2 harnesses are what maintainers use to gate the first beta tag (`v1.0.0-beta.1`); there is deliberately **no tag/release yet**.
 
 > **Beta scope:** for **new/experimental projects**, not running production repos. Use a sandbox copy with **no real credentials**; permission deny rules are enforced only on verified harnesses (OpenCode, Claude Code) — elsewhere they are advisory. See [`docs/beta.md`](docs/beta.md) §Safety.
 
