@@ -189,6 +189,8 @@ Read-only validator (required files, JSON manifests, canonical skill root + gene
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md). Translations: canonical English wins; derive on demand under `docs/i18n/<locale>/` with the required header (`docs/i18n/README.md`).
 
+**Help prove STE works:** run the community beta test (fresh context, one small real project, `/steer → /mvp → /task → build → /verify`, no fixes during the run) and file the Beta test report — see [`docs/beta.md`](docs/beta.md). Three independent runs across ≥2 harnesses gate the first beta tag.
+
 ## Provenance & license
 
 Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything-v2`](https://github.com/kazanaruishere-max/starter-kit-everything-v2) so contributions count. MIT License — see [`LICENSE`](LICENSE).
