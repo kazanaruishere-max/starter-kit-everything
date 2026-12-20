@@ -112,7 +112,7 @@ Other harnesses work through the universal fallback (`AGENTS.md` + plain-file sk
 
 ## SKE vs the ecosystem (and how to combine)
 
-SKE is **starter-kit layer**, not a harness optimizer and not a code generator. It composes with whatever you already use:
+SKE is **a starter-kit layer**, not a harness optimizer and not a code generator. It composes with whatever you already use:
 
 | Project | What it does | How it combines with SKE |
 | :--- | :--- | :--- |
@@ -123,6 +123,8 @@ SKE is **starter-kit layer**, not a harness optimizer and not a code generator. 
 | Your CI / test stack | Quality gates | SKE detects your manifest commands (`ske detect`) and never invents commands; `VERIFY.md` records only what actually runs in your repo. |
 
 **Rule of thumb:** pick SKE for *project structure and process*, ECC for *agent capability*, and your own tools for *execution*. They stack.
+
+> **Why not Spec Kit?** Spec Kit, OpenSpec, and BMAD are established spec-driven-development alternatives; SKE focuses on script-enforced gates and the MVP → production path. A full comparison with verified sources is planned (`PLAN-003` scope, v1.1.0).
 
 ## Five pillars
 
@@ -236,6 +238,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECU
 Honest limits, so you can judge fit before adopting:
 
 - **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ske check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`). Token savings are likewise unproven at session level until A1 reports numbers; only the always-loaded budget is enforced.
+- **Template identity remains after steer.** A new project still contains SKE's own README, ADRs, release notes, and history after steering; project identity rewrite is planned for v1.1.0 (`PLAN-003`), not implemented yet.
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
 - **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
 - **Adopt mode is backlog.** SKE assumes a fresh template repo; adopting it into an existing repo (audit → map → incremental tasks) is planned for v1.1.0, not yet implemented.
@@ -243,4 +246,4 @@ Honest limits, so you can judge fit before adopting:
 
 ## Provenance & license
 
-Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything`](https://github.com/kazanaruishere-max/starter-kit-everything) so contributions count. MIT License — see [`LICENSE`](LICENSE).
+Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything`](https://github.com/kazanaruishere-max/starter-kit-everything) so contributions count. **The upstream project does not state a license; permission is being requested from its owner** (dependency audit: `docs/project/upstream-dependency-audit.md`). MIT License for SKE's own code — see [`LICENSE`](LICENSE).
