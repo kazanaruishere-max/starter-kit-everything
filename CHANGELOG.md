@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Planned (v1.1.0, after A1)
+- Project identity rewrite on steer (README first), adopt mode for existing repos, and template development artifact split. Plan: `.handoff/plans/PLAN-003-v1.1-identity-adopt.md`; steer behavior stays frozen for A1.
+
 ### Added
 - README repositioned around the Operator ⇄ Harness → SKE → Operator loop, MVP vs production depth, harness neutrality, ECC complement, and a language switcher.
 - Derived README summaries: `docs/i18n/id/README.md` refreshed; `docs/i18n/zh-CN/README.md` and `docs/i18n/ar/README.md` added (English canonical).
