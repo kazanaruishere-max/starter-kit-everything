@@ -10,7 +10,7 @@ intent → steering → plan → task packet → build → verify → human merg
 [English](README.md) · [Bahasa Indonesia](docs/i18n/id/README.md) · [简体中文](docs/i18n/zh-CN/README.md) · [العربية](docs/i18n/ar/README.md)
 
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Template](https://img.shields.io/badge/GitHub-Use%20this%20template-green)](https://github.com/kazanaruishere-max/starter-kit-everything/generate)
+[![Template](https://img.shields.io/badge/GitHub-Use%20this%20template-green)](https://github.com/kazanaruishere-max/starter-kit-everything-v2/generate)
 
 </div>
 
@@ -191,4 +191,4 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECU
 
 ## Provenance & license
 
-Fork of [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. MIT License — see [`LICENSE`](LICENSE).
+Fork history: originally forked from [`AeternaQT/aeterna-workflow-template`](https://github.com/AeternaQT/aeterna-workflow-template) @ `910ddc5`; original attribution preserved in git history. The project now continues as the standalone (non-fork) repo [`kazanaruishere-max/starter-kit-everything-v2`](https://github.com/kazanaruishere-max/starter-kit-everything-v2) so contributions count. MIT License — see [`LICENSE`](LICENSE).
