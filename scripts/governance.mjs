@@ -47,6 +47,27 @@ const TIER_D_PATTERNS = [
   "**/id_rsa*",
 ];
 
+const ENV_TEMPLATE_ALLOWLIST = new Set([".env.example", ".env.sample", ".env.template"]);
+const IGNORED_SKIP_DIRS = new Set(["node_modules", "dist", "build", ".ske", ".git"]);
+const IGNORED_GIT_EXCLUDES = [":!node_modules", ":!dist", ":!build", ":!.ske"];
+
+function isAllowedEnvTemplate(relPath) {
+  const file = toPosix(relPath);
+  const base = file.includes("/") ? file.slice(file.lastIndexOf("/") + 1) : file;
+  return ENV_TEMPLATE_ALLOWLIST.has(base);
+}
+
+function isInIgnoredSkipDir(relPath) {
+  const parts = toPosix(relPath).split("/");
+  return parts.slice(0, -1).some((part) => IGNORED_SKIP_DIRS.has(part));
+}
+
+export function isSensitiveTierDPath(relPath) {
+  const file = toPosix(relPath);
+  if (isAllowedEnvTemplate(file)) return false;
+  return TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+}
+
 const REQUIRED_FIELDS = [
   "id",
   "objective",
@@ -168,7 +189,7 @@ export function classifyRiskTier(changedFiles) {
   let tier = "B";
   for (const raw of changedFiles) {
     const file = toPosix(raw);
-    if (TIER_D_PATTERNS.some((p) => matchPattern(file, p))) {
+    if (isSensitiveTierDPath(file)) {
       return "D";
     }
     if (TIER_C_PATTERNS.some((p) => matchPattern(file, p))) {
@@ -198,6 +219,19 @@ export function getChangedFiles(root, baseCommit) {
   if (!untrackedRes.ok) return { ok: false, files: [], error: `git ls-files failed: ${untrackedRes.error}` };
   const unique = [...new Set([...diffRes.lines, ...untrackedRes.lines])].sort();
   return { ok: true, files: unique, error: null };
+}
+
+export function getIgnoredSensitiveFiles(root) {
+  const ignoredRes = gitLines(
+    ["ls-files", "--others", "--ignored", "--exclude-standard", "--", ...IGNORED_GIT_EXCLUDES],
+    root,
+  );
+  if (!ignoredRes.ok) {
+    return { ok: false, files: [], error: `git ls-files --ignored failed: ${ignoredRes.error}` };
+  }
+  const sensitive = ignoredRes.lines
+    .filter((file) => !isInIgnoredSkipDir(file) && isSensitiveTierDPath(file));
+  return { ok: true, files: [...new Set(sensitive)].sort(), error: null };
 }
 
 export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = false } = {}) {
@@ -240,9 +274,25 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
     };
   }
 
+  const ignoredSensitive = getIgnoredSensitiveFiles(root);
+  if (!ignoredSensitive.ok) {
+    return {
+      ok: false,
+      status: "BLOCKED",
+      packetId: packet.id,
+      baseCommit: effectiveBase,
+      errors: [ignoredSensitive.error],
+      violations: [],
+      changedFiles: [],
+    };
+  }
+  const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
+
   const violations = [];
-  for (const file of diff.files) {
-    const hitsDefaultSensitive = DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p));
+  for (const file of checkedFiles) {
+    const hitsDefaultSensitive =
+      !isAllowedEnvTemplate(file) &&
+      (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file));
     if (hitsDefaultSensitive) {
       violations.push({ file, reason: "default_sensitive_path" });
       continue;
@@ -258,7 +308,7 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
     }
   }
 
-  const effectiveRiskTier = classifyRiskTier(diff.files);
+  const effectiveRiskTier = classifyRiskTier(checkedFiles);
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
   const errors = [];
@@ -281,7 +331,7 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
     tierEscalated,
     approvalRequired,
     tierCApproved: approveTierC === true,
-    changedFiles: diff.files,
+    changedFiles: checkedFiles,
     violations,
     errors,
   };

@@ -243,6 +243,59 @@ test("Tier D (.env*, .pem, .key) stays BLOCKED even with --approve-tier-c", () =
   }
 });
 
+test("gitignored Tier D files (.env.local, server.key) are BLOCKED while normal ignored files and .env templates are allowed", () => {
+  const { root, baseCommit } = makeTempRepo();
+  const packetDir = mkdtempSync(join(tmpdir(), "ske-tierd-ignored-"));
+  try {
+    writeRel(root, ".gitignore", ".env.*\n!.env.example\n*.key\nnode_modules/\ndist/\n.ske/\n");
+    git(root, ["add", ".gitignore"]);
+    git(root, ["commit", "-m", "add gitignore"]);
+    const base = git(root, ["rev-parse", "HEAD"]);
+
+    const packetPath = join(packetDir, "task.json");
+    writeFileSync(
+      packetPath,
+      JSON.stringify(makePacket(base, { allowedPaths: ["src/**", ".env.example", ".env.sample", ".env.template"] }), null, 2),
+    );
+
+    // 1. Ordinary ignored build/dep files + .env templates do NOT trigger block
+    writeRel(root, "dist/app.js", "console.log('built');\n");
+    writeRel(root, "node_modules/x.js", "module.exports = {};\n");
+    writeRel(root, ".ske/cache.json", "{}\n");
+    writeRel(root, ".env.example", "API_KEY=\n");
+    writeRel(root, ".env.sample", "API_KEY=\n");
+    writeRel(root, ".env.template", "API_KEY=\n");
+
+    const cleanRes = evaluateGuard(root, { packetPath });
+    assert.equal(cleanRes.ok, true, JSON.stringify(cleanRes));
+    assert.equal(cleanRes.status, "PASS");
+    assert.ok(!cleanRes.changedFiles.includes("dist/app.js"));
+    assert.ok(!cleanRes.changedFiles.includes("node_modules/x.js"));
+    assert.ok(!cleanRes.changedFiles.includes(".ske/cache.json"));
+
+    // 2. Gitignored Tier D files (.env.local, server.key) WITHOUT git add -f -> BLOCKED (without and with --approve-tier-c)
+    writeRel(root, ".env.local", "SECRET=dummy\n");
+    writeRel(root, "server.key", "dummy-key\n");
+
+    const blockedNoApprove = evaluateGuard(root, { packetPath, approveTierC: false });
+    assert.equal(blockedNoApprove.ok, false);
+    assert.equal(blockedNoApprove.status, "BLOCKED");
+    assert.equal(blockedNoApprove.effectiveRiskTier, "D");
+    assert.ok(blockedNoApprove.violations.some((v) => v.file === ".env.local" && v.reason === "default_sensitive_path"));
+    assert.ok(blockedNoApprove.violations.some((v) => v.file === "server.key" && v.reason === "default_sensitive_path"));
+
+    const blockedWithApprove = evaluateGuard(root, { packetPath, approveTierC: true });
+    assert.equal(blockedWithApprove.ok, false);
+    assert.equal(blockedWithApprove.status, "BLOCKED");
+    assert.equal(blockedWithApprove.effectiveRiskTier, "D");
+    assert.ok(blockedWithApprove.errors.some((e) => e.includes("Tier D")));
+    assert.ok(baseCommit.length >= 7);
+  } finally {
+    rmSync(packetDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("ske check integrates capability registry validation gate", () => {
   const res = spawnSync(process.execPath, [SKE_CLI, "check"], { cwd: REPO_ROOT, encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr || res.stdout);
