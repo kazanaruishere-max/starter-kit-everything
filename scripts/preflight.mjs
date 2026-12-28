@@ -1,7 +1,7 @@
 // SKE Wave 3A: Deterministic Pre-Flight Discovery validator (zero runtime deps, ESM).
 // Parses .handoff/DISCOVERY.md (or custom --file) and enforces HIGH-impact blocking rules.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const DEFAULT_DISCOVERY_REL = ".handoff/DISCOVERY.md";
@@ -136,6 +136,11 @@ function classifyItem(item) {
   return { blocking: false, usesDefault: false, reason: null };
 }
 
+function isWithinRoot(basePath, candidatePath) {
+  const rel = relative(basePath, candidatePath);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
 export function evaluatePreflight(root, { file = null, strict = false } = {}) {
   const resolvedRoot = resolve(root);
   const targetPath = file
@@ -143,7 +148,71 @@ export function evaluatePreflight(root, { file = null, strict = false } = {}) {
     : join(resolvedRoot, DEFAULT_DISCOVERY_REL);
   const relPath = toPosix(relative(resolvedRoot, targetPath) || targetPath);
 
-  if (!existsSync(targetPath) || !statSync(targetPath).isFile()) {
+  if (!isWithinRoot(resolvedRoot, targetPath)) {
+    return {
+      status: "BLOCKED",
+      ok: false,
+      exitCode: 1,
+      strict,
+      file: relPath,
+      template: TEMPLATE_HINT,
+      summary: { total: 0, high: 0, medium: 0, low: 0, blocking: 0, openMedium: 0 },
+      blockingItems: [],
+      defaultItems: [],
+      warnings: [
+        `Discovery path '${relPath}' escapes repository root and was rejected.`,
+      ],
+      items: [],
+    };
+  }
+
+  if (!existsSync(targetPath)) {
+    return {
+      status: "MISSING",
+      ok: !strict,
+      exitCode: strict ? 1 : 0,
+      strict,
+      file: relPath,
+      template: TEMPLATE_HINT,
+      summary: { total: 0, high: 0, medium: 0, low: 0, blocking: 0, openMedium: 0 },
+      blockingItems: [],
+      defaultItems: [],
+      warnings: [
+        `Discovery file not found at '${relPath}'. Copy '${TEMPLATE_HINT}' to '${DEFAULT_DISCOVERY_REL}' and fill in HIGH-impact decisions.`,
+      ],
+      items: [],
+    };
+  }
+
+  let lstat;
+  let realRoot = resolvedRoot;
+  let realTarget = targetPath;
+  try {
+    lstat = lstatSync(targetPath);
+    realRoot = realpathSync(resolvedRoot);
+    realTarget = realpathSync(targetPath);
+  } catch {
+    lstat = null;
+  }
+  if (!lstat || lstat.isSymbolicLink() || !isWithinRoot(realRoot, realTarget)) {
+    return {
+      status: "BLOCKED",
+      ok: false,
+      exitCode: 1,
+      strict,
+      file: relPath,
+      template: TEMPLATE_HINT,
+      summary: { total: 0, high: 0, medium: 0, low: 0, blocking: 0, openMedium: 0 },
+      blockingItems: [],
+      defaultItems: [],
+      warnings: [
+        `Discovery path '${relPath}' resolves via symlink or outside repository root and was rejected.`,
+      ],
+      items: [],
+    };
+  }
+
+  if (!statSync(targetPath).isFile()) {
     return {
       status: "MISSING",
       ok: !strict,
