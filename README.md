@@ -232,6 +232,18 @@ node scripts/ske.mjs scan --full
 
 # Retrieve task-relevant facts with provenance inside a token budget
 node scripts/ske.mjs context --task "how does ske check work" --budget 1500
+
+# List canonical capabilities from docs/registry/capabilities.json
+node scripts/ske.mjs capabilities [root] [--json]
+
+# Enforce scope lock & risk tier gate (Tier C requires --approve-tier-c; Tier D is always BLOCKED)
+node scripts/ske.mjs guard --packet <path> [--base <commit>] [--approve-tier-c] [--json]
+
+# Analyze 1-hop & 2-hop reverse dependencies from .ske/memory/project-facts.jsonl
+node scripts/ske.mjs impact [--files <f1,f2>] [--base <commit>] [--json]
+
+# Read-only brownfield readiness audit (writes only .ske/ local cache)
+node scripts/ske.mjs adopt [root] [--json]
 ```
 
 - **Contract:** `docs/schemas/project-fact.schema.json` enforces traceable `provenance` (`filePath` or `commit` + `extractor` + `extractedAt`) and `confidence` (`verified` | `inferred` | `unknown`).
@@ -263,8 +275,8 @@ Honest limits, so you can judge fit before adopting:
 - **Template identity remains after steer.** A new project still contains SKE's own README, ADRs, release notes, and history after steering; project identity rewrite is planned for v1.1.0 (`PLAN-003`), not implemented yet.
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
 - **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
-- **Adopt mode is backlog.** SKE assumes a fresh template repo; adopting it into an existing repo (audit → map → incremental tasks) is planned for v1.1.0, not yet implemented.
-- **Project Intelligence v0.2 limits.** Extraction uses deterministic regex (not full AST parsers), so dynamic imports and complex syntax are skipped. In `ske context`, Pass 3 backfill can still append extra internal symbols from the same file after `related_dep` facts fit. The benchmark measures `chars / 4` over extracted facts, not end-to-end LLM session savings. The newly added `npm test` step in `.github/workflows/ci.yml` has passed locally on Windows only (remote ubuntu/macOS/windows CI matrix run is pending).
+- **Adopt mode is read-only audit only.** `node scripts/ske.mjs adopt` checks readiness and reports stack/manifests/test runners/entry points without modifying files outside `.ske/`; automatic brownfield migration/scaffolding is not implemented.
+- **Project Intelligence & Governance limits.** Extraction uses deterministic regex (not full AST parsers), so dynamic imports and complex syntax are skipped. In `ske impact`, dynamic imports and TypeScript path aliases (`tsconfig.json` `paths`) are not yet resolved, and traversal defaults to 2 hops. In `ske guard`, Tier C approval (`--approve-tier-c`) is currently a local CLI flag, not an external token or signature. In `ske context`, Pass 3 backfill can still append extra internal symbols from the same file after `related_dep` facts fit. The benchmark measures `chars / 4` over extracted facts, not end-to-end LLM session savings.
 - **Alpha status.** Expect breaking layout changes before `v1.0.0` final; the beta tag follows the A1 gate above. **Beta is for new/experimental projects, not running production repos** — no editor extension ships in beta (ADR-008).
 
 ## Provenance & license

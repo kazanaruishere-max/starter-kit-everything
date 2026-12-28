@@ -154,13 +154,15 @@ test("guard passes changes inside allowedPaths and blocks out-of-scope or .env w
   }
 });
 
-test("riskTier escalates to C for package.json and CI workflow changes", () => {
+test("riskTier escalates to C and hard-gates without --approve-tier-c", () => {
   assert.equal(classifyRiskTier([]), "A");
   assert.equal(classifyRiskTier(["src/app.js"]), "B");
   assert.equal(classifyRiskTier(["package.json"]), "C");
   assert.equal(classifyRiskTier([".github/workflows/ci.yml"]), "C");
   assert.equal(classifyRiskTier(["docs/schemas/foo.schema.json"]), "C");
   assert.equal(classifyRiskTier([".env.local"]), "D");
+  assert.equal(classifyRiskTier(["certs/server.pem"]), "D");
+  assert.equal(classifyRiskTier(["keys/private.key"]), "D");
 
   const { root, baseCommit } = makeTempRepo();
   const packetDir = mkdtempSync(join(tmpdir(), "ske-tier-"));
@@ -173,20 +175,71 @@ test("riskTier escalates to C for package.json and CI workflow changes", () => {
       riskTier: "B",
     }), null, 2));
 
-    const cliRes = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--json"], {
+    // Without --approve-tier-c -> BLOCKED (exit 1)
+    const blockedRes = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--json"], {
       cwd: root,
       encoding: "utf8",
     });
-    assert.equal(cliRes.status, 0, cliRes.stderr);
-    const parsed = JSON.parse(cliRes.stdout);
-    assert.equal(parsed.status, "PASS");
-    assert.equal(parsed.declaredRiskTier, "B");
-    assert.equal(parsed.effectiveRiskTier, "C");
-    assert.equal(parsed.tierEscalated, true);
-    assert.equal(parsed.approvalRequired, true);
+    assert.equal(blockedRes.status, 1, blockedRes.stderr || blockedRes.stdout);
+    const parsedBlocked = JSON.parse(blockedRes.stdout);
+    assert.equal(parsedBlocked.status, "BLOCKED");
+    assert.equal(parsedBlocked.declaredRiskTier, "B");
+    assert.equal(parsedBlocked.effectiveRiskTier, "C");
+    assert.equal(parsedBlocked.tierEscalated, true);
+    assert.equal(parsedBlocked.approvalRequired, true);
+    assert.equal(parsedBlocked.tierCApproved, false);
+    assert.ok(parsedBlocked.errors.some((e) => e.includes("--approve-tier-c")));
+
+    // With --approve-tier-c -> PASS (exit 0)
+    const approvedRes = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--approve-tier-c", "--json"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(approvedRes.status, 0, approvedRes.stderr || approvedRes.stdout);
+    const parsedApproved = JSON.parse(approvedRes.stdout);
+    assert.equal(parsedApproved.status, "PASS");
+    assert.equal(parsedApproved.effectiveRiskTier, "C");
+    assert.equal(parsedApproved.tierEscalated, true);
+    assert.equal(parsedApproved.approvalRequired, true);
+    assert.equal(parsedApproved.tierCApproved, true);
   } finally {
     rmSync(packetDir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Tier D (.env*, .pem, .key) stays BLOCKED even with --approve-tier-c", () => {
+  const cases = [
+    [".env.local", "SECRET=dummy\n"],
+    ["certs/server.pem", "-----BEGIN CERTIFICATE-----\nDUMMY\n-----END CERTIFICATE-----\n"],
+    ["keys/app.key", "dummy-key-content\n"],
+  ];
+
+  for (const [relFile, content] of cases) {
+    const { root, baseCommit } = makeTempRepo();
+    const packetDir = mkdtempSync(join(tmpdir(), "ske-tierd-"));
+    try {
+      writeRel(root, relFile, content);
+      const packetPath = join(packetDir, "tier-d.json");
+      writeFileSync(packetPath, JSON.stringify(makePacket(baseCommit, {
+        allowedPaths: ["**"],
+        forbiddenPaths: [],
+        riskTier: "C",
+      }), null, 2));
+
+      const res = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--approve-tier-c", "--json"], {
+        cwd: root,
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 1, `expected BLOCKED for ${relFile}`);
+      const parsed = JSON.parse(res.stdout);
+      assert.equal(parsed.status, "BLOCKED");
+      assert.equal(parsed.effectiveRiskTier, "D");
+      assert.ok(parsed.errors.some((e) => e.includes("Tier D")));
+    } finally {
+      rmSync(packetDir, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
   }
 });
 
