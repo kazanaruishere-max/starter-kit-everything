@@ -14,6 +14,7 @@ import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
 import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
+import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
 
@@ -1090,8 +1091,14 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  if (cmd === "mcp") {
+    const root = rest[0] ? resolve(rest[0]) : process.cwd();
+    startMcpServer(root);
+    return undefined;
+  }
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--json] | mcp [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 
-process.exit(main(process.argv.slice(2)));
+const exitCode = main(process.argv.slice(2));
+if (typeof exitCode === "number") process.exit(exitCode);
