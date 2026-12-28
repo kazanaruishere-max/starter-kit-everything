@@ -14,6 +14,7 @@ import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
 import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
+import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -778,7 +779,31 @@ function scanTargets(root, staged) {
   return hits;
 }
 
-function runSecretScan(root, staged) {
+function runSecretScan(root, { staged = false, files = null, asJson = false } = {}) {
+  if (Array.isArray(files) || asJson) {
+    let targetFiles = files;
+    if (!targetFiles) {
+      targetFiles = staged
+        ? stagedFiles(root)
+        : walkFiles(root).map((f) => toPosix(relative(root, f)));
+      if (targetFiles == null) {
+        if (asJson) {
+          console.log(JSON.stringify({ ok: false, error: "git failed (not a repo?)", findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
+        } else {
+          console.error("secret-scan: git failed (not a repo?)");
+        }
+        return 2;
+      }
+    }
+    const result = scanFilesForSecrets(root, targetFiles);
+    if (asJson) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(formatSecretReport(result));
+    }
+    return result.ok ? 0 : 1;
+  }
+
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
   if (gl.status === 0) {
     console.log(`gitleaks found; running full dir scan (${staged ? "staged mode still scans the tree" : "tree"})`);
@@ -786,11 +811,16 @@ function runSecretScan(root, staged) {
     return r.status ?? 1;
   }
   console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
-  const hits = scanTargets(root, staged);
-  if (hits == null) return 2;
-  for (const h of hits) console.error(`SECRET? ${h.rel}:${h.line} (${h.rule})`);
-  if (hits.length > 0) { console.error(`secret-scan FAILED: ${hits.length} finding(s)`); return 1; }
-  console.log("secret-scan OK: no matches (regex fallback)");
+  const targetFiles = staged
+    ? stagedFiles(root)
+    : walkFiles(root).map((f) => toPosix(relative(root, f)));
+  if (targetFiles == null) { console.error("secret-scan: git failed (not a repo?)"); return 2; }
+  const result = scanFilesForSecrets(root, targetFiles);
+  if (result.findings.length > 0) {
+    console.error(formatSecretReport(result));
+    return 1;
+  }
+  console.log(formatSecretReport(result));
   return 0;
 }
 
@@ -986,12 +1016,13 @@ function runCapabilities(args, defaultRoot) {
 function runGuard(args, defaultRoot) {
   const packetPath = parseFlagValue(args, "--packet");
   if (!packetPath) {
-    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--approve-tier-c] [--json]");
+    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json]");
     return 2;
   }
   const baseCommit = parseFlagValue(args, "--base");
   const approveTierC = args.includes("--approve-tier-c");
-  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC });
+  const allowProtectedBranch = args.includes("--allow-protected-branch");
+  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC, allowProtectedBranch });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1080,7 +1111,18 @@ function main(argv) {
     return runAdopt(rest, process.cwd());
   }
   if (cmd === "secret-scan") {
-    return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
+    const filesRaw = parseFlagValue(rest, "--files");
+    const filesIdx = rest.indexOf("--files");
+    const consumed = new Set();
+    if (filesIdx !== -1) { consumed.add(filesIdx); consumed.add(filesIdx + 1); }
+    const positional = rest.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+    const root = positional ? resolve(positional) : repoRoot;
+    const files = filesRaw ? filesRaw.split(",").map((s) => s.trim()).filter(Boolean) : null;
+    return runSecretScan(root, {
+      staged: rest.includes("--staged"),
+      files,
+      asJson: rest.includes("--json"),
+    });
   }
   if (cmd === "audit") {
     return runAudit(rest[0] ? resolve(rest[0]) : repoRoot);
@@ -1096,7 +1138,7 @@ function main(argv) {
     startMcpServer(root);
     return undefined;
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--json] | mcp [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 
