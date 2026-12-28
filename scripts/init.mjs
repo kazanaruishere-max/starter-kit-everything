@@ -26,7 +26,7 @@ export function getRequiredProjectFiles(preset) {
   return [...BASE_PROJECT_FILES];
 }
 
-function writeFileAtomic(dest, content) {
+export function writeFileAtomic(dest, content) {
   const dir = dirname(dest);
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.ske-tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
