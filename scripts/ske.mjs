@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SKE tooling core (Node >=18, ESM, zero runtime dependencies).
-// Subcommands: check [root] | sync [root] | init <target> [--force]
+// Subcommands: check [root] | sync [root] | init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]
 // Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
@@ -18,6 +18,7 @@ import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
+import { initProject, formatInitReport } from "./init.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -885,36 +886,74 @@ function runHooks(root, install) {
 
 // ---- init ----------------------------------------------------------------
 
-const SKIP_TOP = new Set([".git", ".worktrees"]);
+function parseInitArgs(args) {
+  let preset = "standard";
+  let presetError = null;
+  const consumed = new Set();
 
-function runInit(srcRoot, target, force) {
-  const dest = resolve(target);
-  const repoReal = lstatSync(srcRoot).isSymbolicLink() ? resolve(srcRoot) : srcRoot;
-  if (dest === repoReal || dest === parse(dest).root) {
-    console.error(`Refusing to initialize into '${dest}': target must not be the template root or a filesystem root.`);
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === "--preset") {
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        presetError = "Missing value for --preset. Valid presets: minimal, standard, robotics.";
+        consumed.add(i);
+      } else {
+        preset = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--preset=")) {
+      preset = a.slice("--preset=".length);
+      consumed.add(i);
+    }
+  }
+
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  return {
+    targetDir: positional ? resolve(positional) : process.cwd(),
+    preset,
+    presetError,
+    dryRun: args.includes("--dry-run"),
+    force: args.includes("--force"),
+    asJson: args.includes("--json"),
+  };
+}
+
+function runInit(args) {
+  const parsed = parseInitArgs(args);
+  if (parsed.presetError) {
+    if (parsed.asJson) {
+      console.log(JSON.stringify({
+        ok: false,
+        error: parsed.presetError,
+        preset: parsed.preset,
+        targetDir: parsed.targetDir,
+        dryRun: parsed.dryRun,
+        created: [],
+        skipped: [],
+        overwritten: [],
+      }, null, 2));
+    } else {
+      console.error(`init ERROR: ${parsed.presetError}`);
+    }
     return 1;
   }
-  if (existsSync(dest) && readdirSync(dest).length > 0 && !force) {
-    console.error(`Target '${dest}' is not empty. Re-run with --force to overwrite template files.`);
-    return 1;
+
+  const result = initProject(parsed.targetDir, {
+    preset: parsed.preset,
+    dryRun: parsed.dryRun,
+    force: parsed.force,
+  });
+
+  if (parsed.asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatInitReport(result));
+  } else {
+    console.log(formatInitReport(result));
   }
-  mkdirSync(dest, { recursive: true });
-  for (const name of readdirSync(srcRoot)) {
-    if (SKIP_TOP.has(name)) continue;
-    cpSync(join(srcRoot, name), join(dest, name), { recursive: true, force: true });
-  }
-  console.log(`Initialized SKE project at: ${dest}`);
-  console.log("");
-  console.log("Next steps:");
-  console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
-  console.log("  2. Run /steer if your harness exposes commands; otherwise say 'Follow .agents/skills/steer/SKILL.md'.");
-  console.log("  3. Answer intake, then /plan -> /task -> build -> /verify.");
-  const check = join(dest, "scripts/ske.mjs");
-  if (existsSync(check)) {
-    const r = spawnSync(process.execPath, [check, "check", dest], { stdio: "inherit" });
-    if (r.status !== 0) { console.error(`ske-check failed in initialized project (exit ${r.status}).`); return 1; }
-  }
-  return 0;
+  return result.ok ? 0 : 1;
 }
 
 // ---- sync (ADR-007) -------------------------------------------------------
@@ -1128,9 +1167,7 @@ function main(argv) {
     return runSync(root);
   }
   if (cmd === "init") {
-    const target = rest.find((a) => !a.startsWith("-"));
-    if (!target) { console.error("Usage: ske.mjs init <target-dir> [--force]"); return 2; }
-    return runInit(repoRoot, target, rest.includes("--force"));
+    return runInit(rest);
   }
   if (cmd === "detect") {
     return runDetect(rest[0] ? resolve(rest[0]) : repoRoot);
@@ -1193,7 +1230,7 @@ function main(argv) {
     startMcpServer(root);
     return undefined;
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | preflight [root] [--file <path>] [--strict] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | preflight [root] [--file <path>] [--strict] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]");
   return 2;
 }
 

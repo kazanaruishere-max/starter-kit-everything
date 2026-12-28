@@ -4,6 +4,17 @@
   "private": true,
   "type": "module",
   "description": "Zero-dependency Node core for SKE template tooling (validator, init). Not a user-project dependency.",
+  "bin": {
+    "ske": "./scripts/ske.mjs"
+  },
+  "files": [
+    "scripts/",
+    "docs/project/discovery-template.md",
+    "docs/project/task-packet-template.md",
+    "AGENTS.md",
+    "VERIFY.md",
+    "README.md"
+  ],
   "engines": {
     "node": ">=18"
   },
