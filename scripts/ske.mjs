@@ -17,6 +17,7 @@ import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
+import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -176,6 +177,7 @@ const REQUIRED = [
   "docs/project/invariant-cheatsheet.md", "docs/project/clean-code-rules.md", "docs/project/architecture.md",
   "docs/project/requirements.md", "docs/project/code-ownership.md", "docs/project/REPO_BOUNDARY.md",
   "docs/project/RESEARCH_SOURCES.md", "docs/project/task-packet-template.md",
+  "docs/project/discovery-template.md",
   "docs/project/decision-log.md", "docs/project/risk-register.md",
   "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ske-meta-architecture.md",
   "docs/presets/README.md", "docs/presets/generic.md", "docs/presets/fullstack-web.md",
@@ -362,7 +364,7 @@ function testGeneratedSkills(root, errs) {
 const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.claude|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
 
 function isExampleSnapshot(rel, ref) {
-  if (ref === ".agents/skills.json") return true;
+  if (ref === ".agents/skills.json" || ref === ".handoff/DISCOVERY.md") return true;
   return rel.startsWith("examples/") &&
     (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
 }
@@ -1068,6 +1070,24 @@ function runImpact(args, defaultRoot) {
   return 0;
 }
 
+function runPreflight(args, defaultRoot) {
+  const file = parseFlagValue(args, "--file");
+  const strict = args.includes("--strict");
+  const asJson = args.includes("--json");
+  const consumed = new Set();
+  const fileIdx = args.indexOf("--file");
+  if (fileIdx !== -1) { consumed.add(fileIdx); consumed.add(fileIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = evaluatePreflight(root, { file: file ?? null, strict });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatPreflightReport(result));
+  }
+  return result.exitCode;
+}
+
 function runAdopt(args, defaultRoot) {
   const positional = args.find((a) => !a.startsWith("-"));
   const root = positional ? resolve(positional) : defaultRoot;
@@ -1124,6 +1144,9 @@ function main(argv) {
   if (cmd === "adopt") {
     return runAdopt(rest, process.cwd());
   }
+  if (cmd === "preflight") {
+    return runPreflight(rest, process.cwd());
+  }
   if (cmd === "secret-scan") {
     const filesRaw = parseFlagValue(rest, "--files");
     const filesIdx = rest.indexOf("--files");
@@ -1161,7 +1184,7 @@ function main(argv) {
     startMcpServer(root);
     return undefined;
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | preflight [root] [--file <path>] [--strict] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 

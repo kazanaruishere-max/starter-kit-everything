@@ -16,7 +16,7 @@ metadata:
 
 ## 1. Required Reading
 1. `AGENTS.md`
-2. `.handoff/STATE.md`
+2. `.handoff/STATE.md` and `.handoff/DISCOVERY.md` (pre-check: no `HIGH` item `open`)
 3. `docs/project/invariant-cheatsheet.md` (load `invariants` before writing code)
 4. `docs/project/AUTONOMOUS_BUILDER.md`
 5. `VERIFY.md`
@@ -50,5 +50,5 @@ git diff --check
 ```
 
 ## 8. Done
-- Record command, exitCode, durationMs, verified vs unverified in `.handoff/evidence/<task-id>.md`; stop after PR.
+- Record command, exitCode, durationMs, verified vs unverified in `.handoff/evidence/<task-id>.md`; write new decisions back to `.handoff/DISCOVERY.md`; stop after PR.
 ```

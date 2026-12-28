@@ -20,6 +20,7 @@ Do NOT read the whole repository upfront. Details live on demand in `docs/projec
 ## Rules
 
 - Steer before build: `steered: false` -> `/steer` first. Steering only while `active_task: null`; it never writes production code.
+- Pre-Flight Before Coding: read `.handoff/DISCOVERY.md` (run `node scripts/ske.mjs preflight`). Stop if any `HIGH` item is `open`/unanswered. Treat `.handoff/` as user-editable state, not a temporary to-do list.
 - `active_task: null` -> no production edits (audit, research, steering only).
 - Build only inside `allowed_paths`; `base_commit` must be a real SHA ancestor of `HEAD`.
 - Run every acceptance command; attach verbatim raw output. Every task needs `.handoff/evidence/<task-id>.md`.
