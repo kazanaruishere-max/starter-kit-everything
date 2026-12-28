@@ -4,8 +4,9 @@
 //   .ske/state/index.json            - file hashes & metadata
 //   .ske/memory/project-facts.jsonl  - deterministically sorted ProjectFact entries
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeFileAtomic } from "../init.mjs";
 import { sortFacts, validateFact } from "./facts.mjs";
 import {
   detectLanguage,
@@ -29,8 +30,7 @@ function compareStrings(a, b) {
 }
 
 function writeFileEnsureDir(fullPath, content) {
-  mkdirSync(dirname(fullPath), { recursive: true });
-  writeFileSync(fullPath, content, "utf8");
+  writeFileAtomic(fullPath, content);
 }
 
 function readJsonSafe(fullPath) {
@@ -113,10 +113,18 @@ export function scanProject(root, { full = false, extractedAt = new Date().toISO
   const invalidatedFiles = new Set();
   const keptFacts = [];
 
-  if (!full && prevIndex?.files && prevFacts) {
+  const hasValidPrevIndex =
+    prevIndex &&
+    typeof prevIndex === "object" &&
+    !Array.isArray(prevIndex) &&
+    prevIndex.files &&
+    typeof prevIndex.files === "object" &&
+    !Array.isArray(prevIndex.files);
+
+  if (!full && hasValidPrevIndex && prevFacts) {
     let candidates;
     if (git.isRepo) {
-      const diffResult = getGitChangedFiles(root, prevIndex.headCommit);
+      const diffResult = getGitChangedFiles(root, prevIndex.headCommit, { currentCommit: git.commit });
       if (diffResult.fallbackFull) {
         fallbackReason = diffResult.reason;
       } else {

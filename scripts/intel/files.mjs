@@ -114,6 +114,16 @@ function runGit(root, args) {
 }
 
 export function getGitMeta(root) {
+  // Fast path: fetch worktree flag, HEAD SHA, and branch name in one git process.
+  const combined = runGit(root, ["rev-parse", "--is-inside-work-tree", "HEAD", "--abbrev-ref", "HEAD"]);
+  if (combined.status === 0) {
+    const lines = combined.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (lines[0] === "true" && lines.length >= 3) {
+      const commit = /^[0-9a-f]{7,40}$/.test(lines[1]) ? lines[1] : null;
+      return { isRepo: true, commit, branch: lines[2] || null };
+    }
+  }
+  // Fallback for non-git directories or unborn HEAD (repo with no commits yet).
   const top = runGit(root, ["rev-parse", "--is-inside-work-tree"]);
   if (top.status !== 0 || top.stdout.trim() !== "true") {
     return { isRepo: false, commit: null, branch: null };
@@ -184,21 +194,24 @@ export function commitExists(root, sha) {
   return r.status === 0;
 }
 
-export function getGitChangedFiles(root, lastCommit) {
+export function getGitChangedFiles(root, lastCommit, { currentCommit = null } = {}) {
   if (!lastCommit) {
     return { fallbackFull: true, reason: "no previous indexed commit" };
   }
-  if (!commitExists(root, lastCommit)) {
-    return { fallbackFull: true, reason: `previous commit '${lastCommit}' not found (history rewritten or missing)` };
-  }
   const changed = new Set();
-  const diff = runGit(root, ["diff", "--name-only", "-z", `${lastCommit}..HEAD`]);
-  if (diff.status !== 0) {
-    return { fallbackFull: true, reason: `git diff failed against '${lastCommit}'` };
-  }
-  for (const f of diff.stdout.split("\0").filter(Boolean)) {
-    const rel = toPosix(f);
-    if (!isIgnoredPath(rel)) changed.add(rel);
+  const sameHead = Boolean(currentCommit && currentCommit === lastCommit);
+  if (!sameHead) {
+    if (!commitExists(root, lastCommit)) {
+      return { fallbackFull: true, reason: `previous commit '${lastCommit}' not found (history rewritten or missing)` };
+    }
+    const diff = runGit(root, ["diff", "--name-only", "-z", `${lastCommit}..HEAD`]);
+    if (diff.status !== 0) {
+      return { fallbackFull: true, reason: `git diff failed against '${lastCommit}'` };
+    }
+    for (const f of diff.stdout.split("\0").filter(Boolean)) {
+      const rel = toPosix(f);
+      if (!isIgnoredPath(rel)) changed.add(rel);
+    }
   }
   // Include staged, unstaged, deleted, renamed, and untracked working tree changes.
   const status = runGit(root, ["status", "--porcelain", "-z"]);

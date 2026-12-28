@@ -4,7 +4,7 @@
 // Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
-import { initProject, formatInitReport, getRequiredProjectFiles, VALID_PRESETS } from "./init.mjs";
+import { initProject, formatInitReport, getRequiredProjectFiles, VALID_PRESETS, writeFileAtomic } from "./init.mjs";
 import { prepareRelease } from "./release-prep.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
@@ -589,30 +589,105 @@ function gitOut(args, cwd) {
   return r.status === 0 ? r.stdout : null;
 }
 
-function runUpgrade(root, dryRun) {
+function isPathSafeInRoot(root, rel) {
+  if (!rel || typeof rel !== "string" || rel.includes("\0") || isAbsolute(rel)) return false;
+  const resolvedRoot = resolve(root);
+  const full = resolve(resolvedRoot, rel);
+  const relFromRoot = relative(resolvedRoot, full);
+  if (!relFromRoot || relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) return false;
+  let realRoot = resolvedRoot;
+  try { realRoot = realpathSync(resolvedRoot); } catch { /* keep resolvedRoot */ }
+  let cur = full;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  if (existsSync(cur)) {
+    try {
+      const realCur = realpathSync(cur);
+      const realRel = relative(realRoot, realCur);
+      if (realRel.startsWith("..") || isAbsolute(realRel)) return false;
+    } catch {
+      return false;
+    }
+  }
+  if (existsSync(full)) {
+    try {
+      if (lstatSync(full).isSymbolicLink()) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getLocalDirtySet(root) {
+  const dirty = new Set();
+  const status = spawnSync("git", ["status", "--porcelain", "-z"], { cwd: root, encoding: "utf8" });
+  if (status.status !== 0) return dirty;
+  const parts = status.stdout.split("\0").filter(Boolean);
+  for (let i = 0; i < parts.length; i += 1) {
+    const entry = parts[i];
+    if (entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    dirty.add(toPosix(entry.slice(3)));
+    if ((xy[0] === "R" || xy[0] === "C") && i + 1 < parts.length) {
+      dirty.add(toPosix(parts[++i]));
+    }
+  }
+  return dirty;
+}
+
+function runUpgrade(root, dryRun, { force = false } = {}) {
   const cfg = loadConfig(root);
   const ref = cfg.upgrade.sourceRef || "upstream/main";
   const owned = cfg.upgrade.operatorOwned || [];
   const source = gitOut(["rev-parse", "--verify", ref], root);
   if (source == null) { console.error(`upgrade: ref '${ref}' not found. Fetch it first (git fetch upstream).`); return 2; }
-  const changed = gitOut(["diff", "--name-only", "HEAD", source.trim()], root);
+  const sourceSha = source.trim();
+  const changed = gitOut(["diff", "--name-only", "-z", "HEAD", sourceSha], root);
   if (changed == null) { console.error("upgrade: git diff failed (is this a git repo?)"); return 2; }
-  const files = changed.split(/\r?\n/).filter(Boolean);
-  const toUpdate = files.filter((f) => !isOperatorOwned(f, owned));
-  const skipped = files.filter((f) => isOperatorOwned(f, owned));
-  console.log(`upgrade: ${ref} (${source.trim().slice(0, 8)}): ${files.length} changed file(s)`);
-  for (const f of skipped) console.log(`  SKIP (operator-owned): ${f}`);
+  const files = changed.split("\0").filter(Boolean).map(toPosix);
+  const dirty = getLocalDirtySet(root);
+  const toUpdate = [];
+  const skippedOwned = [];
+  const skippedDirty = [];
+  const skippedUnsafe = [];
+  for (const f of files) {
+    if (!isPathSafeInRoot(root, f)) {
+      skippedUnsafe.push(f);
+    } else if (isOperatorOwned(f, owned)) {
+      skippedOwned.push(f);
+    } else if (dirty.has(f) && !force) {
+      skippedDirty.push(f);
+    } else {
+      toUpdate.push(f);
+    }
+  }
+  console.log(`upgrade: ${ref} (${sourceSha.slice(0, 8)}): ${files.length} changed file(s)`);
+  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
+  for (const f of skippedDirty) console.log(`  CONFLICT (local-modified, use --force to overwrite): ${f}`);
+  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
   for (const f of toUpdate) console.log(`  ${dryRun ? "WOULD UPDATE" : "UPDATE"}: ${f}`);
   if (!dryRun) {
+    let missingInSource = 0;
     for (const f of toUpdate) {
-      const blob = spawnSync("git", ["show", `${source.trim()}:${f}`], { cwd: root, encoding: "utf8" });
-      if (blob.status !== 0) continue;
-      mkdirSync(dirname(join(root, f)), { recursive: true });
-      writeFileSync(join(root, f), blob.stdout);
+      const blob = spawnSync("git", ["show", `${sourceSha}:${f}`], { cwd: root });
+      if (blob.status !== 0) {
+        missingInSource += 1;
+        console.log(`  SKIP (not present in ${sourceSha.slice(0, 8)}): ${f}`);
+        continue;
+      }
+      writeFileAtomic(join(root, ...f.split("/")), blob.stdout);
     }
-    console.log("upgrade: done. Review the diff, then run node scripts/ske.mjs check.");
+    if (skippedDirty.length > 0) {
+      console.error(`upgrade: incomplete (${skippedDirty.length} local-modified conflict(s) skipped). Review or re-run with --force.`);
+      return 1;
+    }
+    console.log(`upgrade: done${missingInSource ? ` (${missingInSource} deleted upstream, left untouched)` : ""}. Review the diff, then run node scripts/ske.mjs check.`);
   } else {
-    console.log("upgrade: dry run only (add --apply to write).");
+    console.log(`upgrade: dry run only${skippedDirty.length ? ` (${skippedDirty.length} local-modified conflict(s) detected)` : ""} (add --apply to write).`);
   }
   return 0;
 }
@@ -1072,43 +1147,94 @@ function runInit(args) {
 
 // ---- sync (ADR-007) -------------------------------------------------------
 
-function runSync(root) {
+function runSync(root, { dryRun = false, force = false } = {}) {
   let canonical;
   try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
   if (Object.keys(canonical).length === 0) { console.error(`sync: no skills found under ${SKILLS_ROOT}`); return 1; }
+  let totalConflicts = 0;
   for (const target of GENERATED_SKILL_TARGETS) {
     const destDir = join(root, target.dir);
     const manifestFull = join(root, target.manifest);
-    let stale = [];
+    let prevFiles = {};
     if (existsSync(manifestFull)) {
-      try { stale = Object.keys(JSON.parse(readFileSync(manifestFull, "utf8")).files ?? {}); } catch { /* overwritten below */ }
+      try {
+        const parsed = JSON.parse(readFileSync(manifestFull, "utf8"));
+        if (parsed?.files && typeof parsed.files === "object" && !Array.isArray(parsed.files)) {
+          prevFiles = parsed.files;
+        }
+      } catch { /* rebuilt below */ }
     }
+    const stale = Object.keys(prevFiles);
+    const conflicts = [];
+    const nextManifestFiles = {};
+    let written = 0;
+    let unchanged = 0;
+    let removed = 0;
     try {
-      mkdirSync(destDir, { recursive: true });
+      if (!dryRun) mkdirSync(destDir, { recursive: true });
       for (const [rel, meta] of Object.entries(canonical)) {
+        const destRel = `${target.dir}/${rel}`;
         const dest = join(destDir, ...rel.split("/"));
-        mkdirSync(dirname(dest), { recursive: true });
-        copyFileSync(join(root, meta.source), dest);
+        if (!isPathSafeInRoot(root, destRel)) {
+          throw new Error(`Unsafe generated target path: ${destRel}`);
+        }
+        const exists = existsSync(dest);
+        if (exists) {
+          const currentHash = sha256File(dest);
+          if (currentHash === meta.sha256) {
+            unchanged += 1;
+            nextManifestFiles[rel] = meta;
+            continue;
+          }
+          const prevHash = prevFiles[rel]?.sha256;
+          if (!force && prevHash !== currentHash) {
+            conflicts.push(destRel);
+            if (prevFiles[rel]) nextManifestFiles[rel] = prevFiles[rel];
+            continue;
+          }
+        }
+        if (!dryRun) {
+          writeFileAtomic(dest, readFileSync(join(root, meta.source)));
+        }
+        written += 1;
+        nextManifestFiles[rel] = meta;
       }
-      const manifest = { generated_by: "ske sync", source_root: SKILLS_ROOT, files: canonical };
-      writeFileSync(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
       for (const rel of stale) {
         if (canonical[rel]) continue;
         const p = join(destDir, ...rel.split("/"));
-        if (existsSync(p) && statSync(p).isFile()) rmSync(p);
-        let d = dirname(p);
-        while (d !== destDir && d.startsWith(destDir + sep) && existsSync(d) && readdirSync(d).length === 0) {
-          try { rmdirSync(d); } catch { break; }
-          d = dirname(d);
+        if (!existsSync(p) || !statSync(p).isFile()) continue;
+        const prevHash = prevFiles[rel]?.sha256;
+        if (!force && prevHash && sha256File(p) !== prevHash) {
+          conflicts.push(`${target.dir}/${rel}`);
+          nextManifestFiles[rel] = prevFiles[rel];
+          continue;
         }
+        if (!dryRun) {
+          rmSync(p);
+          let d = dirname(p);
+          while (d !== destDir && d.startsWith(destDir + sep) && existsSync(d) && readdirSync(d).length === 0) {
+            try { rmdirSync(d); } catch { break; }
+            d = dirname(d);
+          }
+        }
+        removed += 1;
+      }
+      if (!dryRun) {
+        const manifest = { generated_by: "ske sync", source_root: SKILLS_ROOT, files: nextManifestFiles };
+        writeFileAtomic(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
       }
     } catch (e) {
       console.error(`sync: ${e.message}`);
       return 1;
     }
-    console.log(`sync: ${Object.keys(canonical).length} file(s) -> ${target.dir} (manifest ${target.manifest})`);
+    for (const c of conflicts) {
+      console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${c}`);
+    }
+    totalConflicts += conflicts.length;
+    const modeLabel = dryRun ? " (dry-run)" : "";
+    console.log(`sync${modeLabel}: ${Object.keys(canonical).length} canonical file(s) -> ${target.dir} (written=${written}, unchanged=${unchanged}, removed=${removed}, conflicts=${conflicts.length})`);
   }
-  return 0;
+  return totalConflicts > 0 ? 1 : 0;
 }
 
 const HELP_TEXT = {
@@ -1236,10 +1362,11 @@ const HELP_TEXT = {
     "  ske detect ./my-app",
   ].join("\n"),
   sync: [
-    "Usage: ske sync [root] [--root <dir>]",
+    "Usage: ske sync [root] [--root <dir>] [--dry-run] [--force]",
     "",
     "Examples:",
     "  ske sync",
+    "  ske sync --dry-run",
   ].join("\n"),
   hooks: [
     "Usage: ske hooks [--install]",
@@ -1248,7 +1375,9 @@ const HELP_TEXT = {
     "  ske hooks --install",
   ].join("\n"),
   upgrade: [
-    "Usage: ske upgrade [--apply]",
+    "Usage: ske upgrade [root] [--root <dir>] [--apply] [--force]",
+    "",
+    "Defaults to dry-run preview. Pass --apply to write non-conflicting updates.",
     "",
     "Examples:",
     "  ske upgrade",
@@ -1566,7 +1695,7 @@ function main(argv) {
   if (cmd === "sync") {
     const rootRes = extractRootArg(rest, repoRoot);
     if (!rootRes.ok) { console.error(`sync ERROR: ${rootRes.error}`); return 2; }
-    return runSync(rootRes.root);
+    return runSync(rootRes.root, { dryRun: rest.includes("--dry-run"), force: rest.includes("--force") });
   }
   if (cmd === "init") {
     return runInit(rest);
@@ -1643,7 +1772,9 @@ function main(argv) {
     return runHooks(repoRoot, rest.includes("--install"));
   }
   if (cmd === "upgrade") {
-    return runUpgrade(repoRoot, !rest.includes("--apply"));
+    const rootRes = extractRootArg(rest, repoRoot);
+    if (!rootRes.ok) { console.error(`upgrade ERROR: ${rootRes.error}`); return 2; }
+    return runUpgrade(rootRes.root, !rest.includes("--apply"), { force: rest.includes("--force") });
   }
   if (cmd === "release-prep") {
     return runReleasePrep(rest, process.cwd());
