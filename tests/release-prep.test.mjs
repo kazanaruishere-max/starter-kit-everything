@@ -209,7 +209,7 @@ test("release-prep reports honest BLOCKED preflight, fallback secret engine, unv
     assert.doesNotMatch(mdRes.stdout, /- \[x\]/i);
     assert.match(mdRes.stdout, /- \[ \] \*\*Test Suite\*\*: UNVERIFIED/);
     assert.match(mdRes.stdout, /- \[ \] \*\*Rollback Plan\*\*: UNVERIFIED/);
-    assert.match(mdRes.stdout, /- \[ \] \*\*Upstream `LICENSE` \/ Legal Check\*\*: UNVERIFIED/);
+    assert.match(mdRes.stdout, /- \[ \] \*\*License & Attribution Check\*\*: UNVERIFIED/);
     assert.match(mdRes.stdout, /- \[ \] \*\*Final Production Readiness Gate\*\*: UNVERIFIED/);
     assert.equal(mdRes.stdout.includes(fakeSecret), false);
   } finally {

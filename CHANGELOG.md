@@ -42,5 +42,4 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - i18n policy with derived-translation headers; Indonesian example (`docs/i18n/id/README.md`).
 - ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
-- Fork of `AeternaQT/aeterna-workflow-template` @ `910ddc5` (strict base contract retained).
 

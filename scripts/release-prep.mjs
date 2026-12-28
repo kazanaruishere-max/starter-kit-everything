@@ -429,7 +429,7 @@ export function renderReleasePrepMarkdown(data) {
     "",
     "- [ ] **Test Suite**: UNVERIFIED / PENDING (manual verification required)",
     "- [ ] **Rollback Plan**: UNVERIFIED / PENDING (manual verification required)",
-    "- [ ] **Upstream `LICENSE` / Legal Check**: UNVERIFIED / PENDING (manual verification required)",
+    "- [ ] **License & Attribution Check**: UNVERIFIED / PENDING (manual verification required)",
     "- [ ] **Final Production Readiness Gate**: UNVERIFIED / PENDING (manual verification required)",
     "",
   );
@@ -495,7 +495,7 @@ export function prepareRelease(root, { tag, since = null, write = false, out = n
     manualGates: {
       testSuite: { status: "UNVERIFIED", checked: false },
       rollbackPlan: { status: "UNVERIFIED", checked: false },
-      upstreamLicenseCheck: { status: "UNVERIFIED", checked: false },
+      licenseAttributionCheck: { status: "UNVERIFIED", checked: false },
       finalProductionReadiness: { status: "UNVERIFIED", checked: false },
     },
   };
