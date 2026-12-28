@@ -12,9 +12,11 @@ import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
+import { auditProject, formatAuditReport } from "./intel/audit.mjs";
 import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
+import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -824,31 +826,43 @@ function runSecretScan(root, { staged = false, files = null, asJson = false } = 
   return 0;
 }
 
-function runAudit(root) {
-  const problems = [];
-  const pkg = readText(root, "package.json");
-  if (pkg) {
-    const p = JSON.parse(pkg);
-    const deps = Object.keys(p.dependencies ?? {});
-    const dev = Object.keys(p.devDependencies ?? {});
-    console.log(`audit: ${deps.length} runtime dependencies, ${dev.length} dev dependencies`);
-    if ((deps.length > 0 || dev.length > 0) && !existsSync(join(root, "package-lock.json"))) {
-      problems.push("dependencies declared without package-lock.json; cannot audit - commit a lockfile");
-    }
+async function runE2eCli(args, defaultRoot) {
+  const cmd = parseFlagValue(args, "--cmd");
+  const timeoutRaw = parseFlagValue(args, "--timeout");
+  const asJson = args.includes("--json");
+  const timeoutMs = timeoutRaw ? Number(timeoutRaw) : 120000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    console.error(`Invalid --timeout value '${timeoutRaw}': must be a positive integer (ms).`);
+    return 2;
   }
-  console.log(`audit: LICENSE ${existsSync(join(root, "LICENSE")) ? "present" : "MISSING"}`);
-  if (!existsSync(join(root, "LICENSE"))) problems.push("LICENSE missing");
-  const logDirs = [".handoff", "logs"].filter((d) => existsSync(join(root, d)));
-  let secretHits = 0;
-  for (const f of logDirs.flatMap((d) => walkFiles(root, join(root, d)))) {
-    if (!f.endsWith(".md") && !f.endsWith(".log") && !f.endsWith(".jsonl")) continue;
-    secretHits += scanText(readFileSync(f, "utf8"), toPosix(relative(root, f))).length;
+  const consumed = new Set();
+  for (const flag of ["--cmd", "--timeout"]) {
+    const i = args.indexOf(flag);
+    if (i !== -1) { consumed.add(i); consumed.add(i + 1); }
   }
-  console.log(`audit: secrets in logs/handoff: ${secretHits}`);
-  if (secretHits > 0) problems.push(`${secretHits} possible secret(s) in logs/handoff`);
-  console.log("audit: SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json");
-  if (problems.length > 0) { for (const p of problems) console.error(`AUDIT: ${p}`); return 1; }
-  console.log("audit OK");
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = await runE2e(root, { cmd: cmd ?? undefined, timeoutMs });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatE2eReport(result));
+  }
+  return result.exitCode;
+}
+
+function runAudit(args, defaultRoot) {
+  const positional = args.find((a) => !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const asJson = args.includes("--json");
+  const strict = args.includes("--strict");
+  const result = auditProject(root);
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatAuditReport(result));
+  }
+  if (strict && result.hasHighSeverity) return 1;
   return 0;
 }
 
@@ -1125,7 +1139,16 @@ function main(argv) {
     });
   }
   if (cmd === "audit") {
-    return runAudit(rest[0] ? resolve(rest[0]) : repoRoot);
+    return runAudit(rest, repoRoot);
+  }
+  if (cmd === "e2e") {
+    runE2eCli(rest, repoRoot)
+      .then((code) => process.exit(code))
+      .catch((err) => {
+        console.error(`e2e: ERROR: ${err.message}`);
+        process.exit(1);
+      });
+    return undefined;
   }
   if (cmd === "hooks") {
     return runHooks(repoRoot, rest.includes("--install"));
@@ -1138,7 +1161,7 @@ function main(argv) {
     startMcpServer(root);
     return undefined;
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 

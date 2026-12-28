@@ -21,6 +21,17 @@ TBD-PRESET — filled by `/steer` from the chosen `docs/presets/<preset>.md`.
 - Test Runner: `TBD-PRESET`
 - Linter & Typecheck: `TBD-PRESET`
 
+## Standard Verification Order
+
+Run in sequence on a feature branch (never commit directly to `main`/`master`; enforced by `ske guard`):
+
+```powershell
+node scripts/ske.mjs guard --packet <task-packet.json>
+node scripts/ske.mjs secret-scan .
+node scripts/ske.mjs audit .
+node scripts/ske.mjs e2e . --cmd "<e2e command>" --json
+```
+
 ## Exact Commands
 
 ```powershell
@@ -32,12 +43,23 @@ git diff --check
 Never list a command that does not exist in the target repo; never claim a command passed without pasting its raw output.
 `TBD-VERIFY` marks a command not yet detected/executed. It is legal in `mvp` (default) and **fails** in `production` profile (`ske.config.json`).
 
+## Honest E2E Evidence Format
+
+Every `.handoff/evidence/<task-id>.md` report must include:
+- Exact command executed (including flags and target ref)
+- Exit code (`0` pass, non-zero fail/timeout) and duration (`durationMs`)
+- Clear split between **Verified** (raw output attached) and **Unverified** (assumptions, skipped checks, or uncommitted diffs not covered by isolated `HEAD` worktrees)
+
 ## Expected Outputs
 
 | Check | Expected |
 | :--- | :--- |
 | Template integrity | `scripts/ske.mjs check` exits 0 |
 | Git hygiene | `git diff --check` exits 0 |
+| Scope & branch guard | `ske guard` exits 0 on feature branch inside `allowedPaths` |
+| Secret scan | `ske secret-scan` exits 0 (no raw secrets) |
+| Hygiene & blind-spot audit | `ske audit` reports orphan candidates and production traps (`--strict` exits 1 on `high`) |
+| Isolated E2E | `ske e2e` exits 0 with `status: "PASS"` and `worktreeCleaned: true` |
 | Command detection | `node scripts/ske.mjs detect .` lists only real commands |
 | Evidence | every done task has `.handoff/evidence/<task-id>.md` (enforced) |
 | Unit & integration tests | TBD-PRESET: 100% passing, 0 skipped assertions |
