@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/capability.schema.json",
+  "title": "SKE Capability",
+  "description": "Deterministic metadata contract for a canonical SKE capability backed by a skill in .agents/skills/.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "category",
+    "description",
+    "inputs",
+    "outputs",
+    "permissions",
+    "verification",
+    "source"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Unique kebab-case capability identifier matching its canonical skill folder name."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version (MAJOR.MINOR.PATCH) of the capability contract."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "research",
+        "architecture",
+        "development",
+        "debugging",
+        "testing",
+        "security",
+        "operations",
+        "quality"
+      ],
+      "description": "Primary lifecycle category of the capability."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Short summary of what the capability does."
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Required or expected inputs for executing the capability."
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Expected artifacts, state updates, or reports produced."
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filesystem", "shell"],
+      "properties": {
+        "filesystem": {
+          "type": "string",
+          "enum": ["none", "read", "write"],
+          "description": "Maximum filesystem access intent declared by this capability."
+        },
+        "shell": {
+          "type": "string",
+          "enum": ["none", "read-only", "execute"],
+          "description": "Maximum shell command access intent declared by this capability."
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required"],
+      "properties": {
+        "required": {
+          "type": "boolean",
+          "description": "Whether outputs must pass deterministic verification checks before completion."
+        }
+      }
+    },
+    "source": {
+      "type": "string",
+      "pattern": "^\\.agents/skills/[a-z0-9][a-z0-9-]*/SKILL\\.md$",
+      "description": "POSIX relative path to the canonical SKILL.md under .agents/skills/."
+    }
+  }
+}

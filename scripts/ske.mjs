@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
+import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
+import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 
 const MIN_NODE = 18;
 
@@ -677,12 +679,23 @@ function runDetect(root) {
   return 0;
 }
 
+function testCapabilityRegistry(root, errs) {
+  const result = loadRegistry(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`Capability registry: ${e}`);
+    return;
+  }
+  console.log(`registry: ${result.capabilities.length} capability(ies) valid`);
+  errs.bump(result.capabilities.length);
+}
+
 function runCheck(root) {
   const errs = new Errors();
   testRequired(root, errs);
   testJson(root, errs);
   testFrontmatter(root, errs);
   testCanonicalSkills(root, errs);
+  testCapabilityRegistry(root, errs);
   testGeneratedSkills(root, errs);
   testInternalPaths(root, errs);
   testI18n(root, errs);
@@ -949,6 +962,40 @@ function runContext(args, defaultRoot) {
   return 0;
 }
 
+function runCapabilities(args, defaultRoot) {
+  const positional = args.find((a) => !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = loadRegistry(root);
+  if (!result.ok) {
+    for (const err of result.errors) console.error(`ERROR: ${err}`);
+    console.error(`capabilities FAILED: ${result.errors.length} error(s)`);
+    return 1;
+  }
+  if (args.includes("--json")) {
+    console.log(JSON.stringify({ schema: "docs/schemas/capability.schema.json", count: result.capabilities.length, capabilities: result.capabilities }, null, 2));
+  } else {
+    console.log(formatCapabilitiesTable(result.capabilities));
+    console.log(`\ncapabilities OK: ${result.capabilities.length} registered`);
+  }
+  return 0;
+}
+
+function runGuard(args, defaultRoot) {
+  const packetPath = parseFlagValue(args, "--packet");
+  if (!packetPath) {
+    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--json]");
+    return 2;
+  }
+  const baseCommit = parseFlagValue(args, "--base");
+  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatGuardReport(result));
+  }
+  return result.ok ? 0 : 1;
+}
+
 // ---- main ----------------------------------------------------------------
 
 function main(argv) {
@@ -981,6 +1028,12 @@ function main(argv) {
   if (cmd === "context") {
     return runContext(rest, repoRoot);
   }
+  if (cmd === "capabilities") {
+    return runCapabilities(rest, repoRoot);
+  }
+  if (cmd === "guard") {
+    return runGuard(rest, process.cwd());
+  }
   if (cmd === "secret-scan") {
     return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
   }
@@ -993,7 +1046,7 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 
