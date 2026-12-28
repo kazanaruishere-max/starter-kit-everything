@@ -2,7 +2,7 @@
 // Resolves template sources relative to import.meta.url so it works when invoked
 // from any working directory or via `npx`/global `bin`.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,38 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 export const SKE_PACKAGE_ROOT = resolve(MODULE_DIR, "..");
 
 export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
+
+export const BASE_PROJECT_FILES = Object.freeze([
+  "AGENTS.md",
+  "VERIFY.md",
+  ".handoff/STATE.md",
+  ".handoff/DISCOVERY.md",
+  "ske.config.json",
+]);
+
+export function getRequiredProjectFiles(preset) {
+  if (preset === "standard" || preset === "robotics") {
+    return [...BASE_PROJECT_FILES, "docs/project/task-packet-template.md"];
+  }
+  return [...BASE_PROJECT_FILES];
+}
+
+function writeFileAtomic(dest, content) {
+  const dir = dirname(dest);
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.ske-tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  try {
+    writeFileSync(tmp, content, "utf8");
+    renameSync(tmp, dest);
+  } catch (err) {
+    try {
+      if (existsSync(tmp)) rmSync(tmp, { force: true });
+    } catch {
+      // Best-effort cleanup of temp file.
+    }
+    throw err;
+  }
+}
 
 function buildStarterState(preset) {
   return [
@@ -102,14 +134,29 @@ function isInsideDir(baseDir, candidate) {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-function escapesViaSymlink(targetRoot, destPath) {
-  const realRoot = existsSync(targetRoot) ? realpathSync(targetRoot) : targetRoot;
-  let cur = destPath;
+function nearestExistingDir(path) {
+  let cur = path;
   while (!existsSync(cur)) {
     const parent = dirname(cur);
     if (parent === cur) break;
     cur = parent;
   }
+  return cur;
+}
+
+function escapesViaSymlink(targetRoot, destPath) {
+  if (!existsSync(targetRoot)) {
+    // When targetRoot does not exist yet, verify the nearest existing ancestor
+    // of destPath does not escape the nearest existing ancestor of targetRoot.
+    const rootAncestor = nearestExistingDir(targetRoot);
+    const destAncestor = nearestExistingDir(destPath);
+    if (!existsSync(rootAncestor) || !existsSync(destAncestor)) return false;
+    const realRootAncestor = realpathSync(rootAncestor);
+    const realDestAncestor = realpathSync(destAncestor);
+    return realDestAncestor !== realRootAncestor && !isInsideDir(realRootAncestor, realDestAncestor);
+  }
+  const realRoot = realpathSync(targetRoot);
+  const cur = nearestExistingDir(destPath);
   if (!existsSync(cur)) return false;
   const realCur = realpathSync(cur);
   if (realCur !== realRoot && !isInsideDir(realRoot, realCur)) return true;
@@ -131,7 +178,20 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
   const skeRoot = options.skeRoot ? resolve(options.skeRoot) : SKE_PACKAGE_ROOT;
-  const resolvedTarget = resolve(targetDir);
+  const rawTarget = String(targetDir ?? "");
+  if (!rawTarget.trim() || rawTarget.includes("\0")) {
+    return {
+      ok: false,
+      error: "Invalid target directory path: must be a non-empty path without NUL characters.",
+      preset,
+      targetDir: rawTarget,
+      dryRun,
+      created: [],
+      skipped: [],
+      overwritten: [],
+    };
+  }
+  const resolvedTarget = resolve(rawTarget);
 
   if (!VALID_PRESETS.includes(preset)) {
     return {
@@ -157,6 +217,34 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       skipped: [],
       overwritten: [],
     };
+  }
+
+  if (existsSync(resolvedTarget)) {
+    try {
+      if (!statSync(resolvedTarget).isDirectory()) {
+        return {
+          ok: false,
+          error: `Target path '${resolvedTarget}' exists and is not a directory. Pass a directory path instead.`,
+          preset,
+          targetDir: resolvedTarget,
+          dryRun,
+          created: [],
+          skipped: [],
+          overwritten: [],
+        };
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Cannot access target directory '${resolvedTarget}': ${err.message}.`,
+        preset,
+        targetDir: resolvedTarget,
+        dryRun,
+        created: [],
+        skipped: [],
+        overwritten: [],
+      };
+    }
   }
 
   const plan = buildFilePlan(preset, skeRoot);
@@ -187,8 +275,20 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
 
     if (!dryRun) {
-      mkdirSync(dirname(dest), { recursive: true });
-      writeFileSync(dest, item.content, "utf8");
+      try {
+        writeFileAtomic(dest, item.content);
+      } catch (err) {
+        return {
+          ok: false,
+          error: `Failed to write '${rel}' in '${resolvedTarget}': ${err.message}.`,
+          preset,
+          targetDir: resolvedTarget,
+          dryRun,
+          created,
+          skipped,
+          overwritten,
+        };
+      }
     }
 
     if (exists) {

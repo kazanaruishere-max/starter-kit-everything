@@ -75,3 +75,134 @@ jobs:
       - name: Example tests (cli-todo)
         working-directory: examples/cli-todo
         run: uv run --frozen pytest -q
+
+  fresh-install-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJson('["ubuntu-latest","windows-latest"]') || fromJson('["ubuntu-latest","macos-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fresh npm pack + install + CLI smoke (cross-OS)
+        shell: bash
+        run: |
+          node --input-type=module - <<'EOF'
+          import assert from "node:assert/strict";
+          import { spawnSync } from "node:child_process";
+          import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join, resolve } from "node:path";
+
+          const repoRoot = process.cwd();
+          const runnerTemp = process.env.RUNNER_TEMP || tmpdir();
+          const workRoot = mkdtempSync(join(runnerTemp, "ske-fresh-install-"));
+          const packDir = join(workRoot, "pack");
+          const installDir = join(workRoot, "install");
+          mkdirSync(packDir, { recursive: true });
+          mkdirSync(installDir, { recursive: true });
+
+          function run(cmd, args, cwd, label) {
+            const res = spawnSync(cmd, args, { cwd, encoding: "utf8", shell: false });
+            return { cmd, args, status: res.status, stdout: res.stdout || "", stderr: res.stderr || "", error: res.error, label };
+          }
+
+          try {
+            // 1. Pack tarball into isolated temp directory
+            const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+            const pack = spawnSync(npmCmd, ["pack", "--pack-destination", packDir, "--json"], {
+              cwd: repoRoot,
+              encoding: "utf8",
+              shell: process.platform === "win32",
+            });
+            assert.equal(pack.status, 0, `npm pack failed: ${pack.stderr || pack.stdout}`);
+            const packInfo = JSON.parse(pack.stdout);
+            const tarballName = Array.isArray(packInfo) ? packInfo[0].filename : packInfo.filename;
+            const tarballPath = join(packDir, tarballName);
+            assert.equal(existsSync(tarballPath), true, `tarball missing: ${tarballPath}`);
+
+            // 2. Install tarball into isolated prefix
+            const inst = spawnSync(npmCmd, ["install", "--prefix", installDir, "--no-audit", "--no-fund", tarballPath], {
+              cwd: workRoot,
+              encoding: "utf8",
+              shell: process.platform === "win32",
+            });
+            assert.equal(inst.status, 0, `npm install failed: ${inst.stderr || inst.stdout}`);
+
+            const installedBin = join(installDir, "node_modules", "ske-tooling", "scripts", "ske.mjs");
+            assert.equal(existsSync(installedBin), true, `installed bin missing: ${installedBin}`);
+
+            // 3. Verify shebang LF and POSIX executable bit
+            const binSource = readFileSync(installedBin, "utf8");
+            assert.equal(binSource.startsWith("#!/usr/bin/env node\n"), true, "installed bin must start with LF node shebang");
+            assert.equal(binSource.includes("\r\n"), false, "installed bin must not contain CRLF");
+
+            if (process.platform !== "win32") {
+              const mode = statSync(installedBin).mode;
+              assert.notEqual(mode & 0o111, 0, `installed bin must be executable on POSIX (mode=${mode.toString(8)})`);
+              const directHelp = run(installedBin, ["--help"], workRoot, "direct-bin-help");
+              assert.equal(directHelp.status, 0, `direct bin --help failed: ${directHelp.stderr || directHelp.stdout}`);
+            }
+
+            // 4. Initialize all three presets from outside the SKE repo (including path with spaces)
+            const targets = {
+              minimal: join(workRoot, "proj-minimal"),
+              standard: join(workRoot, "proj with spaces"),
+              robotics: join(workRoot, "proj-robotics"),
+            };
+
+            for (const [preset, dir] of Object.entries(targets)) {
+              const initRes = run(process.execPath, [installedBin, "init", dir, "--preset", preset], workRoot, `init-${preset}`);
+              assert.equal(initRes.status, 0, `init ${preset} failed: ${initRes.stderr || initRes.stdout}`);
+
+              const checkRes = run(process.execPath, [installedBin, "check", dir], workRoot, `check-${preset}`);
+              assert.equal(checkRes.status, 0, `check ${preset} failed: ${checkRes.stderr || checkRes.stdout}`);
+
+              const secRes = run(process.execPath, [installedBin, "secret-scan", "--root", dir], workRoot, `secret-scan-${preset}`);
+              assert.equal(secRes.status, 0, `secret-scan ${preset} failed: ${secRes.stderr || secRes.stdout}`);
+
+              const preRes = run(process.execPath, [installedBin, "preflight", "--root", dir], workRoot, `preflight-${preset}`);
+              assert.equal(preRes.status, 1, `preflight ${preset} expected BLOCKED (exit 1) on fresh discovery template, got ${preRes.status}: ${preRes.stderr || preRes.stdout}`);
+              assert.match(preRes.stdout, /preflight: BLOCKED/);
+            }
+
+            // 5. Verify guard without --packet exits 2 with clear usage (no stack trace)
+            const guardMissing = run(process.execPath, [installedBin, "guard"], workRoot, "guard-missing");
+            assert.equal(guardMissing.status, 2, `expected exit 2, got ${guardMissing.status}`);
+            assert.match(guardMissing.stderr, /--packet/);
+            assert.match(guardMissing.stderr, /task-packet-template\.md/);
+            assert.doesNotMatch(guardMissing.stderr, /\bat\s+\S+:\d+:\d+/);
+
+            // 6. Verify guard with a valid sample packet on a clean temp git repo
+            const guardDir = targets.standard;
+            assert.equal(run("git", ["init", "-b", "feat/smoke"], guardDir, "git-init").status, 0);
+            assert.equal(run("git", ["config", "user.name", "SKE CI"], guardDir, "git-name").status, 0);
+            assert.equal(run("git", ["config", "user.email", "ci@example.com"], guardDir, "git-email").status, 0);
+            assert.equal(run("git", ["add", "."], guardDir, "git-add").status, 0);
+            assert.equal(run("git", ["commit", "-m", "chore: initial starter"], guardDir, "git-commit").status, 0);
+            const headRes = run("git", ["rev-parse", "HEAD"], guardDir, "git-head");
+            assert.equal(headRes.status, 0);
+            const headSha = headRes.stdout.trim();
+
+            const packetPath = join(workRoot, "sample-packet.json");
+            writeFileSync(packetPath, JSON.stringify({
+              id: "SMOKE-001",
+              objective: "Verify deterministic guard run from fresh tarball install",
+              baseCommit: headSha,
+              status: "verified",
+              dependencies: [],
+              allowedPaths: ["AGENTS.md"],
+              forbiddenPaths: [],
+              riskTier: "A",
+              acceptanceCriteria: ["guard exits 0 on clean working tree"],
+              verificationCommands: ["ske guard --packet sample-packet.json"],
+            }, null, 2), "utf8");
+
+            const guardOk = run(process.execPath, [installedBin, "guard", "--root", guardDir, "--packet", packetPath], workRoot, "guard-ok");
+            assert.equal(guardOk.status, 0, `guard sample failed: ${guardOk.stderr || guardOk.stdout}`);
+            assert.match(guardOk.stdout, /guard: PASS/);
+            console.log(`fresh-install-smoke OK on ${process.platform} (${resolve(workRoot)})`);
+          } finally {
+            rmSync(workRoot, { recursive: true, force: true });
+          }
+          EOF

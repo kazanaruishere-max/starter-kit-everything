@@ -262,8 +262,8 @@ export function auditProject(root, { domainProfile = null } = {}) {
   let snapshot = readSnapshot(absRoot);
   let scanned = false;
   if (!snapshot) {
-    scanProject(absRoot);
-    snapshot = readSnapshot(absRoot);
+    const scanResult = scanProject(absRoot, { persist: false });
+    snapshot = scanResult.snapshot;
     scanned = true;
   }
 
