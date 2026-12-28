@@ -41,16 +41,20 @@ function normalizeHeaderKey(raw) {
   return null;
 }
 
+function stripHtmlComments(text) {
+  return String(text ?? "").replace(/<!--[\s\S]*?-->/g, (match) => match.replace(/[^\r\n]/g, ""));
+}
+
 export function parseDiscoveryMarkdown(text) {
   const items = [];
-  const lines = String(text ?? "").split(/\r?\n/);
+  const lines = stripHtmlComments(text).split(/\r?\n/);
   let colMap = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const cells = splitTableRow(line);
     if (!cells) {
-      if (colMap !== null && line.trim() !== "") colMap = null;
+      if (colMap !== null && /^#{1,6}\s/.test(line.trim())) colMap = null;
       continue;
     }
 

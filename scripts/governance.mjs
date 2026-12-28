@@ -2,8 +2,8 @@
 // Validates TaskPacket JSON contracts and enforces allowedPaths/forbiddenPaths/riskTier
 // against actual git diff + untracked files. No LLM calls.
 
-import { existsSync, readFileSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
@@ -119,6 +119,36 @@ function validateStringArray(val, field, { minItems = 0 } = {}, errors) {
   });
 }
 
+function hasUnsafeAllowedPath(pattern) {
+  const raw = String(pattern ?? "").trim();
+  const norm = raw.replaceAll("\\", "/");
+  if (!norm) return true;
+  if (isAbsolute(raw) || norm.startsWith("/") || /^[A-Za-z]:\//.test(norm) || norm.startsWith("//")) {
+    return true;
+  }
+  const segments = norm.split("/");
+  return segments.includes("..");
+}
+
+function isSymlinkEscapingRoot(rootDir, realRoot, relFile) {
+  const full = resolve(rootDir, relFile);
+  let st;
+  try {
+    st = lstatSync(full);
+  } catch {
+    return false;
+  }
+  if (!st.isSymbolicLink()) return false;
+  try {
+    const targetReal = realpathSync(full);
+    const rel = relative(realRoot, targetReal);
+    return !rel || rel.startsWith("..") || isAbsolute(rel);
+  } catch {
+    // Dangling or unreadable symlink cannot be safely verified inside root.
+    return true;
+  }
+}
+
 export function validateTaskPacket(packet) {
   const errors = [];
   if (!packet || typeof packet !== "object" || Array.isArray(packet)) {
@@ -144,6 +174,13 @@ export function validateTaskPacket(packet) {
   }
   validateStringArray(packet.dependencies, "dependencies", { minItems: 0 }, errors);
   validateStringArray(packet.allowedPaths, "allowedPaths", { minItems: 1 }, errors);
+  if (Array.isArray(packet.allowedPaths)) {
+    packet.allowedPaths.forEach((item, idx) => {
+      if (isNonEmptyString(item) && hasUnsafeAllowedPath(item)) {
+        errors.push(`'allowedPaths[${idx}]' must be a repo-relative path without '..' traversal or absolute prefix`);
+      }
+    });
+  }
   validateStringArray(packet.forbiddenPaths, "forbiddenPaths", { minItems: 0 }, errors);
   if (!RISK_TIERS.includes(packet.riskTier)) {
     errors.push(`'riskTier' must be one of [${RISK_TIERS.join(", ")}]`);
@@ -352,8 +389,20 @@ export function evaluateGuard(
     violations.push({ file: currentBranch, reason: "protected_branch_mutation" });
   }
 
+  const resolvedRoot = resolve(root);
+  let realRoot = resolvedRoot;
+  try {
+    realRoot = realpathSync(resolvedRoot);
+  } catch {
+    // Keep resolvedRoot if root cannot be resolved.
+  }
+
   let roboticsTierDHit = false;
   for (const file of checkedFiles) {
+    if (isSymlinkEscapingRoot(resolvedRoot, realRoot, file)) {
+      violations.push({ file, reason: "symlink_escape" });
+      continue;
+    }
     if (robotics.active && isRoboticsTierDPath(file)) {
       roboticsTierDHit = true;
       violations.push({ file, reason: "robotics_safety_tier_d" });

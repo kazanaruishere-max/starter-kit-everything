@@ -19,6 +19,7 @@ import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, VALID_PRESETS } from "./init.mjs";
+import { prepareRelease } from "./release-prep.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -1131,6 +1132,7 @@ const HELP_TEXT = {
     "  sync          Sync canonical .agents/skills/ to generated targets",
     "  hooks         Inspect or install git pre-commit hooks",
     "  upgrade       Preview or apply upstream template updates",
+    "  release-prep  Generate a draft-only, evidence-based release note",
     "  mcp           Start the SKE stdio MCP server",
     "",
     "Examples:",
@@ -1251,6 +1253,16 @@ const HELP_TEXT = {
     "Examples:",
     "  ske upgrade",
     "  ske upgrade --apply",
+  ].join("\n"),
+  "release-prep": [
+    "Usage: ske release-prep --tag <vX.Y.Z> [--root <dir>] [--since <ref>] [--write] [--out <relpath>] [--force] [--json]",
+    "",
+    "Draft only — never runs git tag, git commit, git push, or npm publish.",
+    "Read-only by default (prints to stdout); use --write or --out to save atomically inside root.",
+    "",
+    "Examples:",
+    "  ske release-prep --tag v0.1.0-beta.1",
+    "  ske release-prep --tag v0.1.0-beta.1 --write --force",
   ].join("\n"),
   mcp: [
     "Usage: ske mcp [root] [--root <dir>]",
@@ -1463,6 +1475,47 @@ function runPreflight(args, defaultRoot) {
   return result.exitCode;
 }
 
+function runReleasePrep(args, defaultRoot) {
+  const rootRes = extractRootArg(args, defaultRoot, ["--tag", "--since", "--out"]);
+  if (!rootRes.ok) {
+    console.error(`release-prep ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const tagOpt = resolveOptionWithError(args, "--tag");
+  if (!tagOpt.present || tagOpt.error) {
+    const rawTag = parseFlagValue(args, "--tag");
+    const msg = rawTag && rawTag.startsWith("-")
+      ? `invalid --tag '${rawTag}': tag must not start with '-'.`
+      : (tagOpt.error || "missing required flag --tag <vX.Y.Z>.");
+    console.error(`release-prep ERROR: ${msg}`);
+    console.error("Example: ske release-prep --tag v0.1.0-beta.1");
+    return 2;
+  }
+  const sinceVal = parseFlagValue(args, "--since");
+  const outOpt = resolveOptionWithError(args, "--out");
+  if (outOpt.error) {
+    console.error(`release-prep ERROR: ${outOpt.error} Example: --out docs/releases/v0.1.0-beta.1.md`);
+    return 2;
+  }
+  const result = prepareRelease(rootRes.root, {
+    tag: tagOpt.value,
+    since: sinceVal,
+    write: args.includes("--write"),
+    out: outOpt.value,
+    force: args.includes("--force"),
+  });
+  if (!result.ok) {
+    console.error(`release-prep ERROR: ${result.error}`);
+    return result.exitCode;
+  }
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result.payload, null, 2));
+  } else {
+    process.stdout.write(result.markdown);
+  }
+  return 0;
+}
+
 function runAdopt(args, defaultRoot) {
   const domainProfile = parseFlagValue(args, "--domain");
   const result = adoptProject(defaultRoot, { domainProfile });
@@ -1591,6 +1644,9 @@ function main(argv) {
   }
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
+  }
+  if (cmd === "release-prep") {
+    return runReleasePrep(rest, process.cwd());
   }
   if (cmd === "mcp") {
     const rootRes = extractRootArg(rest, process.cwd());
