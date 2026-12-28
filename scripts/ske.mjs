@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SKE tooling core (Node >=18, ESM, zero runtime dependencies).
-// Subcommands: check [root] | sync [root] | init <target> [--force]
+// Subcommands: check [root] | sync [root] | init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]
 // Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
@@ -12,8 +12,13 @@ import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
+import { auditProject, formatAuditReport } from "./intel/audit.mjs";
 import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
+import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
+import { formatE2eReport, runE2e } from "./e2e.mjs";
+import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
+import { initProject, formatInitReport } from "./init.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
 const MIN_NODE = 18;
@@ -173,6 +178,7 @@ const REQUIRED = [
   "docs/project/invariant-cheatsheet.md", "docs/project/clean-code-rules.md", "docs/project/architecture.md",
   "docs/project/requirements.md", "docs/project/code-ownership.md", "docs/project/REPO_BOUNDARY.md",
   "docs/project/RESEARCH_SOURCES.md", "docs/project/task-packet-template.md",
+  "docs/project/discovery-template.md",
   "docs/project/decision-log.md", "docs/project/risk-register.md",
   "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ske-meta-architecture.md",
   "docs/presets/README.md", "docs/presets/generic.md", "docs/presets/fullstack-web.md",
@@ -359,7 +365,7 @@ function testGeneratedSkills(root, errs) {
 const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.claude|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
 
 function isExampleSnapshot(rel, ref) {
-  if (ref === ".agents/skills.json") return true;
+  if (ref === ".agents/skills.json" || ref === ".handoff/DISCOVERY.md") return true;
   return rel.startsWith("examples/") &&
     (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
 }
@@ -778,7 +784,31 @@ function scanTargets(root, staged) {
   return hits;
 }
 
-function runSecretScan(root, staged) {
+function runSecretScan(root, { staged = false, files = null, asJson = false } = {}) {
+  if (Array.isArray(files) || asJson) {
+    let targetFiles = files;
+    if (!targetFiles) {
+      targetFiles = staged
+        ? stagedFiles(root)
+        : walkFiles(root).map((f) => toPosix(relative(root, f)));
+      if (targetFiles == null) {
+        if (asJson) {
+          console.log(JSON.stringify({ ok: false, error: "git failed (not a repo?)", findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
+        } else {
+          console.error("secret-scan: git failed (not a repo?)");
+        }
+        return 2;
+      }
+    }
+    const result = scanFilesForSecrets(root, targetFiles);
+    if (asJson) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(formatSecretReport(result));
+    }
+    return result.ok ? 0 : 1;
+  }
+
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
   if (gl.status === 0) {
     console.log(`gitleaks found; running full dir scan (${staged ? "staged mode still scans the tree" : "tree"})`);
@@ -786,39 +816,60 @@ function runSecretScan(root, staged) {
     return r.status ?? 1;
   }
   console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
-  const hits = scanTargets(root, staged);
-  if (hits == null) return 2;
-  for (const h of hits) console.error(`SECRET? ${h.rel}:${h.line} (${h.rule})`);
-  if (hits.length > 0) { console.error(`secret-scan FAILED: ${hits.length} finding(s)`); return 1; }
-  console.log("secret-scan OK: no matches (regex fallback)");
+  const targetFiles = staged
+    ? stagedFiles(root)
+    : walkFiles(root).map((f) => toPosix(relative(root, f)));
+  if (targetFiles == null) { console.error("secret-scan: git failed (not a repo?)"); return 2; }
+  const result = scanFilesForSecrets(root, targetFiles);
+  if (result.findings.length > 0) {
+    console.error(formatSecretReport(result));
+    return 1;
+  }
+  console.log(formatSecretReport(result));
   return 0;
 }
 
-function runAudit(root) {
-  const problems = [];
-  const pkg = readText(root, "package.json");
-  if (pkg) {
-    const p = JSON.parse(pkg);
-    const deps = Object.keys(p.dependencies ?? {});
-    const dev = Object.keys(p.devDependencies ?? {});
-    console.log(`audit: ${deps.length} runtime dependencies, ${dev.length} dev dependencies`);
-    if ((deps.length > 0 || dev.length > 0) && !existsSync(join(root, "package-lock.json"))) {
-      problems.push("dependencies declared without package-lock.json; cannot audit - commit a lockfile");
-    }
+async function runE2eCli(args, defaultRoot) {
+  const cmd = parseFlagValue(args, "--cmd");
+  const timeoutRaw = parseFlagValue(args, "--timeout");
+  const asJson = args.includes("--json");
+  const timeoutMs = timeoutRaw ? Number(timeoutRaw) : 120000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    console.error(`Invalid --timeout value '${timeoutRaw}': must be a positive integer (ms).`);
+    return 2;
   }
-  console.log(`audit: LICENSE ${existsSync(join(root, "LICENSE")) ? "present" : "MISSING"}`);
-  if (!existsSync(join(root, "LICENSE"))) problems.push("LICENSE missing");
-  const logDirs = [".handoff", "logs"].filter((d) => existsSync(join(root, d)));
-  let secretHits = 0;
-  for (const f of logDirs.flatMap((d) => walkFiles(root, join(root, d)))) {
-    if (!f.endsWith(".md") && !f.endsWith(".log") && !f.endsWith(".jsonl")) continue;
-    secretHits += scanText(readFileSync(f, "utf8"), toPosix(relative(root, f))).length;
+  const consumed = new Set();
+  for (const flag of ["--cmd", "--timeout"]) {
+    const i = args.indexOf(flag);
+    if (i !== -1) { consumed.add(i); consumed.add(i + 1); }
   }
-  console.log(`audit: secrets in logs/handoff: ${secretHits}`);
-  if (secretHits > 0) problems.push(`${secretHits} possible secret(s) in logs/handoff`);
-  console.log("audit: SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json");
-  if (problems.length > 0) { for (const p of problems) console.error(`AUDIT: ${p}`); return 1; }
-  console.log("audit OK");
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = await runE2e(root, { cmd: cmd ?? undefined, timeoutMs });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatE2eReport(result));
+  }
+  return result.exitCode;
+}
+
+function runAudit(args, defaultRoot) {
+  const domainProfile = parseFlagValue(args, "--domain");
+  const consumed = new Set();
+  const domainIdx = args.indexOf("--domain");
+  if (domainIdx !== -1) { consumed.add(domainIdx); consumed.add(domainIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const asJson = args.includes("--json");
+  const strict = args.includes("--strict");
+  const result = auditProject(root, { domainProfile });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatAuditReport(result));
+  }
+  if (strict && result.hasHighSeverity) return 1;
   return 0;
 }
 
@@ -835,36 +886,74 @@ function runHooks(root, install) {
 
 // ---- init ----------------------------------------------------------------
 
-const SKIP_TOP = new Set([".git", ".worktrees"]);
+function parseInitArgs(args) {
+  let preset = "standard";
+  let presetError = null;
+  const consumed = new Set();
 
-function runInit(srcRoot, target, force) {
-  const dest = resolve(target);
-  const repoReal = lstatSync(srcRoot).isSymbolicLink() ? resolve(srcRoot) : srcRoot;
-  if (dest === repoReal || dest === parse(dest).root) {
-    console.error(`Refusing to initialize into '${dest}': target must not be the template root or a filesystem root.`);
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === "--preset") {
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        presetError = "Missing value for --preset. Valid presets: minimal, standard, robotics.";
+        consumed.add(i);
+      } else {
+        preset = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--preset=")) {
+      preset = a.slice("--preset=".length);
+      consumed.add(i);
+    }
+  }
+
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  return {
+    targetDir: positional ? resolve(positional) : process.cwd(),
+    preset,
+    presetError,
+    dryRun: args.includes("--dry-run"),
+    force: args.includes("--force"),
+    asJson: args.includes("--json"),
+  };
+}
+
+function runInit(args) {
+  const parsed = parseInitArgs(args);
+  if (parsed.presetError) {
+    if (parsed.asJson) {
+      console.log(JSON.stringify({
+        ok: false,
+        error: parsed.presetError,
+        preset: parsed.preset,
+        targetDir: parsed.targetDir,
+        dryRun: parsed.dryRun,
+        created: [],
+        skipped: [],
+        overwritten: [],
+      }, null, 2));
+    } else {
+      console.error(`init ERROR: ${parsed.presetError}`);
+    }
     return 1;
   }
-  if (existsSync(dest) && readdirSync(dest).length > 0 && !force) {
-    console.error(`Target '${dest}' is not empty. Re-run with --force to overwrite template files.`);
-    return 1;
+
+  const result = initProject(parsed.targetDir, {
+    preset: parsed.preset,
+    dryRun: parsed.dryRun,
+    force: parsed.force,
+  });
+
+  if (parsed.asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatInitReport(result));
+  } else {
+    console.log(formatInitReport(result));
   }
-  mkdirSync(dest, { recursive: true });
-  for (const name of readdirSync(srcRoot)) {
-    if (SKIP_TOP.has(name)) continue;
-    cpSync(join(srcRoot, name), join(dest, name), { recursive: true, force: true });
-  }
-  console.log(`Initialized SKE project at: ${dest}`);
-  console.log("");
-  console.log("Next steps:");
-  console.log("  1. Open the project in your agent CLI (OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic).");
-  console.log("  2. Run /steer if your harness exposes commands; otherwise say 'Follow .agents/skills/steer/SKILL.md'.");
-  console.log("  3. Answer intake, then /plan -> /task -> build -> /verify.");
-  const check = join(dest, "scripts/ske.mjs");
-  if (existsSync(check)) {
-    const r = spawnSync(process.execPath, [check, "check", dest], { stdio: "inherit" });
-    if (r.status !== 0) { console.error(`ske-check failed in initialized project (exit ${r.status}).`); return 1; }
-  }
-  return 0;
+  return result.ok ? 0 : 1;
 }
 
 // ---- sync (ADR-007) -------------------------------------------------------
@@ -986,12 +1075,14 @@ function runCapabilities(args, defaultRoot) {
 function runGuard(args, defaultRoot) {
   const packetPath = parseFlagValue(args, "--packet");
   if (!packetPath) {
-    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--approve-tier-c] [--json]");
+    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--domain <profile>] [--approve-tier-c] [--allow-protected-branch] [--json]");
     return 2;
   }
   const baseCommit = parseFlagValue(args, "--base");
+  const domainProfile = parseFlagValue(args, "--domain");
   const approveTierC = args.includes("--approve-tier-c");
-  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC });
+  const allowProtectedBranch = args.includes("--allow-protected-branch");
+  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC, allowProtectedBranch, domainProfile });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1023,10 +1114,32 @@ function runImpact(args, defaultRoot) {
   return 0;
 }
 
-function runAdopt(args, defaultRoot) {
-  const positional = args.find((a) => !a.startsWith("-"));
+function runPreflight(args, defaultRoot) {
+  const file = parseFlagValue(args, "--file");
+  const strict = args.includes("--strict");
+  const asJson = args.includes("--json");
+  const consumed = new Set();
+  const fileIdx = args.indexOf("--file");
+  if (fileIdx !== -1) { consumed.add(fileIdx); consumed.add(fileIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   const root = positional ? resolve(positional) : defaultRoot;
-  const result = adoptProject(root);
+  const result = evaluatePreflight(root, { file: file ?? null, strict });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatPreflightReport(result));
+  }
+  return result.exitCode;
+}
+
+function runAdopt(args, defaultRoot) {
+  const domainProfile = parseFlagValue(args, "--domain");
+  const consumed = new Set();
+  const domainIdx = args.indexOf("--domain");
+  if (domainIdx !== -1) { consumed.add(domainIdx); consumed.add(domainIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = adoptProject(root, { domainProfile });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1054,9 +1167,7 @@ function main(argv) {
     return runSync(root);
   }
   if (cmd === "init") {
-    const target = rest.find((a) => !a.startsWith("-"));
-    if (!target) { console.error("Usage: ske.mjs init <target-dir> [--force]"); return 2; }
-    return runInit(repoRoot, target, rest.includes("--force"));
+    return runInit(rest);
   }
   if (cmd === "detect") {
     return runDetect(rest[0] ? resolve(rest[0]) : repoRoot);
@@ -1079,11 +1190,34 @@ function main(argv) {
   if (cmd === "adopt") {
     return runAdopt(rest, process.cwd());
   }
+  if (cmd === "preflight") {
+    return runPreflight(rest, process.cwd());
+  }
   if (cmd === "secret-scan") {
-    return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
+    const filesRaw = parseFlagValue(rest, "--files");
+    const filesIdx = rest.indexOf("--files");
+    const consumed = new Set();
+    if (filesIdx !== -1) { consumed.add(filesIdx); consumed.add(filesIdx + 1); }
+    const positional = rest.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+    const root = positional ? resolve(positional) : repoRoot;
+    const files = filesRaw ? filesRaw.split(",").map((s) => s.trim()).filter(Boolean) : null;
+    return runSecretScan(root, {
+      staged: rest.includes("--staged"),
+      files,
+      asJson: rest.includes("--json"),
+    });
   }
   if (cmd === "audit") {
-    return runAudit(rest[0] ? resolve(rest[0]) : repoRoot);
+    return runAudit(rest, repoRoot);
+  }
+  if (cmd === "e2e") {
+    runE2eCli(rest, repoRoot)
+      .then((code) => process.exit(code))
+      .catch((err) => {
+        console.error(`e2e: ERROR: ${err.message}`);
+        process.exit(1);
+      });
+    return undefined;
   }
   if (cmd === "hooks") {
     return runHooks(repoRoot, rest.includes("--install"));
@@ -1096,7 +1230,7 @@ function main(argv) {
     startMcpServer(root);
     return undefined;
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--json] | mcp [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | preflight [root] [--file <path>] [--strict] [--json] | audit [root] [--json] [--strict] | e2e [root] [--cmd <command>] [--timeout <ms>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json] | mcp [root] | secret-scan [root] [--staged] [--files <f1,f2>] [--json] | hooks [--install] | upgrade [--apply] | init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]");
   return 2;
 }
 

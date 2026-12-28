@@ -1,0 +1,183 @@
+// Selective starter installer for SKE (zero runtime dependencies, ESM).
+// Resolves template sources relative to import.meta.url so it works when invoked
+// from any working directory or via `npx`/global `bin`.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, parse, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+export const SKE_PACKAGE_ROOT = resolve(MODULE_DIR, "..");
+
+export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
+
+function buildStarterState(preset) {
+  return [
+    "# SKE State",
+    "",
+    "> The only mandatory read at session start. Keep <= 60 lines.",
+    "",
+    "- Updated: TBD",
+    "- Project: TBD",
+    "- Phase: Discovery",
+    `- Preset: ${preset}`,
+    "- Mode: active (`steered: false`) / `active_task: null`",
+    "- Active task: none",
+    "- Task packet: none",
+    "",
+    "## Done",
+    "- Initialized SKE starter files.",
+    "",
+    "## In Progress",
+    "- Complete `.handoff/DISCOVERY.md` before implementation.",
+    "",
+    "## Next",
+    "- Run `node scripts/ske.mjs preflight` to verify no `HIGH` discovery item is open.",
+    "",
+    "## Blockers",
+    "- none",
+    "",
+    "## Open Questions",
+    "- See `.handoff/DISCOVERY.md`.",
+    "",
+  ].join("\n");
+}
+
+function buildStarterConfig(preset) {
+  const isStandardOrAbove = preset === "standard" || preset === "robotics";
+  const isRobotics = preset === "robotics";
+  return `${JSON.stringify(
+    {
+      version: 1,
+      profile: "mvp",
+      steered: false,
+      preset,
+      domainProfile: isRobotics ? "robotics" : "default",
+      features: {
+        guard: true,
+        secretScan: true,
+        preflight: true,
+        audit: isStandardOrAbove,
+        e2e: isStandardOrAbove,
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+function buildFilePlan(preset, skeRoot) {
+  const readTemplate = (rel) => {
+    const full = join(skeRoot, rel);
+    if (!existsSync(full)) {
+      throw new Error(`Missing SKE starter template: ${rel} (expected at ${full})`);
+    }
+    return readFileSync(full, "utf8");
+  };
+
+  const plan = [
+    { rel: "AGENTS.md", content: readTemplate("AGENTS.md") },
+    { rel: "VERIFY.md", content: readTemplate("VERIFY.md") },
+    { rel: ".handoff/STATE.md", content: buildStarterState(preset) },
+    { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md") },
+    { rel: "ske.config.json", content: buildStarterConfig(preset) },
+  ];
+
+  if (preset === "standard" || preset === "robotics") {
+    plan.push({
+      rel: "docs/project/task-packet-template.md",
+      content: readTemplate("docs/project/task-packet-template.md"),
+    });
+  }
+
+  return plan;
+}
+
+function toPosix(p) {
+  return p.split(sep).join("/");
+}
+
+export function initProject(targetDir = process.cwd(), options = {}) {
+  const preset = options.preset ?? "standard";
+  const dryRun = Boolean(options.dryRun);
+  const force = Boolean(options.force);
+  const skeRoot = options.skeRoot ? resolve(options.skeRoot) : SKE_PACKAGE_ROOT;
+  const resolvedTarget = resolve(targetDir);
+
+  if (!VALID_PRESETS.includes(preset)) {
+    return {
+      ok: false,
+      error: `Invalid preset '${preset}'. Valid presets: ${VALID_PRESETS.join(", ")}.`,
+      preset,
+      targetDir: resolvedTarget,
+      dryRun,
+      created: [],
+      skipped: [],
+      overwritten: [],
+    };
+  }
+
+  if (resolvedTarget === skeRoot || resolvedTarget === parse(resolvedTarget).root) {
+    return {
+      ok: false,
+      error: `Refusing to initialize into '${resolvedTarget}': target must not be the SKE package root or a filesystem root.`,
+      preset,
+      targetDir: resolvedTarget,
+      dryRun,
+      created: [],
+      skipped: [],
+      overwritten: [],
+    };
+  }
+
+  const plan = buildFilePlan(preset, skeRoot);
+  const created = [];
+  const skipped = [];
+  const overwritten = [];
+
+  for (const item of plan) {
+    const dest = join(resolvedTarget, ...item.rel.split("/"));
+    const rel = toPosix(item.rel);
+    const exists = existsSync(dest);
+
+    if (exists && !force) {
+      skipped.push(rel);
+      continue;
+    }
+
+    if (!dryRun) {
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, item.content, "utf8");
+    }
+
+    if (exists) {
+      overwritten.push(rel);
+    } else {
+      created.push(rel);
+    }
+  }
+
+  return {
+    ok: true,
+    preset,
+    targetDir: resolvedTarget,
+    dryRun,
+    created,
+    skipped,
+    overwritten,
+  };
+}
+
+export function formatInitReport(result) {
+  if (!result.ok) {
+    return `init ERROR: ${result.error}`;
+  }
+  const modeLabel = result.dryRun ? " (dry-run)" : "";
+  const lines = [
+    `init${modeLabel}: preset=${result.preset} target=${result.targetDir}`,
+    `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
+    `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
+    `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,
+  ];
+  return lines.join("\n");
+}

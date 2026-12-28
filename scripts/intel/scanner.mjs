@@ -5,10 +5,9 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { createFact } from "./facts.mjs";
 import { detectLanguage, isTestFile, isTextFile } from "./files.mjs";
+import { getAdapterForFile } from "./adapters/index.mjs";
 
 const EXTRACTOR = "ske-intel-scanner@0.2.0";
-const MAX_IMPORTS_PER_FILE = 40;
-const MAX_SYMBOLS_PER_FILE = 30;
 
 const KNOWN_FRAMEWORKS = new Set([
   "react", "next", "vue", "nuxt", "svelte", "angular", "astro",
@@ -219,58 +218,6 @@ function scanGoMod(relPosix, text, meta) {
   return facts;
 }
 
-function extractImports(lang, text) {
-  const found = new Set();
-  if (lang === "javascript" || lang === "typescript") {
-    for (const m of text.matchAll(/(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g)) {
-      found.add(m[1]);
-    }
-    for (const m of text.matchAll(/(?:^|\n)\s*export\s+[\s\S]*?\s+from\s+["']([^"']+)["']/g)) {
-      found.add(m[1]);
-    }
-    for (const m of text.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g)) {
-      found.add(m[1]);
-    }
-  } else if (lang === "python") {
-    for (const m of text.matchAll(/^\s*from\s+([.\w]+)\s+import\s+/gm)) found.add(m[1]);
-    for (const m of text.matchAll(/^\s*import\s+([\w.]+)/gm)) found.add(m[1]);
-  } else if (lang === "go") {
-    for (const m of text.matchAll(/^\s*import\s+"([^"]+)"/gm)) found.add(m[1]);
-  } else if (lang === "rust") {
-    for (const m of text.matchAll(/^\s*use\s+([^;\s]+)/gm)) found.add(m[1]);
-    for (const m of text.matchAll(/^\s*(?:pub\s+)?mod\s+(\w+)\s*;/gm)) found.add(`mod:${m[1]}`);
-  }
-  return [...found].sort(compareStrings).slice(0, MAX_IMPORTS_PER_FILE);
-}
-
-function extractExports(lang, text) {
-  const symbols = new Set();
-  if (lang === "javascript" || lang === "typescript") {
-    for (const m of text.matchAll(/^\s*export\s+(?:async\s+)?(?:function|class|const|let|var|interface|type)\s+(\w+)/gm)) {
-      symbols.add(m[1]);
-    }
-  } else if (lang === "python") {
-    for (const m of text.matchAll(/^(?:def|class)\s+([A-Za-z]\w*)\s*[:(]/gm)) {
-      symbols.add(m[1]);
-    }
-  }
-  return [...symbols].sort(compareStrings).slice(0, MAX_SYMBOLS_PER_FILE);
-}
-
-function extractInternalFunctions(lang, text, exportedSet) {
-  const symbols = new Set();
-  if (lang === "javascript" || lang === "typescript") {
-    for (const m of text.matchAll(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) {
-      if (!exportedSet.has(m[1])) symbols.add(m[1]);
-    }
-  } else if (lang === "python") {
-    for (const m of text.matchAll(/^(?:async\s+)?def\s+([A-Za-z]\w*)\s*\(/gm)) {
-      if (!exportedSet.has(m[1]) && !m[1].startsWith("_")) symbols.add(m[1]);
-    }
-  }
-  return [...symbols].sort(compareStrings).slice(0, MAX_SYMBOLS_PER_FILE);
-}
-
 export function scanFile(root, relPosix, meta) {
   const facts = [];
   const fullPath = join(root, relPosix);
@@ -295,7 +242,8 @@ export function scanFile(root, relPosix, meta) {
   if (base === "Cargo.toml") return facts.concat(scanCargoToml(relPosix, text, meta));
   if (base === "go.mod") return facts.concat(scanGoMod(relPosix, text, meta));
 
-  if (lang === "javascript" || lang === "typescript" || lang === "python" || lang === "go" || lang === "rust") {
+  const adapter = getAdapterForFile(relPosix);
+  if (adapter.name !== "generic") {
     const stem = basename(relPosix, extname(relPosix)).toLowerCase();
     if (ENTRY_BASENAMES.has(stem) && !isTestFile(relPosix)) {
       facts.push(createFact({
@@ -307,7 +255,7 @@ export function scanFile(root, relPosix, meta) {
       }));
     }
 
-    const imports = extractImports(lang, text);
+    const { imports, exports, internalFunctions } = adapter.extract(text, relPosix);
     for (const target of imports) {
       facts.push(createFact({
         type: "import",
@@ -318,7 +266,6 @@ export function scanFile(root, relPosix, meta) {
       }));
     }
 
-    const exports = extractExports(lang, text);
     if (exports.length > 0) {
       facts.push(createFact({
         type: "module",
@@ -329,8 +276,7 @@ export function scanFile(root, relPosix, meta) {
       }));
     }
 
-    const internalFns = extractInternalFunctions(lang, text, new Set(exports));
-    for (const fnName of internalFns) {
+    for (const fnName of internalFunctions) {
       facts.push(createFact({
         type: "module",
         subject: `${relPosix}#${fnName}`,

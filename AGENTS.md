@@ -20,11 +20,13 @@ Do NOT read the whole repository upfront. Details live on demand in `docs/projec
 ## Rules
 
 - Steer before build: `steered: false` -> `/steer` first. Steering only while `active_task: null`; it never writes production code.
+- Pre-Flight Before Coding: read `.handoff/DISCOVERY.md` (run `node scripts/ske.mjs preflight`). Stop if any `HIGH` item is `open`/unanswered. Treat `.handoff/` as user-editable state, not a temporary to-do list.
 - `active_task: null` -> no production edits (audit, research, steering only).
 - Build only inside `allowed_paths`; `base_commit` must be a real SHA ancestor of `HEAD`.
 - Run every acceptance command; attach verbatim raw output. Every task needs `.handoff/evidence/<task-id>.md`.
 - Canonical docs are English; reply in the operator's language. Derived i18n never overrides English (`docs/i18n/README.md`).
 - Output the standard envelope (`docs/project/agent-contract.md §7`).
-- Never `git merge`, `gh pr merge`, or auto-merge; never commit secrets. Stop after the PR - humans merge.
+- Never `git merge`, `gh pr merge`, or auto-merge; never commit secrets or commit directly to `main`/`master` (use a `feat/*` branch + PR, enforced by `ske guard`). Stop after the PR - humans merge.
+- Standard verification order: `ske guard` -> `ske secret-scan` -> `ske audit` -> `ske e2e`.
 - Template self-check: `node scripts/ske.mjs check` (or `scripts/ske-check.ps1`).
 - Conflicts or failed gates -> `NEEDS_DECISION` or `BLOCKED`; never guess.

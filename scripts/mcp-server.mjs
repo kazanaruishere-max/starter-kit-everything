@@ -286,11 +286,12 @@ const TOOL_HANDLERS = {
         "Invalid arguments for 'ske_guard_check': 'baseCommit' must be a non-empty string",
       );
     }
-    // Always enforce approveTierC: false so an agent cannot self-approve Tier C.
+    // Always enforce approveTierC: false and allowProtectedBranch: false so agents cannot bypass gates.
     const result = evaluateGuard(root, {
       packetPath: args.packetPath,
       ...(args.baseCommit !== undefined ? { baseCommit: args.baseCommit } : {}),
       approveTierC: false,
+      allowProtectedBranch: false,
     });
     return toToolResult(result, { isError: !result.ok });
   },

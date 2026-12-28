@@ -16,7 +16,7 @@ metadata:
 
 ## 1. Required Reading
 1. `AGENTS.md`
-2. `.handoff/STATE.md`
+2. `.handoff/STATE.md` and `.handoff/DISCOVERY.md` (pre-check: no `HIGH` item `open`)
 3. `docs/project/invariant-cheatsheet.md` (load `invariants` before writing code)
 4. `docs/project/AUTONOMOUS_BUILDER.md`
 5. `VERIFY.md`
@@ -26,7 +26,7 @@ metadata:
 - `<path>`
 
 ## 3. Forbidden
-- Anything outside Section 2; `.env`/secrets; `git merge`; `gh pr merge`.
+- Anything outside Section 2; `.env`/secrets; direct commits to `main`/`master`; `git merge`; `gh pr merge`.
 
 ## 4. Requirements
 1. <measurable requirement>
@@ -39,14 +39,16 @@ metadata:
 ## 6. Hard Invariants
 - <cite from cheatsheet>
 
-## 7. Acceptance Commands (all exit 0, raw output attached)
+## 7. Acceptance Commands (guard -> secret-scan -> audit -> e2e, raw output attached)
 ```powershell
 git merge-base --is-ancestor <base_commit> HEAD
-<test command>
-<lint/typecheck command>
+node scripts/ske.mjs guard --packet <packet.json>
+node scripts/ske.mjs secret-scan .
+node scripts/ske.mjs audit .
+node scripts/ske.mjs e2e . --cmd "<test command>" --json
 git diff --check
 ```
 
 ## 8. Done
-- Scope respected; acceptance exit 0; evidence at `.handoff/evidence/<task-id>.md`; stop after PR.
+- Record command, exitCode, durationMs, verified vs unverified in `.handoff/evidence/<task-id>.md`; write new decisions back to `.handoff/DISCOVERY.md`; stop after PR.
 ```

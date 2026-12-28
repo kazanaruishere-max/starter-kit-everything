@@ -226,6 +226,13 @@ test("ske mcp handles lifecycle, tools/list, tools/call with provenance, errors,
     assert.equal(badGuardFlag.error.code, -32602);
     assert.match(badGuardFlag.error.message, /approveTierC/);
 
+    const badBranchFlag = await client.request(101, "tools/call", {
+      name: "ske_guard_check",
+      arguments: { packetPath: "packet.json", allowProtectedBranch: true },
+    });
+    assert.equal(badBranchFlag.error.code, -32602);
+    assert.match(badBranchFlag.error.message, /allowProtectedBranch/);
+
     const unknownTool = await client.request(11, "tools/call", {
       name: "ske_nonexistent",
       arguments: {},

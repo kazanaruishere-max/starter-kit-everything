@@ -3,6 +3,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
 function compareStrings(a, b) {
@@ -22,7 +23,7 @@ function detectCiWorkflows(root) {
   }
 }
 
-function buildRecommendations(checks, summary) {
+function buildRecommendations(checks, summary, robotics) {
   const recs = [];
   if (!checks.agentsMd) {
     recs.push("Add AGENTS.md with concise repo conventions, mandatory reading order, and verification rules.");
@@ -36,11 +37,18 @@ function buildRecommendations(checks, summary) {
   if (!checks.ciWorkflow) {
     recs.push("Add a CI workflow under .github/workflows/ to run verification commands on every PR.");
   }
-  if (summary.testRunners.length === 0) {
+  if (summary.testRunners.length === 0 && !robotics.active) {
     recs.push("No test runner detected from manifests; document or configure a deterministic test command.");
   }
-  if (summary.manifests.length === 0) {
+  if (summary.manifests.length === 0 && !robotics.active) {
     recs.push("No supported manifest detected (package.json, pyproject.toml, Cargo.toml, go.mod); confirm repository root.");
+  }
+  if (robotics.active) {
+    const hasPython = summary.stack.languages.some((l) => l.name === "python");
+    const tools = getRoboticsNativeTools({ hasPython });
+    recs.push(
+      `Robotics/ROS 2 domain detected: verify with ${tools.map((t) => `\`${t.command}\``).join(", ")}.`,
+    );
   }
   if (recs.length === 0) {
     recs.push("Baseline governance files and manifests are present. Run `node scripts/ske.mjs impact` before changes and use task packets with `ske guard`.");
@@ -48,12 +56,14 @@ function buildRecommendations(checks, summary) {
   return recs;
 }
 
-export function adoptProject(root) {
+export function adoptProject(root, { domainProfile = null } = {}) {
   const absRoot = resolve(root);
   const scanResult = scanProject(absRoot);
   const snapshot = readSnapshot(absRoot);
   const facts = snapshot?.facts ?? [];
   const project = scanResult.project;
+  const knownFiles = Object.keys(snapshot?.index?.files ?? {});
+  const robotics = isRoboticsDomain(absRoot, { files: knownFiles, domainProfile });
 
   const languages = Object.entries(project.languages ?? {})
     .sort(([a], [b]) => compareStrings(a, b))
@@ -120,7 +130,20 @@ export function adoptProject(root) {
     entryPoints,
   };
 
-  const recommendations = buildRecommendations(checks, summary);
+  const recommendations = buildRecommendations(checks, summary, robotics);
+
+  const hasPython = languages.some((l) => l.name === "python");
+  const roboticsMeta = robotics.active
+    ? {
+        domainProfile: ROBOTICS_DOMAIN_PROFILE,
+        robotics: {
+          active: true,
+          reason: robotics.reason,
+          indicators: robotics.indicators,
+          recommendedTools: getRoboticsNativeTools({ hasPython }),
+        },
+      }
+    : {};
 
   return {
     ok: true,
@@ -132,6 +155,7 @@ export function adoptProject(root) {
     summary,
     checks,
     recommendations,
+    ...roboticsMeta,
   };
 }
 
@@ -173,6 +197,17 @@ export function formatAdoptReport(result) {
   lines.push(`  - CLAUDE.md: ${result.checks.claudeMd ? "PRESENT" : "MISSING"}`);
   lines.push(`  - VERIFY.md: ${result.checks.verifyMd ? "PRESENT" : "MISSING"}`);
   lines.push(`  - CI workflow: ${result.checks.ciWorkflow ? `PRESENT (${result.checks.ciWorkflowFiles.join(", ")})` : "MISSING"}`);
+
+  if (result.robotics?.active) {
+    lines.push("Domain pack: robotics (ROS 2)");
+    if (result.robotics.indicators.length > 0) {
+      lines.push(`  - indicators: ${result.robotics.indicators.join(", ")}`);
+    }
+    lines.push("  - native tools:");
+    for (const tool of result.robotics.recommendedTools) {
+      lines.push(`    - ${tool.tool}: ${tool.command} — ${tool.reason}`);
+    }
+  }
 
   lines.push("Next steps:");
   result.recommendations.forEach((rec, i) => {

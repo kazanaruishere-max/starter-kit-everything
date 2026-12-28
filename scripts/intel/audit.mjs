@@ -1,0 +1,357 @@
+// Deterministic Hygiene & Blind-Spot Audit (Node >=18, ESM, zero runtime dependencies).
+// Detects:
+//   1. Orphan / dead-code candidates (explicitly labeled "candidate", never absolute verdict)
+//   2. Hardcoded production traps (local machine paths, loopback hosts, FIXME/HACK/XXX markers)
+//   3. Native linter / dead-code tool recommendations from repo manifests
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, extname, join, posix, resolve } from "node:path";
+import { getAdapterForFile } from "./adapters/index.mjs";
+import { isTestFile, isTextFile, toPosix } from "./files.mjs";
+import { buildReverseGraph } from "./impact.mjs";
+import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
+import { readSnapshot, scanProject } from "./store.mjs";
+
+const MAX_AUDIT_FILE_BYTES = 512 * 1024; // 512 KB
+
+const EXCLUDED_DIR_PREFIXES = [
+  "docs/",
+  ".handoff/",
+  ".agents/",
+  ".opencode/",
+  ".claude/",
+  ".github/",
+  "examples/",
+  "hooks/",
+  "bin/",
+];
+
+const EXCLUDED_CONFIG_FILES = new Set([
+  "ske.config.json",
+  "opencode.json",
+  "mcp.example.json",
+  "package.json",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "pyproject.toml",
+  "Cargo.toml",
+  "go.mod",
+  "go.sum",
+]);
+
+const ENTRY_STEMS = new Set(["index", "main"]);
+const CODE_EXTS = new Set([
+  ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx",
+  ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs",
+  ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
+]);
+
+const DOC_EXTS = new Set([".md", ".txt", ".rst", ".adoc"]);
+
+// Constructed dynamically so this file does not trigger its own literal trap patterns.
+const LOCAL_PATH_WIN_RE = new RegExp(`\\b[A-Za-z]:(?:\\\\+|/)U` + `sers(?:\\\\+|/)[^\\\\/'"\\s]+`);
+const LOCAL_PATH_MAC_RE = new RegExp(`(?<![A-Za-z0-9_])/U` + `sers/[A-Za-z0-9._-]+/`);
+const LOCAL_PATH_LINUX_RE = new RegExp(`(?<![A-Za-z0-9_])/h` + `ome/[A-Za-z0-9._-]+/`);
+const LOOPBACK_RE = new RegExp(`\\b(?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)(?::\\d+)?\\b`);
+const MARKER_RE = new RegExp(`\\b(FIX` + `ME|HA` + `CK|XX` + `X)\\b`);
+
+const ENV_FALLBACK_RE = /\b(?:process\.env\.|import\.meta\.env\.|os\.environ|os\.getenv|ENV\[)/;
+const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*|#|--)/;
+
+function compareStrings(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function normalizeRel(filePath) {
+  return toPosix(String(filePath)).replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
+function isDocOrMetaPath(rel) {
+  const ext = extname(rel).toLowerCase();
+  if (DOC_EXTS.has(ext)) return true;
+  if (EXCLUDED_CONFIG_FILES.has(basename(rel))) return true;
+  if (basename(rel).startsWith(".")) return true;
+  if (/\.config\.[a-z0-9]+$/i.test(basename(rel))) return true;
+  return EXCLUDED_DIR_PREFIXES.some((prefix) => rel.startsWith(prefix));
+}
+
+function isOrphanExcluded(rel, declaredEntries) {
+  if (isTestFile(rel)) return true;
+  if (isDocOrMetaPath(rel)) return true;
+  if (declaredEntries.has(rel)) return true;
+  if (rel === "scripts/ske.mjs") return true;
+  const stem = posix.basename(rel, posix.extname(rel)).toLowerCase();
+  if (ENTRY_STEMS.has(stem)) return true;
+  if (getAdapterForFile(rel).name === "generic") return true;
+  return false;
+}
+
+function isTrapScanTarget(rel) {
+  if (isTestFile(rel)) return false;
+  if (isDocOrMetaPath(rel)) return false;
+  const ext = extname(rel).toLowerCase();
+  if (!CODE_EXTS.has(ext)) return false;
+  return true;
+}
+
+function collectDeclaredEntryPoints(facts) {
+  const entries = new Set();
+  for (const fact of facts) {
+    if (fact.type !== "entry_point") continue;
+    // Trust manifest-declared entry points (main/bin) directly; filename heuristics are checked via ENTRY_STEMS.
+    if (fact.value?.declaredBy === "filename-heuristic") continue;
+    if (typeof fact.value?.path === "string" && fact.value.path.trim()) {
+      entries.add(normalizeRel(fact.value.path.trim()));
+    }
+  }
+  return entries;
+}
+
+function findOrphanCandidates(knownFiles, facts) {
+  const { reverseDeps } = buildReverseGraph(facts, knownFiles);
+  const declaredEntries = collectDeclaredEntryPoints(facts);
+  const candidates = [];
+
+  for (const rel of [...knownFiles].sort(compareStrings)) {
+    if (isOrphanExcluded(rel, declaredEntries)) continue;
+    const incoming = reverseDeps.get(rel);
+    if (!incoming || incoming.size === 0) {
+      candidates.push({
+        kind: "orphan_candidate",
+        status: "candidate",
+        label: "orphan candidate",
+        severity: "info",
+        file: rel,
+        incomingDependents: 0,
+        note: "0 incoming static imports detected; verify dynamic imports or CLI usage before removing.",
+      });
+    }
+  }
+
+  return candidates;
+}
+
+function scanFileForTraps(root, rel) {
+  const fullPath = join(root, rel);
+  if (!existsSync(fullPath)) return [];
+  let stat;
+  try {
+    stat = statSync(fullPath);
+  } catch {
+    return [];
+  }
+  if (!stat.isFile() || stat.size > MAX_AUDIT_FILE_BYTES) return [];
+
+  const buf = readFileSync(fullPath);
+  if (!isTextFile(rel, buf)) return [];
+
+  const text = buf.toString("utf8").replace(/\r\n/g, "\n");
+  const lines = text.split("\n");
+  const findings = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const lineNumber = i + 1;
+    const isComment = COMMENT_LINE_RE.test(line);
+
+    if (!isComment) {
+      const localMatch =
+        line.match(LOCAL_PATH_WIN_RE) ??
+        line.match(LOCAL_PATH_MAC_RE) ??
+        line.match(LOCAL_PATH_LINUX_RE);
+      if (localMatch) {
+        findings.push({
+          kind: "hardcoded_local_path",
+          severity: "high",
+          file: rel,
+          line: lineNumber,
+          match: localMatch[0],
+          message: `Hardcoded local machine path found in production source: ${localMatch[0]}`,
+        });
+      }
+
+      const loopbackMatch = line.match(LOOPBACK_RE);
+      if (loopbackMatch && !ENV_FALLBACK_RE.test(line)) {
+        findings.push({
+          kind: "hardcoded_loopback",
+          severity: "medium",
+          file: rel,
+          line: lineNumber,
+          match: loopbackMatch[0],
+          message: `Hardcoded loopback host found without env fallback: ${loopbackMatch[0]}`,
+        });
+      }
+    }
+
+    const markerMatch = line.match(MARKER_RE);
+    if (markerMatch) {
+      findings.push({
+        kind: "todo_marker",
+        severity: "info",
+        file: rel,
+        line: lineNumber,
+        match: markerMatch[1],
+        message: `Technical debt marker (${markerMatch[1]}) found.`,
+      });
+    }
+  }
+
+  return findings;
+}
+
+function detectNativeTools(root, knownFiles = new Set(), { domainProfile = null } = {}) {
+  const recommendations = [];
+  const seen = new Set();
+  const add = (tool, source, command, reason) => {
+    const key = `${tool}:${source}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    recommendations.push({ tool, source, command, reason });
+  };
+
+  const pkgPath = join(root, "package.json");
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      const allDeps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+      const scripts = pkg.scripts ?? {};
+      const has = (name) => name in allDeps || Object.values(scripts).some((s) => String(s).includes(name));
+
+      if (has("knip")) add("knip", "package.json", "npx knip", "Unused files, exports, and dependencies analysis");
+      if (has("eslint")) add("eslint", "package.json", "npx eslint .", "Static linting and code hygiene rules");
+      if (has("@biomejs/biome") || has("biome")) add("biome", "package.json", "npx biome check .", "Fast linting and formatting check");
+      if (has("typescript")) add("typescript", "package.json", "npx tsc --noEmit", "Static type checking");
+    } catch {
+      // Ignore malformed manifest during recommendation scan.
+    }
+  }
+
+  const pyPath = join(root, "pyproject.toml");
+  if (existsSync(pyPath)) {
+    const text = readFileSync(pyPath, "utf8");
+    if (/\bruff\b/.test(text)) add("ruff", "pyproject.toml", "uv run ruff check .", "Python linting and dead-import detection");
+    if (/\bpyright\b/.test(text)) add("pyright", "pyproject.toml", "uv run pyright", "Python static type checking");
+    if (/\bmypy\b/.test(text)) add("mypy", "pyproject.toml", "uv run mypy .", "Python static type checking");
+    if (/\bvulture\b/.test(text)) add("vulture", "pyproject.toml", "uv run vulture", "Python unused code detection");
+  }
+
+  const cargoPath = join(root, "Cargo.toml");
+  if (existsSync(cargoPath)) {
+    add("cargo clippy", "Cargo.toml", "cargo clippy -- -D warnings", "Rust static linting and dead-code warnings");
+    add("cargo test", "Cargo.toml", "cargo test", "Rust test suite verification");
+  }
+
+  const fileList = [...knownFiles];
+  const robotics = isRoboticsDomain(root, { files: fileList, domainProfile });
+  if (robotics.active) {
+    const hasPython = fileList.some((rel) => extname(rel).toLowerCase() === ".py");
+    for (const tool of getRoboticsNativeTools({ hasPython })) {
+      add(tool.tool, tool.source, tool.command, tool.reason);
+    }
+  }
+
+  return {
+    tools: recommendations.sort((a, b) => compareStrings(a.tool, b.tool)),
+    robotics,
+  };
+}
+
+export function auditProject(root, { domainProfile = null } = {}) {
+  const absRoot = resolve(root);
+  let snapshot = readSnapshot(absRoot);
+  let scanned = false;
+  if (!snapshot) {
+    scanProject(absRoot);
+    snapshot = readSnapshot(absRoot);
+    scanned = true;
+  }
+
+  const facts = snapshot?.facts ?? [];
+  const knownFiles = new Set(Object.keys(snapshot?.index?.files ?? {}).map(normalizeRel));
+
+  const orphanCandidates = findOrphanCandidates(knownFiles, facts);
+
+  const trapFindings = [];
+  for (const rel of [...knownFiles].sort(compareStrings)) {
+    if (!isTrapScanTarget(rel)) continue;
+    trapFindings.push(...scanFileForTraps(absRoot, rel));
+  }
+
+  const { tools: recommendedTools, robotics } = detectNativeTools(absRoot, knownFiles, { domainProfile });
+
+  const bySeverity = { high: 0, medium: 0, info: 0 };
+  for (const f of trapFindings) {
+    if (f.severity in bySeverity) bySeverity[f.severity] += 1;
+  }
+  bySeverity.info += orphanCandidates.length;
+
+  const hasHighSeverity = bySeverity.high > 0;
+  const roboticsMeta = robotics.active
+    ? {
+        domainProfile: ROBOTICS_DOMAIN_PROFILE,
+        robotics: {
+          active: true,
+          reason: robotics.reason,
+          indicators: robotics.indicators,
+        },
+      }
+    : {};
+
+  return {
+    ok: true,
+    root: absRoot,
+    scanned,
+    hasHighSeverity,
+    summary: {
+      filesIndexed: knownFiles.size,
+      orphanCandidates: orphanCandidates.length,
+      trapFindings: trapFindings.length,
+      high: bySeverity.high,
+      medium: bySeverity.medium,
+      info: bySeverity.info,
+      recommendedTools: recommendedTools.length,
+    },
+    orphanCandidates,
+    findings: trapFindings,
+    recommendedTools,
+    ...roboticsMeta,
+  };
+}
+
+export function formatAuditReport(result) {
+  const lines = [];
+  lines.push(`audit: files=${result.summary.filesIndexed} orphans=${result.summary.orphanCandidates} (candidate) traps=${result.summary.trapFindings} (high=${result.summary.high}, medium=${result.summary.medium}, info=${result.summary.info})${result.scanned ? " (auto-scanned)" : ""}`);
+
+  lines.push("");
+  lines.push("Orphan candidates (not absolute dead-code verdict):");
+  if (result.orphanCandidates.length === 0) {
+    lines.push("  (none)");
+  } else {
+    for (const c of result.orphanCandidates) {
+      lines.push(`  - [candidate] ${c.file} (0 incoming static imports)`);
+    }
+  }
+
+  lines.push("");
+  lines.push("Production trap findings:");
+  if (result.findings.length === 0) {
+    lines.push("  (none)");
+  } else {
+    for (const f of result.findings) {
+      lines.push(`  - [${f.severity.toUpperCase()}] ${f.file}:${f.line} (${f.kind}) ${f.message}`);
+    }
+  }
+
+  lines.push("");
+  lines.push("Recommended native tools:");
+  if (result.recommendedTools.length === 0) {
+    lines.push("  (none detected in manifests)");
+  } else {
+    for (const t of result.recommendedTools) {
+      lines.push(`  - ${t.tool} (${t.source}): ${t.command} — ${t.reason}`);
+    }
+  }
+
+  return lines.join("\n");
+}

@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import {
   classifyRiskTier,
   evaluateGuard,
+  formatGuardReport,
   TASK_PACKET_SCHEMA_PATH,
   validateTaskPacket,
 } from "../scripts/governance.mjs";
@@ -44,7 +45,7 @@ function makePacket(baseCommit, overrides = {}) {
   };
 }
 
-function makeTempRepo() {
+function makeTempRepo({ branch = "feat/test" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ske-gov-test-"));
   git(root, ["init", "-b", "main"]);
   git(root, ["config", "user.name", "SKE Test"]);
@@ -55,6 +56,9 @@ function makeTempRepo() {
   git(root, ["add", "."]);
   git(root, ["commit", "-m", "initial commit"]);
   const baseCommit = git(root, ["rev-parse", "HEAD"]);
+  if (branch && branch !== "main") {
+    git(root, ["checkout", "-b", branch]);
+  }
   return { root, baseCommit };
 }
 
@@ -300,4 +304,83 @@ test("ske check integrates capability registry validation gate", () => {
   const res = spawnSync(process.execPath, [SKE_CLI, "check"], { cwd: REPO_ROOT, encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr || res.stdout);
   assert.match(res.stdout, /registry: 8 capability\(ies\) valid/);
+});
+
+test("protected branch guard blocks edits on main, passes on feat/test, and allows detached HEAD", () => {
+  const { root, baseCommit } = makeTempRepo({ branch: "main" });
+  const packetDir = mkdtempSync(join(tmpdir(), "ske-branch-"));
+  try {
+    const packetPath = join(packetDir, "task.json");
+    writeFileSync(packetPath, JSON.stringify(makePacket(baseCommit), null, 2));
+
+    // 1. Edit file on main -> BLOCKED (protected_branch_mutation, exit 1) with remediation
+    writeRel(root, "src/index.js", "export const v = 2;\n");
+    const cliMain = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--json"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(cliMain.status, 1, cliMain.stderr || cliMain.stdout);
+    const parsedMain = JSON.parse(cliMain.stdout);
+    assert.equal(parsedMain.status, "BLOCKED");
+    assert.equal(parsedMain.currentBranch, "main");
+    assert.ok(parsedMain.violations.some((v) => v.reason === "protected_branch_mutation"));
+    assert.match(parsedMain.remediation, /git checkout -b/);
+    assert.match(parsedMain.remediation, /pull request/i);
+
+    const textMain = formatGuardReport(parsedMain);
+    assert.match(textMain, /REMEDIATION:/);
+
+    // 2. Edit the same file on feat/test -> PASS
+    git(root, ["checkout", "-b", "feat/test"]);
+    const featRes = evaluateGuard(root, { packetPath });
+    assert.equal(featRes.ok, true, JSON.stringify(featRes));
+    assert.equal(featRes.status, "PASS");
+    assert.equal(featRes.currentBranch, "feat/test");
+    assert.equal(featRes.remediation, null);
+
+    // 3. Detached HEAD -> no false-positive protected_branch_mutation
+    git(root, ["checkout", "--detach", baseCommit]);
+    const detachedRes = evaluateGuard(root, { packetPath });
+    assert.equal(detachedRes.ok, true, JSON.stringify(detachedRes));
+    assert.equal(detachedRes.status, "PASS");
+    assert.equal(detachedRes.currentBranch, "HEAD");
+    assert.ok(!detachedRes.violations.some((v) => v.reason === "protected_branch_mutation"));
+  } finally {
+    rmSync(packetDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hardcoded secret in changed file escalates to Tier D BLOCKED even with --approve-tier-c and stays masked", () => {
+  const { root, baseCommit } = makeTempRepo({ branch: "feat/secret-test" });
+  const packetDir = mkdtempSync(join(tmpdir(), "ske-secret-gov-"));
+  const fakeSecret = ["Super", "Secret", "ProdPass", "12345!"].join("");
+  try {
+    writeRel(root, "src/index.js", `export const password = "${fakeSecret}";\n`);
+    const packetPath = join(packetDir, "task.json");
+    writeFileSync(packetPath, JSON.stringify(makePacket(baseCommit, { allowedPaths: ["src/**"], riskTier: "B" }), null, 2));
+
+    const cli = spawnSync(process.execPath, [SKE_CLI, "guard", "--packet", packetPath, "--approve-tier-c", "--json"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(cli.status, 1, cli.stderr || cli.stdout);
+    assert.ok(!cli.stdout.includes(fakeSecret), "raw secret leaked in JSON guard output");
+    assert.ok(!cli.stderr.includes(fakeSecret), "raw secret leaked in stderr");
+
+    const parsed = JSON.parse(cli.stdout);
+    assert.equal(parsed.status, "BLOCKED");
+    assert.equal(parsed.effectiveRiskTier, "D");
+    assert.equal(parsed.tierEscalated, true);
+    assert.ok(parsed.violations.some((v) => v.file === "src/index.js" && v.reason === "secret_detected"));
+    assert.ok(parsed.secretFindings.length === 1);
+    assert.equal(parsed.secretFindings[0].preview, "Supe***");
+
+    const reportText = formatGuardReport(parsed);
+    assert.ok(!reportText.includes(fakeSecret), "raw secret leaked in text guard report");
+    assert.match(reportText, /Supe\*\*\*/);
+  } finally {
+    rmSync(packetDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
 });

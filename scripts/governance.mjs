@@ -5,10 +5,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
+import { scanFilesForSecrets } from "./security.mjs";
 
 export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
 export const TASK_STATUSES = ["pending", "in_progress", "blocked", "verified", "failed"];
 export const RISK_TIERS = ["A", "B", "C", "D"];
+export const DEFAULT_PROTECTED_BRANCHES = ["main", "master"];
 
 export const DEFAULT_FORBIDDEN_PATHS = [
   ".env",
@@ -66,6 +69,16 @@ export function isSensitiveTierDPath(relPath) {
   const file = toPosix(relPath);
   if (isAllowedEnvTemplate(file)) return false;
   return TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+}
+
+export function isRoboticsTierDPath(relPath) {
+  const file = toPosix(relPath);
+  return ROBOTICS_TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+}
+
+export function isRoboticsTierCPath(relPath) {
+  const file = toPosix(relPath);
+  return ROBOTICS_TIER_C_PATTERNS.some((p) => matchPattern(file, p));
 }
 
 const REQUIRED_FIELDS = [
@@ -184,15 +197,18 @@ function tierRank(tier) {
   return RISK_TIERS.indexOf(tier);
 }
 
-export function classifyRiskTier(changedFiles) {
+export function classifyRiskTier(changedFiles, { roboticsActive = false } = {}) {
   if (!Array.isArray(changedFiles) || changedFiles.length === 0) return "A";
   let tier = "B";
   for (const raw of changedFiles) {
     const file = toPosix(raw);
-    if (isSensitiveTierDPath(file)) {
+    if (isSensitiveTierDPath(file) || (roboticsActive && isRoboticsTierDPath(file))) {
       return "D";
     }
-    if (TIER_C_PATTERNS.some((p) => matchPattern(file, p))) {
+    if (
+      TIER_C_PATTERNS.some((p) => matchPattern(file, p)) ||
+      (roboticsActive && isRoboticsTierCPath(file))
+    ) {
       if (tierRank("C") > tierRank(tier)) tier = "C";
     }
   }
@@ -234,19 +250,41 @@ export function getIgnoredSensitiveFiles(root) {
   return { ok: true, files: [...new Set(sensitive)].sort(), error: null };
 }
 
-export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = false } = {}) {
+export function getCurrentBranch(root) {
+  const r = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) {
+    return { ok: false, branch: null, isDetached: false, error: (r.stderr || r.stdout || "git rev-parse failed").trim() };
+  }
+  const branch = (r.stdout || "").trim();
+  if (!branch || branch === "HEAD") {
+    return { ok: true, branch: "HEAD", isDetached: true, error: null };
+  }
+  return { ok: true, branch, isDetached: false, error: null };
+}
+
+export function evaluateGuard(
+  root,
+  {
+    packetPath,
+    baseCommit,
+    approveTierC = false,
+    allowProtectedBranch = false,
+    protectedBranches = DEFAULT_PROTECTED_BRANCHES,
+    domainProfile = null,
+  } = {},
+) {
   if (!packetPath) {
-    return { ok: false, status: "BLOCKED", errors: ["missing --packet <path-to-packet.json>"], violations: [], changedFiles: [] };
+    return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: ["missing --packet <path-to-packet.json>"], violations: [], changedFiles: [], secretFindings: [] };
   }
   const fullPacketPath = resolve(root, packetPath);
   if (!existsSync(fullPacketPath)) {
-    return { ok: false, status: "BLOCKED", errors: [`task packet not found: ${packetPath}`], violations: [], changedFiles: [] };
+    return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`task packet not found: ${packetPath}`], violations: [], changedFiles: [], secretFindings: [] };
   }
   let packet;
   try {
     packet = JSON.parse(readFileSync(fullPacketPath, "utf8"));
   } catch (e) {
-    return { ok: false, status: "BLOCKED", errors: [`invalid JSON in ${packetPath}: ${e.message}`], violations: [], changedFiles: [] };
+    return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`invalid JSON in ${packetPath}: ${e.message}`], violations: [], changedFiles: [], secretFindings: [] };
   }
   const schemaCheck = validateTaskPacket(packet);
   if (!schemaCheck.ok) {
@@ -254,11 +292,17 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
       ok: false,
       status: "BLOCKED",
       packetId: packet?.id ?? null,
+      currentBranch: null,
+      remediation: null,
       errors: schemaCheck.errors,
       violations: [],
       changedFiles: [],
+      secretFindings: [],
     };
   }
+
+  const branchInfo = getCurrentBranch(root);
+  const currentBranch = branchInfo.ok ? branchInfo.branch : null;
 
   const effectiveBase = baseCommit || packet.baseCommit;
   const diff = getChangedFiles(root, effectiveBase);
@@ -268,9 +312,12 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
       status: "BLOCKED",
       packetId: packet.id,
       baseCommit: effectiveBase,
+      currentBranch,
+      remediation: null,
       errors: [diff.error],
       violations: [],
       changedFiles: [],
+      secretFindings: [],
     };
   }
 
@@ -281,15 +328,37 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
       status: "BLOCKED",
       packetId: packet.id,
       baseCommit: effectiveBase,
+      currentBranch,
+      remediation: null,
       errors: [ignoredSensitive.error],
       violations: [],
       changedFiles: [],
+      secretFindings: [],
     };
   }
   const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
+  const robotics = isRoboticsDomain(root, { files: checkedFiles, domainProfile });
 
   const violations = [];
+  let remediation = null;
+  const isProtectedBranch =
+    branchInfo.ok &&
+    !branchInfo.isDetached &&
+    Array.isArray(protectedBranches) &&
+    protectedBranches.includes(currentBranch);
+  const protectedBranchBlocked = isProtectedBranch && !allowProtectedBranch && checkedFiles.length > 0;
+  if (protectedBranchBlocked) {
+    remediation = `Create a feature branch before editing (e.g. git checkout -b feat/<name>) and open a pull request instead of mutating protected branch '${currentBranch}'.`;
+    violations.push({ file: currentBranch, reason: "protected_branch_mutation" });
+  }
+
+  let roboticsTierDHit = false;
   for (const file of checkedFiles) {
+    if (robotics.active && isRoboticsTierDPath(file)) {
+      roboticsTierDHit = true;
+      violations.push({ file, reason: "robotics_safety_tier_d" });
+      continue;
+    }
     const hitsDefaultSensitive =
       !isAllowedEnvTemplate(file) &&
       (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file));
@@ -308,14 +377,35 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
     }
   }
 
-  const effectiveRiskTier = classifyRiskTier(checkedFiles);
+  const secretScan = scanFilesForSecrets(root, checkedFiles);
+  for (const finding of secretScan.findings) {
+    violations.push({
+      file: finding.file,
+      reason: "secret_detected",
+      line: finding.line,
+      rule: finding.rule,
+      preview: finding.preview,
+    });
+  }
+
+  const baseRiskTier = classifyRiskTier(checkedFiles, { roboticsActive: robotics.active });
+  const effectiveRiskTier = secretScan.findings.length > 0 ? "D" : baseRiskTier;
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
   const errors = [];
+  if (protectedBranchBlocked) {
+    errors.push(`Direct mutation on protected branch '${currentBranch}' is BLOCKED (protected_branch_mutation). ${remediation}`);
+  }
   const tierDBlocked = effectiveRiskTier === "D";
   const tierCBlocked = effectiveRiskTier === "C" && !approveTierC;
   if (tierDBlocked) {
-    errors.push("Tier D change is unconditionally BLOCKED (sensitive/secret path) and cannot be bypassed with --approve-tier-c");
+    if (secretScan.findings.length > 0) {
+      errors.push("Tier D change is unconditionally BLOCKED (hardcoded secret detected) and cannot be bypassed with --approve-tier-c");
+    } else if (roboticsTierDHit) {
+      errors.push("Tier D change is unconditionally BLOCKED (robotics safety-critical path) and cannot be bypassed with --approve-tier-c");
+    } else {
+      errors.push("Tier D change is unconditionally BLOCKED (sensitive/secret path) and cannot be bypassed with --approve-tier-c");
+    }
   } else if (tierCBlocked) {
     errors.push("Tier C change requires explicit approval; re-run with --approve-tier-c");
   }
@@ -326,12 +416,17 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
     status: ok ? "PASS" : "BLOCKED",
     packetId: packet.id,
     baseCommit: effectiveBase,
+    currentBranch,
+    remediation,
     declaredRiskTier: packet.riskTier,
     effectiveRiskTier,
     tierEscalated,
     approvalRequired,
     tierCApproved: approveTierC === true,
+    allowProtectedBranch: allowProtectedBranch === true,
+    ...(robotics.active ? { domainProfile: ROBOTICS_DOMAIN_PROFILE } : {}),
     changedFiles: checkedFiles,
+    secretFindings: secretScan.findings,
     violations,
     errors,
   };
@@ -339,7 +434,8 @@ export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = fal
 
 export function formatGuardReport(result) {
   const lines = [];
-  lines.push(`guard: ${result.status} packet=${result.packetId ?? "unknown"} base=${result.baseCommit ?? "none"}`);
+  const branch = result.currentBranch ? ` branch=${result.currentBranch}` : "";
+  lines.push(`guard: ${result.status} packet=${result.packetId ?? "unknown"} base=${result.baseCommit ?? "none"}${branch}`);
   if (result.declaredRiskTier || result.effectiveRiskTier) {
     const esc = result.tierEscalated ? " (escalated)" : "";
     const approved = result.tierCApproved ? " approved=true" : "";
@@ -347,10 +443,17 @@ export function formatGuardReport(result) {
   }
   lines.push(`guard: changedFiles=${result.changedFiles?.length ?? 0} violations=${result.violations?.length ?? 0}`);
   for (const v of result.violations ?? []) {
-    lines.push(`  VIOLATION [${v.reason}]: ${v.file}`);
+    if (v.reason === "secret_detected") {
+      lines.push(`  VIOLATION [${v.reason}]: ${v.file}:${v.line} (${v.rule}, ${v.preview})`);
+    } else {
+      lines.push(`  VIOLATION [${v.reason}]: ${v.file}`);
+    }
   }
   for (const e of result.errors ?? []) {
     lines.push(`  ERROR: ${e}`);
+  }
+  if (result.remediation) {
+    lines.push(`  REMEDIATION: ${result.remediation}`);
   }
   return lines.join("\n");
 }
