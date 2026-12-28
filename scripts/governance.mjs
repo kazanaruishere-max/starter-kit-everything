@@ -200,7 +200,7 @@ export function getChangedFiles(root, baseCommit) {
   return { ok: true, files: unique, error: null };
 }
 
-export function evaluateGuard(root, { packetPath, baseCommit } = {}) {
+export function evaluateGuard(root, { packetPath, baseCommit, approveTierC = false } = {}) {
   if (!packetPath) {
     return { ok: false, status: "BLOCKED", errors: ["missing --packet <path-to-packet.json>"], violations: [], changedFiles: [] };
   }
@@ -261,7 +261,15 @@ export function evaluateGuard(root, { packetPath, baseCommit } = {}) {
   const effectiveRiskTier = classifyRiskTier(diff.files);
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
-  const ok = violations.length === 0;
+  const errors = [];
+  const tierDBlocked = effectiveRiskTier === "D";
+  const tierCBlocked = effectiveRiskTier === "C" && !approveTierC;
+  if (tierDBlocked) {
+    errors.push("Tier D change is unconditionally BLOCKED (sensitive/secret path) and cannot be bypassed with --approve-tier-c");
+  } else if (tierCBlocked) {
+    errors.push("Tier C change requires explicit approval; re-run with --approve-tier-c");
+  }
+  const ok = violations.length === 0 && !tierDBlocked && !tierCBlocked;
 
   return {
     ok,
@@ -272,9 +280,10 @@ export function evaluateGuard(root, { packetPath, baseCommit } = {}) {
     effectiveRiskTier,
     tierEscalated,
     approvalRequired,
+    tierCApproved: approveTierC === true,
     changedFiles: diff.files,
     violations,
-    errors: [],
+    errors,
   };
 }
 
@@ -283,7 +292,8 @@ export function formatGuardReport(result) {
   lines.push(`guard: ${result.status} packet=${result.packetId ?? "unknown"} base=${result.baseCommit ?? "none"}`);
   if (result.declaredRiskTier || result.effectiveRiskTier) {
     const esc = result.tierEscalated ? " (escalated)" : "";
-    lines.push(`guard: riskTier declared=${result.declaredRiskTier ?? "n/a"} effective=${result.effectiveRiskTier ?? "n/a"}${esc} approvalRequired=${result.approvalRequired === true}`);
+    const approved = result.tierCApproved ? " approved=true" : "";
+    lines.push(`guard: riskTier declared=${result.declaredRiskTier ?? "n/a"} effective=${result.effectiveRiskTier ?? "n/a"}${esc} approvalRequired=${result.approvalRequired === true}${approved}`);
   }
   lines.push(`guard: changedFiles=${result.changedFiles?.length ?? 0} violations=${result.violations?.length ?? 0}`);
   for (const v of result.violations ?? []) {

@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
+import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
+import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
 import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 
@@ -983,17 +985,53 @@ function runCapabilities(args, defaultRoot) {
 function runGuard(args, defaultRoot) {
   const packetPath = parseFlagValue(args, "--packet");
   if (!packetPath) {
-    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--json]");
+    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--approve-tier-c] [--json]");
     return 2;
   }
   const baseCommit = parseFlagValue(args, "--base");
-  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit });
+  const approveTierC = args.includes("--approve-tier-c");
+  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(formatGuardReport(result));
   }
   return result.ok ? 0 : 1;
+}
+
+function runImpact(args, defaultRoot) {
+  const filesRaw = parseFlagValue(args, "--files");
+  const baseCommit = parseFlagValue(args, "--base");
+  const files = filesRaw
+    ? filesRaw.split(",").map((s) => s.trim()).filter(Boolean)
+    : undefined;
+  const result = analyzeImpact(defaultRoot, { files, baseCommit });
+  if (!result.ok) {
+    if (args.includes("--json")) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.error(formatImpactReport(result));
+    }
+    return 1;
+  }
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatImpactReport(result));
+  }
+  return 0;
+}
+
+function runAdopt(args, defaultRoot) {
+  const positional = args.find((a) => !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = adoptProject(root);
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatAdoptReport(result));
+  }
+  return 0;
 }
 
 // ---- main ----------------------------------------------------------------
@@ -1034,6 +1072,12 @@ function main(argv) {
   if (cmd === "guard") {
     return runGuard(rest, process.cwd());
   }
+  if (cmd === "impact") {
+    return runImpact(rest, process.cwd());
+  }
+  if (cmd === "adopt") {
+    return runAdopt(rest, process.cwd());
+  }
   if (cmd === "secret-scan") {
     return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
   }
@@ -1046,7 +1090,7 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | impact [--files <f1,f2>] [--base <commit>] [--json] | adopt [root] [--json] | capabilities [root] [--json] | guard --packet <file> [--base <commit>] [--approve-tier-c] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 
