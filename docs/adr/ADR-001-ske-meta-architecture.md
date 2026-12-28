@@ -7,7 +7,7 @@
 - **Superseded by:** -
 
 ## Context
-The forked base (`AeternaQT/aeterna-workflow-template` @ `910ddc5`) provides a strict, evidence-driven contract with roles, commands, skills, task packets, gates, and handoff. It lacks: an intake/steering path (operator intent -> configured project), stack presets, harness coverage beyond OpenCode/Claude pointer, i18n policy, decision/risk registers, template integrity validation, and a builder role definition. The operator wants a "Starter Kit Everything": any software project, any harness, coordinated by AI agents that reshape the template to intent.
+The initial workflow template base provides a strict, evidence-driven contract with roles, commands, skills, task packets, gates, and handoff. It lacks: an intake/steering path (operator intent -> configured project), stack presets, harness coverage beyond OpenCode/Claude pointer, i18n policy, decision/risk registers, template integrity validation, and a builder role definition. The operator wants a "Starter Kit Everything": any software project, any harness, coordinated by AI agents that reshape the template to intent.
 
 ## Decision
 1. **Retain the strict base contract** unchanged in spirit: envelope (`agent-contract.md §7`), tiers A/B/C, scope lock, traceability IDs, verification ladder, gate map, merge ban, no-secret rule, clean-code numeric limits.
@@ -29,7 +29,7 @@ The forked base (`AeternaQT/aeterna-workflow-template` @ `910ddc5`) provides a s
 - **Follow-up:** fill preset-specific commands at `/steer`; keep `docs/harnesses.md` verified when CLIs change; template changes run `scripts/ske-check.ps1`.
 
 ## Evidence
-- Base repo content: `https://github.com/AeternaQT/aeterna-workflow-template` @ `910ddc5` (accessed 2026-12-19).
+- Base contract docs in this repository (`AGENTS.md`, `docs/project/agent-contract.md`, `VERIFY.md`).
 - Codex AGENTS.md discovery: `https://developers.openai.com/codex/guides/agents-md` (accessed 2026-12-19).
 - Antigravity customization/skills/subagents docs: `https://antigravity.google/docs/customization-discovery/`, `/docs/skills/`, `/docs/subagents/` (accessed 2026-12-19).
 - omp discovery: `https://raw.githubusercontent.com/can1357/oh-my-pi/main/README.md` §15 / Discovery (accessed 2026-12-19).
