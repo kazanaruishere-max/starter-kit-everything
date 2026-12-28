@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ske": {
+      "command": "node",
+      "args": ["scripts/ske.mjs", "mcp", "."],
+      "disabled": true
+    }
+  }
+}

@@ -142,7 +142,25 @@ Every project benefits from seeing its pipeline before building. Copy a template
 
 ## MCP: opt-in, pinned, off by default
 
-SKE ships **no runnable MCP server**. `docs/mcp.md` explains how to enable a pinned server (Context7 `@upstash/context7-mcp@4.9.15`, MIT) in your own harness, plus audit rules (pin versions, read installers, keep keys out of the repo). `mcp.example.json` is an inert, disabled template validated by `ske check`; harness configs stay untouched until you opt in.
+External MCP servers remain opt-in and disabled by default: `docs/mcp.md` explains how to enable a pinned server (Context7 `@upstash/context7-mcp@4.9.15`, MIT) in your own harness, plus audit rules (pin versions, read installers, keep keys out of the repo). `mcp.example.json` is an inert, disabled template validated by `ske check`.
+
+For local deterministic tooling, SKE also includes a zero-dependency JSON-RPC 2.0 MCP server over stdio (`scripts/mcp-server.mjs`; diagnostic logs go to `stderr` only):
+
+```powershell
+# Start stdio MCP server scoped to [root] (default: process.cwd())
+node scripts/ske.mjs mcp [root]
+```
+
+Exposed tools (calling core modules directly):
+
+- `ske_scan` (`full?: boolean`) — run repository scan and update `.ske/` cache.
+- `ske_context` (`task: string`, `budget?: integer`) — retrieve task-scoped facts with provenance inside a token budget.
+- `ske_impact` (`files?: string[]`, `baseCommit?: string`) — analyze reverse-dependency impact and affected tests.
+- `ske_capabilities` (`{}`) — load and validate the capability registry.
+- `ske_adopt` (`{}`) — run non-destructive brownfield readiness audit (writes only `.ske/`).
+- `ske_guard_check` (`packetPath: string`, `baseCommit?: string`) — read-only task packet check with `approveTierC: false` hardcoded (agents cannot self-approve Tier C) and `packetPath` restricted within `root`.
+
+Example harness config snippet (kept `"disabled": true`): [`docs/harnesses/mcp-ske.example.json`](docs/harnesses/mcp-ske.example.json).
 
 ## What SKE is NOT
 
@@ -274,7 +292,7 @@ Honest limits, so you can judge fit before adopting:
 - **Not yet end-to-end proven in a real project.** `/mvp` and `/promote` are verified structurally (`ske check` + CI), not yet run end-to-end by a fresh-context agent — that is exactly the A1 beta gate (`docs/beta.md`). Token savings are likewise unproven at session level until A1 reports numbers; only the always-loaded budget is enforced.
 - **Template identity remains after steer.** A new project still contains SKE's own README, ADRs, release notes, and history after steering; project identity rewrite is planned for v1.1.0 (`PLAN-003`), not implemented yet.
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
-- **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
+- **MCP is opt-in and locally verified only.** External MCP snippets (e.g. `mcp.example.json`) remain disabled by default and should be re-checked against your harness's official docs. The local stdio MCP server (`node scripts/ske.mjs mcp [root]`) has not yet been tested directly in external MCP clients (Claude Code, OpenCode, Cursor) — only via the local stdio test harness (`tests/mcp.test.mjs`). In addition, `ske_scan` and `ske_adopt` write local cache files under `.ske/` on `root`.
 - **Adopt mode is read-only audit only.** `node scripts/ske.mjs adopt` checks readiness and reports stack/manifests/test runners/entry points without modifying files outside `.ske/`; automatic brownfield migration/scaffolding is not implemented.
 - **Project Intelligence & Governance limits.** Extraction uses deterministic regex (not full AST parsers), so dynamic imports and complex syntax are skipped. In `ske impact`, dynamic imports and TypeScript path aliases (`tsconfig.json` `paths`) are not yet resolved, and traversal defaults to 2 hops. In `ske guard`, Tier C approval (`--approve-tier-c`) is currently a local CLI flag, not an external token or signature. In `ske context`, Pass 3 backfill can still append extra internal symbols from the same file after `related_dep` facts fit. The benchmark measures `chars / 4` over extracted facts, not end-to-end LLM session savings.
 - **Alpha status.** Expect breaking layout changes before `v1.0.0` final; the beta tag follows the A1 gate above. **Beta is for new/experimental projects, not running production repos** — no editor extension ships in beta (ADR-008).
