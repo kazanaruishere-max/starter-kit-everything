@@ -2,6 +2,7 @@
   "name": "ske-tooling",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Zero-dependency Node core for SKE template tooling (validator, init). Not a user-project dependency.",
   "bin": {
@@ -14,7 +15,8 @@
     "docs/project/task-packet-template.md",
     "AGENTS.md",
     "VERIFY.md",
-    "README.md"
+    "README.md",
+    "NOTICE.md"
   ],
   "engines": {
     "node": ">=18"
