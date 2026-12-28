@@ -1,0 +1,194 @@
+{
+  "schema": "docs/schemas/capability.schema.json",
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "handoff",
+      "version": "1.0.0",
+      "category": "operations",
+      "description": "Captures session state, completed work, blockers, claims-to-evidence, and next actions into .handoff/latest.md and .handoff/STATE.md.",
+      "inputs": [
+        "docs/project/agent-state.md",
+        ".handoff/STATE.md",
+        ".handoff/latest.md"
+      ],
+      "outputs": [
+        ".handoff/STATE.md",
+        ".handoff/latest.md",
+        ".handoff/archive/"
+      ],
+      "permissions": {
+        "filesystem": "write",
+        "shell": "none"
+      },
+      "verification": {
+        "required": false
+      },
+      "source": ".agents/skills/handoff/SKILL.md"
+    },
+    {
+      "id": "invariants",
+      "version": "1.0.0",
+      "category": "security",
+      "description": "Enforces non-negotiable system invariants, security boundaries, and determinism rules from docs/project/invariant-cheatsheet.md.",
+      "inputs": [
+        "docs/project/invariant-cheatsheet.md",
+        "proposed design or task"
+      ],
+      "outputs": [
+        "invariant compliance check or rejection with risk consequence"
+      ],
+      "permissions": {
+        "filesystem": "read",
+        "shell": "none"
+      },
+      "verification": {
+        "required": false
+      },
+      "source": ".agents/skills/invariants/SKILL.md"
+    },
+    {
+      "id": "milestone-gate",
+      "version": "1.0.0",
+      "category": "quality",
+      "description": "Evaluates milestone gate readiness, evidence completeness, and human approval prerequisites.",
+      "inputs": [
+        "VERIFY.md",
+        "docs/project/agent-state.md",
+        ".handoff/tasks/TASK-INDEX.md",
+        ".handoff/evidence/"
+      ],
+      "outputs": [
+        "gate readiness verdict (PASSED / BLOCKED)"
+      ],
+      "permissions": {
+        "filesystem": "read",
+        "shell": "none"
+      },
+      "verification": {
+        "required": true
+      },
+      "source": ".agents/skills/milestone-gate/SKILL.md"
+    },
+    {
+      "id": "mvp",
+      "version": "1.0.0",
+      "category": "architecture",
+      "description": "Turns one sentence into a minimal MVP scope - at most 5 features, explicit deferred list, REQ IDs, ordered task packets, executable definition of done.",
+      "inputs": [
+        "operator one-sentence idea",
+        "ske.config.json",
+        ".handoff/STATE.md",
+        "docs/PROFILES.md"
+      ],
+      "outputs": [
+        "MVP scope (<= 5 features)",
+        "deferred list",
+        "ordered task packets"
+      ],
+      "permissions": {
+        "filesystem": "write",
+        "shell": "none"
+      },
+      "verification": {
+        "required": false
+      },
+      "source": ".agents/skills/mvp/SKILL.md"
+    },
+    {
+      "id": "promote",
+      "version": "1.0.0",
+      "category": "architecture",
+      "description": "Gap analysis from mvp to production - tests, CI, security scan, observability, error handling, migrations, rollback, docs, release checklist - producing task packets only.",
+      "inputs": [
+        "ske.config.json",
+        "docs/PROFILES.md",
+        "docs/project/stack-selection.md",
+        "docs/blueprints/README.md",
+        ".handoff/evidence/"
+      ],
+      "outputs": [
+        "production gap report",
+        "prioritized task packets"
+      ],
+      "permissions": {
+        "filesystem": "write",
+        "shell": "none"
+      },
+      "verification": {
+        "required": true
+      },
+      "source": ".agents/skills/promote/SKILL.md"
+    },
+    {
+      "id": "steer",
+      "version": "1.0.0",
+      "category": "operations",
+      "description": "Converts operator intent into project configuration - intake, preset overlay, SSOT rewrite, steering log.",
+      "inputs": [
+        "operator intent",
+        "AGENTS.md",
+        "docs/project/agent-state.md",
+        "docs/presets/README.md"
+      ],
+      "outputs": [
+        "ske.config.json update",
+        "docs/project/agent-state.md mirror",
+        ".handoff/steering/ log"
+      ],
+      "permissions": {
+        "filesystem": "write",
+        "shell": "none"
+      },
+      "verification": {
+        "required": true
+      },
+      "source": ".agents/skills/steer/SKILL.md"
+    },
+    {
+      "id": "task-protocol",
+      "version": "2.0.0",
+      "category": "development",
+      "description": "Canonical harness-neutral protocol for authoring, authorizing, executing, and evaluating self-contained task packets for any agentic AI harness.",
+      "inputs": [
+        "docs/project/agent-state.md",
+        "approved design or requirement",
+        "docs/project/invariant-cheatsheet.md"
+      ],
+      "outputs": [
+        "self-contained task packet with allowed_paths and acceptance_commands"
+      ],
+      "permissions": {
+        "filesystem": "read",
+        "shell": "none"
+      },
+      "verification": {
+        "required": true
+      },
+      "source": ".agents/skills/task-protocol/SKILL.md"
+    },
+    {
+      "id": "verify",
+      "version": "1.0.0",
+      "category": "testing",
+      "description": "Runs deterministic test suites, linters, typecheckers, and scope audits per VERIFY.md.",
+      "inputs": [
+        "active task packet",
+        "VERIFY.md",
+        "docs/project/clean-code-rules.md"
+      ],
+      "outputs": [
+        ".handoff/evidence/<task-id>.md",
+        "verbatim verification report"
+      ],
+      "permissions": {
+        "filesystem": "write",
+        "shell": "execute"
+      },
+      "verification": {
+        "required": true
+      },
+      "source": ".agents/skills/verify/SKILL.md"
+    }
+  ]
+}

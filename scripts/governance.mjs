@@ -1,0 +1,296 @@
+// Deterministic governance and scope enforcement (Node >=18, ESM, zero dependencies).
+// Validates TaskPacket JSON contracts and enforces allowedPaths/forbiddenPaths/riskTier
+// against actual git diff + untracked files. No LLM calls.
+
+import { existsSync, readFileSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
+
+export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
+export const TASK_STATUSES = ["pending", "in_progress", "blocked", "verified", "failed"];
+export const RISK_TIERS = ["A", "B", "C", "D"];
+
+export const DEFAULT_FORBIDDEN_PATHS = [
+  ".env",
+  ".env.*",
+  "**/.env",
+  "**/.env.*",
+  ".git",
+  ".git/**",
+  ".git/*",
+];
+
+const TIER_C_PATTERNS = [
+  "package.json",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "pyproject.toml",
+  "go.mod",
+  "Cargo.toml",
+  "ske.config.json",
+  "opencode.json",
+  ".claude/settings.json",
+  "docs/schemas/**",
+  ".github/workflows/**",
+];
+
+const TIER_D_PATTERNS = [
+  ".env",
+  ".env.*",
+  "**/.env",
+  "**/.env.*",
+  ".git",
+  ".git/**",
+  "**/*.pem",
+  "**/*.key",
+  "**/id_rsa*",
+];
+
+const REQUIRED_FIELDS = [
+  "id",
+  "objective",
+  "baseCommit",
+  "status",
+  "dependencies",
+  "allowedPaths",
+  "forbiddenPaths",
+  "riskTier",
+  "acceptanceCriteria",
+  "verificationCommands",
+];
+const ALLOWED_FIELDS = new Set(REQUIRED_FIELDS);
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const SHA_RE = /^[0-9a-f]{7,40}$/;
+
+function toPosix(p) {
+  return String(p).replaceAll("\\", "/").split(sep).join("/").replace(/^\.\//, "");
+}
+
+function isNonEmptyString(v) {
+  return typeof v === "string" && v.trim().length > 0;
+}
+
+function validateStringArray(val, field, { minItems = 0 } = {}, errors) {
+  if (!Array.isArray(val)) {
+    errors.push(`'${field}' must be an array of strings`);
+    return;
+  }
+  if (val.length < minItems) {
+    errors.push(`'${field}' must contain at least ${minItems} item(s)`);
+    return;
+  }
+  val.forEach((item, idx) => {
+    if (!isNonEmptyString(item)) errors.push(`'${field}[${idx}]' must be a non-empty string`);
+  });
+}
+
+export function validateTaskPacket(packet) {
+  const errors = [];
+  if (!packet || typeof packet !== "object" || Array.isArray(packet)) {
+    return { ok: false, errors: ["task packet must be a JSON object"] };
+  }
+  for (const field of REQUIRED_FIELDS) {
+    if (!(field in packet)) errors.push(`missing required field '${field}'`);
+  }
+  for (const key of Object.keys(packet)) {
+    if (!ALLOWED_FIELDS.has(key)) errors.push(`unexpected property '${key}'`);
+  }
+  if (!isNonEmptyString(packet.id) || !ID_RE.test(packet.id)) {
+    errors.push("'id' must match ^[A-Za-z0-9][A-Za-z0-9._-]*$");
+  }
+  if (!isNonEmptyString(packet.objective)) {
+    errors.push("'objective' must be a non-empty string");
+  }
+  if (!isNonEmptyString(packet.baseCommit) || !SHA_RE.test(packet.baseCommit)) {
+    errors.push("'baseCommit' must be a 7-40 char lowercase hex git SHA");
+  }
+  if (!TASK_STATUSES.includes(packet.status)) {
+    errors.push(`'status' must be one of [${TASK_STATUSES.join(", ")}]`);
+  }
+  validateStringArray(packet.dependencies, "dependencies", { minItems: 0 }, errors);
+  validateStringArray(packet.allowedPaths, "allowedPaths", { minItems: 1 }, errors);
+  validateStringArray(packet.forbiddenPaths, "forbiddenPaths", { minItems: 0 }, errors);
+  if (!RISK_TIERS.includes(packet.riskTier)) {
+    errors.push(`'riskTier' must be one of [${RISK_TIERS.join(", ")}]`);
+  }
+  validateStringArray(packet.acceptanceCriteria, "acceptanceCriteria", { minItems: 1 }, errors);
+  validateStringArray(packet.verificationCommands, "verificationCommands", { minItems: 1 }, errors);
+  return { ok: errors.length === 0, errors };
+}
+
+function globToRegExp(pattern) {
+  const norm = toPosix(pattern);
+  if (norm.endsWith("/")) {
+    const base = norm.slice(0, -1).replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`^${base}(?:/.*)?$`);
+  }
+  let re = "^";
+  for (let i = 0; i < norm.length; i++) {
+    const ch = norm[i];
+    if (ch === "*" && norm[i + 1] === "*") {
+      if (norm[i + 2] === "/") {
+        re += "(?:.*/)?";
+        i += 2;
+      } else {
+        re += ".*";
+        i += 1;
+      }
+    } else if (ch === "*") {
+      re += "[^/]*";
+    } else if (ch === "?") {
+      re += "[^/]";
+    } else {
+      re += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  re += "$";
+  return new RegExp(re);
+}
+
+export function matchPattern(relPath, pattern) {
+  const file = toPosix(relPath);
+  const pat = toPosix(pattern);
+  if (file === pat) return true;
+  if (pat.endsWith("/**")) {
+    const base = pat.slice(0, -3);
+    if (file === base || file.startsWith(`${base}/`)) return true;
+  }
+  return globToRegExp(pat).test(file);
+}
+
+function tierRank(tier) {
+  return RISK_TIERS.indexOf(tier);
+}
+
+export function classifyRiskTier(changedFiles) {
+  if (!Array.isArray(changedFiles) || changedFiles.length === 0) return "A";
+  let tier = "B";
+  for (const raw of changedFiles) {
+    const file = toPosix(raw);
+    if (TIER_D_PATTERNS.some((p) => matchPattern(file, p))) {
+      return "D";
+    }
+    if (TIER_C_PATTERNS.some((p) => matchPattern(file, p))) {
+      if (tierRank("C") > tierRank(tier)) tier = "C";
+    }
+  }
+  return tier;
+}
+
+function gitLines(args, cwd) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (r.status !== 0) {
+    return { ok: false, lines: [], error: (r.stderr || r.stdout || "git command failed").trim() };
+  }
+  const lines = (r.stdout || "").split(/\r?\n/).map(toPosix).filter(Boolean);
+  return { ok: true, lines, error: null };
+}
+
+export function getChangedFiles(root, baseCommit) {
+  const verify = spawnSync("git", ["rev-parse", "--verify", `${baseCommit}^{commit}`], { cwd: root, encoding: "utf8" });
+  if (verify.status !== 0) {
+    return { ok: false, files: [], error: `baseCommit '${baseCommit}' is not a valid commit in ${root}` };
+  }
+  const diffRes = gitLines(["diff", "--name-only", baseCommit], root);
+  if (!diffRes.ok) return { ok: false, files: [], error: `git diff failed: ${diffRes.error}` };
+  const untrackedRes = gitLines(["ls-files", "--others", "--exclude-standard"], root);
+  if (!untrackedRes.ok) return { ok: false, files: [], error: `git ls-files failed: ${untrackedRes.error}` };
+  const unique = [...new Set([...diffRes.lines, ...untrackedRes.lines])].sort();
+  return { ok: true, files: unique, error: null };
+}
+
+export function evaluateGuard(root, { packetPath, baseCommit } = {}) {
+  if (!packetPath) {
+    return { ok: false, status: "BLOCKED", errors: ["missing --packet <path-to-packet.json>"], violations: [], changedFiles: [] };
+  }
+  const fullPacketPath = resolve(root, packetPath);
+  if (!existsSync(fullPacketPath)) {
+    return { ok: false, status: "BLOCKED", errors: [`task packet not found: ${packetPath}`], violations: [], changedFiles: [] };
+  }
+  let packet;
+  try {
+    packet = JSON.parse(readFileSync(fullPacketPath, "utf8"));
+  } catch (e) {
+    return { ok: false, status: "BLOCKED", errors: [`invalid JSON in ${packetPath}: ${e.message}`], violations: [], changedFiles: [] };
+  }
+  const schemaCheck = validateTaskPacket(packet);
+  if (!schemaCheck.ok) {
+    return {
+      ok: false,
+      status: "BLOCKED",
+      packetId: packet?.id ?? null,
+      errors: schemaCheck.errors,
+      violations: [],
+      changedFiles: [],
+    };
+  }
+
+  const effectiveBase = baseCommit || packet.baseCommit;
+  const diff = getChangedFiles(root, effectiveBase);
+  if (!diff.ok) {
+    return {
+      ok: false,
+      status: "BLOCKED",
+      packetId: packet.id,
+      baseCommit: effectiveBase,
+      errors: [diff.error],
+      violations: [],
+      changedFiles: [],
+    };
+  }
+
+  const violations = [];
+  for (const file of diff.files) {
+    const hitsDefaultSensitive = DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p));
+    if (hitsDefaultSensitive) {
+      violations.push({ file, reason: "default_sensitive_path" });
+      continue;
+    }
+    const hitsForbidden = packet.forbiddenPaths.some((p) => matchPattern(file, p));
+    if (hitsForbidden) {
+      violations.push({ file, reason: "forbidden_path" });
+      continue;
+    }
+    const isAllowed = packet.allowedPaths.some((p) => matchPattern(file, p));
+    if (!isAllowed) {
+      violations.push({ file, reason: "outside_allowed_paths" });
+    }
+  }
+
+  const effectiveRiskTier = classifyRiskTier(diff.files);
+  const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
+  const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
+  const ok = violations.length === 0;
+
+  return {
+    ok,
+    status: ok ? "PASS" : "BLOCKED",
+    packetId: packet.id,
+    baseCommit: effectiveBase,
+    declaredRiskTier: packet.riskTier,
+    effectiveRiskTier,
+    tierEscalated,
+    approvalRequired,
+    changedFiles: diff.files,
+    violations,
+    errors: [],
+  };
+}
+
+export function formatGuardReport(result) {
+  const lines = [];
+  lines.push(`guard: ${result.status} packet=${result.packetId ?? "unknown"} base=${result.baseCommit ?? "none"}`);
+  if (result.declaredRiskTier || result.effectiveRiskTier) {
+    const esc = result.tierEscalated ? " (escalated)" : "";
+    lines.push(`guard: riskTier declared=${result.declaredRiskTier ?? "n/a"} effective=${result.effectiveRiskTier ?? "n/a"}${esc} approvalRequired=${result.approvalRequired === true}`);
+  }
+  lines.push(`guard: changedFiles=${result.changedFiles?.length ?? 0} violations=${result.violations?.length ?? 0}`);
+  for (const v of result.violations ?? []) {
+    lines.push(`  VIOLATION [${v.reason}]: ${v.file}`);
+  }
+  for (const e of result.errors ?? []) {
+    lines.push(`  ERROR: ${e}`);
+  }
+  return lines.join("\n");
+}
