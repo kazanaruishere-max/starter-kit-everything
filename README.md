@@ -196,7 +196,7 @@ docs/
                architecture, code-ownership, boundary, research sources, decision log, risk register, threat model
   adr/         ADR template + accepted decisions
   presets/     stack overlay router + 12 presets
-  schemas/     ske.config.schema.json
+  schemas/     ske.config.schema.json, project-fact.schema.json
   diagrams/  workflow diagram templates (MVP flowchart; production sequence + trust boundary)
   roles.md     harness-neutral role map
   PROFILES.md  mvp vs production gate table
@@ -208,14 +208,36 @@ docs/
   commands/    steer, status, mvp, promote, plan, task, research, verify, handoff, refactor (OpenCode wrappers)
 .handoff/      STATE.md, latest.md, plans/, tasks/, research/, steering/, evidence/, archive/
 examples/      runnable steered examples + steering transcript
-scripts/       ske.mjs (Node core: check/sync/init/detect/secret-scan/audit/hooks/upgrade)
+scripts/       ske.mjs (Node core: check/sync/init/detect/scan/context/secret-scan/audit/hooks/upgrade)
+               intel/ (zero-dep deterministic scanner, incremental store, context engine, benchmark)
                + thin wrappers ske-check.ps1, ske-init.ps1, ske-init.sh
+tests/         intel.test.mjs (Node built-in test runner: npm test)
 hooks/         committed git hooks (core.hooksPath)
 ```
 
 ## Presets (`docs/presets/`)
 
 `generic` · `fullstack-web` · `frontend-web` · `backend-api` · `mobile` · `desktop` · `data-ml-ai` · `cli-library` · `automation-devops` · `game-interactive` · `systems-embedded` · `custom`
+
+## Project Intelligence & Context Engine (v0.2)
+
+For existing (brownfield) repositories, SKE includes a zero-dependency deterministic scanner and task-scoped context retriever (no LLM, no vector DB). Artifacts are written locally under `.ske/` (gitignored):
+
+```powershell
+# Index repository facts (incremental via git diff; falls back to full scan if history changed)
+node scripts/ske.mjs scan
+
+# Force a full re-index
+node scripts/ske.mjs scan --full
+
+# Retrieve task-relevant facts with provenance inside a token budget
+node scripts/ske.mjs context --task "how does ske check work" --budget 1500
+```
+
+- **Contract:** `docs/schemas/project-fact.schema.json` enforces traceable `provenance` (`filePath` or `commit` + `extractor` + `extractedAt`) and `confidence` (`verified` | `inferred` | `unknown`).
+- **Retrieval:** boundary-aware weighted token scoring, EN/ID stopword filtering, per-file diversity cap (`MAX_DIRECT_PER_FILE = 5`), 25% reserve budget for 1-hop `related_dep` (`import`/`module`/`manifest`), and backfill of deferred direct matches.
+- **Local mini benchmark (`node scripts/intel/benchmark.mjs`, 181 facts):** baseline full `project-facts.jsonl` is **~17,325 tokens** (`chars / 4` estimate); at `--budget 1500`, 4 standard queries use **~132–1,496 tokens** (**91.4%–99.2% reduction** vs full facts). This measures fact-index reduction only — **not** end-to-end LLM session token savings.
+- **Tests:** `npm test` (`node --test tests/*.test.mjs`).
 
 ## Template integrity
 
@@ -242,6 +264,7 @@ Honest limits, so you can judge fit before adopting:
 - **Harness coverage is tiered.** Entry + skills are verified for OpenCode, Claude Code, Codex CLI, Antigravity, and omp; permission syntax is verified only for OpenCode and Claude Code (others stay `UNVERIFIED`, never guessed). Other harnesses work via the universal fallback until verified.
 - **MCP is opt-in only.** SKE ships no runnable MCP server and no API key; per-harness MCP snippets are adapted from upstream docs and should be re-checked against your harness's official MCP documentation.
 - **Adopt mode is backlog.** SKE assumes a fresh template repo; adopting it into an existing repo (audit → map → incremental tasks) is planned for v1.1.0, not yet implemented.
+- **Project Intelligence v0.2 limits.** Extraction uses deterministic regex (not full AST parsers), so dynamic imports and complex syntax are skipped. In `ske context`, Pass 3 backfill can still append extra internal symbols from the same file after `related_dep` facts fit. The benchmark measures `chars / 4` over extracted facts, not end-to-end LLM session savings. The newly added `npm test` step in `.github/workflows/ci.yml` has passed locally on Windows only (remote ubuntu/macOS/windows CI matrix run is pending).
 - **Alpha status.** Expect breaking layout changes before `v1.0.0` final; the beta tag follows the A1 gate above. **Beta is for new/experimental projects, not running production repos** — no editor extension ships in beta (ADR-008).
 
 ## Provenance & license

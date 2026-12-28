@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/project-fact.schema.json",
+  "title": "SKE ProjectFact",
+  "description": "Deterministic extracted repository fact with mandatory traceable provenance. Never mix with AI-generated interpretations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "value", "provenance", "confidence"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Deterministic unique identifier for this fact (e.g. 'dependency:package.json:node')."
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "git_meta",
+        "directory",
+        "language",
+        "manifest",
+        "framework",
+        "dependency",
+        "entry_point",
+        "module",
+        "import",
+        "test_file",
+        "test_runner"
+      ],
+      "description": "Category of the extracted fact."
+    },
+    "value": {
+      "description": "Structured JSON value representing the fact (scalar, array, or object)."
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["extractedAt", "extractor"],
+      "anyOf": [
+        { "required": ["filePath"] },
+        { "required": ["commit"] }
+      ],
+      "properties": {
+        "filePath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "POSIX relative path to the source file."
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional symbol, key, or section inside the file."
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$",
+          "description": "Git commit SHA at extraction time when available."
+        },
+        "extractedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 extraction timestamp."
+        },
+        "extractor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name and version of the deterministic extractor that produced this fact."
+        }
+      }
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["verified", "inferred", "unknown"],
+      "description": "verified = directly read from code/manifest/git; inferred = deterministic heuristic; unknown = unresolved."
+    }
+  }
+}

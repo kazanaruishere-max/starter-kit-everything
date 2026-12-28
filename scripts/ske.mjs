@@ -8,6 +8,8 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSy
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { scanProject } from "./intel/store.mjs";
+import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 
 const MIN_NODE = 18;
 
@@ -890,6 +892,63 @@ function runSync(root) {
   return 0;
 }
 
+function parseFlagValue(args, flag) {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return null;
+  return args[idx + 1];
+}
+
+function runScan(args, defaultRoot) {
+  const positional = args.find((a) => !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const full = args.includes("--full");
+  const asJson = args.includes("--json");
+  const result = scanProject(root, { full });
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+  const { project, stats } = result;
+  console.log(`scan: mode=${stats.mode} head=${project.headCommit ? project.headCommit.slice(0, 7) : "none"} branch=${project.branch ?? "none"}`);
+  if (stats.fallbackReason) console.log(`scan: fallback to full (${stats.fallbackReason})`);
+  console.log(`scan: files=${stats.totalFiles} rescanned=${stats.rescannedFiles} invalidated=${stats.invalidatedFiles}`);
+  console.log(`scan: facts=${stats.totalFacts} (kept=${stats.keptFacts}, written=${stats.addedFacts})`);
+  console.log("scan: wrote .ske/state/project.json, .ske/state/index.json, .ske/memory/project-facts.jsonl");
+  return 0;
+}
+
+function runContext(args, defaultRoot) {
+  const task = parseFlagValue(args, "--task");
+  if (!task) {
+    console.error('Usage: ske.mjs context --task "<query>" [root] [--budget <tokens>] [--json]');
+    return 2;
+  }
+  const budgetRaw = parseFlagValue(args, "--budget");
+  const budgetTokens = budgetRaw ? Number(budgetRaw) : 2000;
+  if (!Number.isInteger(budgetTokens) || budgetTokens <= 0) {
+    console.error(`Invalid --budget value '${budgetRaw}': must be a positive integer.`);
+    return 2;
+  }
+  const consumed = new Set();
+  for (const flag of ["--task", "--budget"]) {
+    const i = args.indexOf(flag);
+    if (i !== -1) { consumed.add(i); consumed.add(i + 1); }
+  }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
+  const root = positional ? resolve(positional) : defaultRoot;
+  const result = retrieveContext(root, { task, budgetTokens });
+  if (!result.ok) {
+    console.error(`context: ${result.error}`);
+    return 1;
+  }
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatContextMarkdown(result));
+  }
+  return 0;
+}
+
 // ---- main ----------------------------------------------------------------
 
 function main(argv) {
@@ -916,6 +975,12 @@ function main(argv) {
   if (cmd === "detect") {
     return runDetect(rest[0] ? resolve(rest[0]) : repoRoot);
   }
+  if (cmd === "scan") {
+    return runScan(rest, repoRoot);
+  }
+  if (cmd === "context") {
+    return runContext(rest, repoRoot);
+  }
   if (cmd === "secret-scan") {
     return runSecretScan(rest[0] && !rest[0].startsWith("-") ? resolve(rest[0]) : repoRoot, rest.includes("--staged"));
   }
@@ -928,7 +993,7 @@ function main(argv) {
   if (cmd === "upgrade") {
     return runUpgrade(repoRoot, !rest.includes("--apply"));
   }
-  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
+  console.error("Usage: ske.mjs check [root] | sync [root] | detect [root] | scan [root] [--full] [--json] | context --task <query> [root] [--budget <tokens>] [--json] | secret-scan [root] [--staged] | audit [root] | hooks [--install] | upgrade [--apply] | init <target> [--force]");
   return 2;
 }
 
