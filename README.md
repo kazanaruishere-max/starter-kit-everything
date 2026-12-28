@@ -1,10 +1,13 @@
 <div align="center">
 
-# Starter Kit Everything (SKE)
+<img src="./docs/assets/ske-logo.png" alt="Starter Kit Everything (SKE) Logo" width="132" />
 
-**Harness-neutral, deterministic agent workflow tooling with zero runtime dependencies (ESM).**
+<h1>Starter Kit Everything (SKE)</h1>
 
-Keep AI coding agents scoped, verifiable, and human-controlled across any CLI: OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic.
+<p>
+  <strong>Harness-neutral, deterministic agent workflow tooling with zero runtime dependencies (ESM).</strong><br />
+  Keep AI coding agents scoped, verifiable, and human-controlled across any CLI: OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic.
+</p>
 
 [English](README.md) · [Bahasa Indonesia](docs/i18n/id/README.md) · [简体中文](docs/i18n/zh-CN/README.md) · [العربية](docs/i18n/ar/README.md)
 
