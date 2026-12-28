@@ -54,3 +54,17 @@
 
 ## Consequence
 SKE is derived from upstream text in at least 13 files (6 identical, 7 with <= 4 line changes), so the missing upstream license cannot be treated as "not our problem". Keep external distribution paused or clearly gated until the upstream owner answers; then add the exact upstream copyright line (verbatim) to `LICENSE` and complete `NOTICE.md`.
+
+## SKE-AUD-007 Status (Updated 2026-12-28)
+
+### Documented in this repository
+- Root `NOTICE.md` created with factual provenance:
+  - SKE project license: MIT (`LICENSE`, `Copyright (c) 2026 Kazanaru Ishere (kazanaruishere-max)`).
+  - Upstream commit `910ddc5` authorship re-verified via `git shortlog -sn 910ddc5`: `1  kazanaru` (`kazanaru <kazanaruishere@gmail.com>`, single commit `2026-12-07`, no `Co-authored-by` trailers).
+  - Upstream license re-verified via `git show 910ddc5:LICENSE`: `fatal: path 'LICENSE' exists on disk, but not in '910ddc5'`.
+  - Binary asset `docs/assets/ske-logo.png` (added in `82fc2c0`, `2026-12-28`) recorded as a SKE maintainer visual asset, not from upstream `910ddc5`.
+- `package.json` updated with `"license": "MIT"` and `"NOTICE.md"` included in `"files"` (keeping `"private": true` and zero runtime dependencies).
+
+### Still pending owner action at upstream (`AeternaQT/aeterna-workflow-template`)
+- Confirm legal ownership and add an explicit `LICENSE` file in the upstream repository `AeternaQT/aeterna-workflow-template` before publishing SKE to npm or flipping `"private": true`.
+- If a separate upstream copyright line applies, append it verbatim to `LICENSE` and update `NOTICE.md`.
