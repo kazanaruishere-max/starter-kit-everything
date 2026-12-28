@@ -97,7 +97,7 @@ function countLanguages(filesMap) {
   return sorted;
 }
 
-export function scanProject(root, { full = false, extractedAt = new Date().toISOString() } = {}) {
+export function scanProject(root, { full = false, extractedAt = new Date().toISOString(), persist = true } = {}) {
   const git = getGitMeta(root);
   const meta = { ...git, extractedAt };
   const currentFiles = listRepoFiles(root, git);
@@ -203,15 +203,18 @@ export function scanProject(root, { full = false, extractedAt = new Date().toISO
     indexedAt: extractedAt,
   };
 
-  writeFileEnsureDir(join(root, SKE_PATHS.index), `${JSON.stringify(indexDoc, null, 2)}\n`);
-  writeFileEnsureDir(join(root, SKE_PATHS.project), `${JSON.stringify(projectDoc, null, 2)}\n`);
-  writeFileEnsureDir(
-    join(root, SKE_PATHS.facts),
-    allFacts.map((f) => JSON.stringify(f)).join("\n") + (allFacts.length ? "\n" : ""),
-  );
+  if (persist) {
+    writeFileEnsureDir(join(root, SKE_PATHS.index), `${JSON.stringify(indexDoc, null, 2)}\n`);
+    writeFileEnsureDir(join(root, SKE_PATHS.project), `${JSON.stringify(projectDoc, null, 2)}\n`);
+    writeFileEnsureDir(
+      join(root, SKE_PATHS.facts),
+      allFacts.map((f) => JSON.stringify(f)).join("\n") + (allFacts.length ? "\n" : ""),
+    );
+  }
 
   return {
     project: projectDoc,
+    ...(persist ? {} : { snapshot: { project: projectDoc, index: indexDoc, facts: allFacts } }),
     stats: {
       mode,
       fallbackReason,
