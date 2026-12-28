@@ -30,7 +30,7 @@ function stripQueryAndHash(specifier) {
   return String(specifier).split(/[?#]/, 1)[0];
 }
 
-function resolveImportTarget(fromFile, rawSpecifier, knownFiles) {
+export function resolveImportTarget(fromFile, rawSpecifier, knownFiles) {
   const spec = stripQueryAndHash(rawSpecifier);
   if (!spec) return null;
 
@@ -97,7 +97,7 @@ function getWorkingTreeChanges(root) {
   return [...files].sort(compareStrings);
 }
 
-function buildReverseGraph(facts, knownFiles) {
+export function buildReverseGraph(facts, knownFiles) {
   const reverseDeps = new Map();
   let unresolvedRelativeImports = 0;
 
