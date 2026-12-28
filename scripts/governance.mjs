@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
 
 export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
@@ -68,6 +69,16 @@ export function isSensitiveTierDPath(relPath) {
   const file = toPosix(relPath);
   if (isAllowedEnvTemplate(file)) return false;
   return TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+}
+
+export function isRoboticsTierDPath(relPath) {
+  const file = toPosix(relPath);
+  return ROBOTICS_TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+}
+
+export function isRoboticsTierCPath(relPath) {
+  const file = toPosix(relPath);
+  return ROBOTICS_TIER_C_PATTERNS.some((p) => matchPattern(file, p));
 }
 
 const REQUIRED_FIELDS = [
@@ -186,15 +197,18 @@ function tierRank(tier) {
   return RISK_TIERS.indexOf(tier);
 }
 
-export function classifyRiskTier(changedFiles) {
+export function classifyRiskTier(changedFiles, { roboticsActive = false } = {}) {
   if (!Array.isArray(changedFiles) || changedFiles.length === 0) return "A";
   let tier = "B";
   for (const raw of changedFiles) {
     const file = toPosix(raw);
-    if (isSensitiveTierDPath(file)) {
+    if (isSensitiveTierDPath(file) || (roboticsActive && isRoboticsTierDPath(file))) {
       return "D";
     }
-    if (TIER_C_PATTERNS.some((p) => matchPattern(file, p))) {
+    if (
+      TIER_C_PATTERNS.some((p) => matchPattern(file, p)) ||
+      (roboticsActive && isRoboticsTierCPath(file))
+    ) {
       if (tierRank("C") > tierRank(tier)) tier = "C";
     }
   }
@@ -256,6 +270,7 @@ export function evaluateGuard(
     approveTierC = false,
     allowProtectedBranch = false,
     protectedBranches = DEFAULT_PROTECTED_BRANCHES,
+    domainProfile = null,
   } = {},
 ) {
   if (!packetPath) {
@@ -322,6 +337,7 @@ export function evaluateGuard(
     };
   }
   const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
+  const robotics = isRoboticsDomain(root, { files: checkedFiles, domainProfile });
 
   const violations = [];
   let remediation = null;
@@ -336,7 +352,13 @@ export function evaluateGuard(
     violations.push({ file: currentBranch, reason: "protected_branch_mutation" });
   }
 
+  let roboticsTierDHit = false;
   for (const file of checkedFiles) {
+    if (robotics.active && isRoboticsTierDPath(file)) {
+      roboticsTierDHit = true;
+      violations.push({ file, reason: "robotics_safety_tier_d" });
+      continue;
+    }
     const hitsDefaultSensitive =
       !isAllowedEnvTemplate(file) &&
       (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file));
@@ -366,7 +388,7 @@ export function evaluateGuard(
     });
   }
 
-  const baseRiskTier = classifyRiskTier(checkedFiles);
+  const baseRiskTier = classifyRiskTier(checkedFiles, { roboticsActive: robotics.active });
   const effectiveRiskTier = secretScan.findings.length > 0 ? "D" : baseRiskTier;
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
@@ -379,6 +401,8 @@ export function evaluateGuard(
   if (tierDBlocked) {
     if (secretScan.findings.length > 0) {
       errors.push("Tier D change is unconditionally BLOCKED (hardcoded secret detected) and cannot be bypassed with --approve-tier-c");
+    } else if (roboticsTierDHit) {
+      errors.push("Tier D change is unconditionally BLOCKED (robotics safety-critical path) and cannot be bypassed with --approve-tier-c");
     } else {
       errors.push("Tier D change is unconditionally BLOCKED (sensitive/secret path) and cannot be bypassed with --approve-tier-c");
     }
@@ -400,6 +424,7 @@ export function evaluateGuard(
     approvalRequired,
     tierCApproved: approveTierC === true,
     allowProtectedBranch: allowProtectedBranch === true,
+    ...(robotics.active ? { domainProfile: ROBOTICS_DOMAIN_PROFILE } : {}),
     changedFiles: checkedFiles,
     secretFindings: secretScan.findings,
     violations,

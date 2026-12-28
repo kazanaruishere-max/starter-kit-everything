@@ -854,11 +854,15 @@ async function runE2eCli(args, defaultRoot) {
 }
 
 function runAudit(args, defaultRoot) {
-  const positional = args.find((a) => !a.startsWith("-"));
+  const domainProfile = parseFlagValue(args, "--domain");
+  const consumed = new Set();
+  const domainIdx = args.indexOf("--domain");
+  if (domainIdx !== -1) { consumed.add(domainIdx); consumed.add(domainIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   const root = positional ? resolve(positional) : defaultRoot;
   const asJson = args.includes("--json");
   const strict = args.includes("--strict");
-  const result = auditProject(root);
+  const result = auditProject(root, { domainProfile });
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1032,13 +1036,14 @@ function runCapabilities(args, defaultRoot) {
 function runGuard(args, defaultRoot) {
   const packetPath = parseFlagValue(args, "--packet");
   if (!packetPath) {
-    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--approve-tier-c] [--allow-protected-branch] [--json]");
+    console.error("Usage: ske.mjs guard --packet <path-to-packet.json> [--base <commit>] [--domain <profile>] [--approve-tier-c] [--allow-protected-branch] [--json]");
     return 2;
   }
   const baseCommit = parseFlagValue(args, "--base");
+  const domainProfile = parseFlagValue(args, "--domain");
   const approveTierC = args.includes("--approve-tier-c");
   const allowProtectedBranch = args.includes("--allow-protected-branch");
-  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC, allowProtectedBranch });
+  const result = evaluateGuard(defaultRoot, { packetPath, baseCommit, approveTierC, allowProtectedBranch, domainProfile });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1089,9 +1094,13 @@ function runPreflight(args, defaultRoot) {
 }
 
 function runAdopt(args, defaultRoot) {
-  const positional = args.find((a) => !a.startsWith("-"));
+  const domainProfile = parseFlagValue(args, "--domain");
+  const consumed = new Set();
+  const domainIdx = args.indexOf("--domain");
+  if (domainIdx !== -1) { consumed.add(domainIdx); consumed.add(domainIdx + 1); }
+  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   const root = positional ? resolve(positional) : defaultRoot;
-  const result = adoptProject(root);
+  const result = adoptProject(root, { domainProfile });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {

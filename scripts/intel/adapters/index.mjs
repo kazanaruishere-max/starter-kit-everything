@@ -3,6 +3,7 @@
 //   { name: string, extensions: string[], extract(content, relPath): { imports, exports, internalFunctions } }
 
 import { extname } from "node:path";
+import { cppAdapter } from "./cpp.mjs";
 import { genericAdapter } from "./generic.mjs";
 import { goAdapter } from "./go.mjs";
 import { jsTsAdapter } from "./js-ts.mjs";
@@ -14,6 +15,7 @@ export const ADAPTERS = Object.freeze([
   pythonAdapter,
   goAdapter,
   rustAdapter,
+  cppAdapter,
 ]);
 
 const ADAPTER_BY_EXT = new Map();

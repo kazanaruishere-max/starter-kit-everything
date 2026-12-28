@@ -9,6 +9,7 @@ import { basename, extname, join, posix, resolve } from "node:path";
 import { getAdapterForFile } from "./adapters/index.mjs";
 import { isTestFile, isTextFile, toPosix } from "./files.mjs";
 import { buildReverseGraph } from "./impact.mjs";
+import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
 const MAX_AUDIT_FILE_BYTES = 512 * 1024; // 512 KB
@@ -42,7 +43,8 @@ const EXCLUDED_CONFIG_FILES = new Set([
 const ENTRY_STEMS = new Set(["index", "main"]);
 const CODE_EXTS = new Set([
   ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx",
-  ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".c", ".h", ".cpp", ".hpp",
+  ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs",
+  ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
 ]);
 
 const DOC_EXTS = new Set([".md", ".txt", ".rst", ".adoc"]);
@@ -198,7 +200,7 @@ function scanFileForTraps(root, rel) {
   return findings;
 }
 
-function detectNativeTools(root) {
+function detectNativeTools(root, knownFiles = new Set(), { domainProfile = null } = {}) {
   const recommendations = [];
   const seen = new Set();
   const add = (tool, source, command, reason) => {
@@ -240,10 +242,22 @@ function detectNativeTools(root) {
     add("cargo test", "Cargo.toml", "cargo test", "Rust test suite verification");
   }
 
-  return recommendations.sort((a, b) => compareStrings(a.tool, b.tool));
+  const fileList = [...knownFiles];
+  const robotics = isRoboticsDomain(root, { files: fileList, domainProfile });
+  if (robotics.active) {
+    const hasPython = fileList.some((rel) => extname(rel).toLowerCase() === ".py");
+    for (const tool of getRoboticsNativeTools({ hasPython })) {
+      add(tool.tool, tool.source, tool.command, tool.reason);
+    }
+  }
+
+  return {
+    tools: recommendations.sort((a, b) => compareStrings(a.tool, b.tool)),
+    robotics,
+  };
 }
 
-export function auditProject(root) {
+export function auditProject(root, { domainProfile = null } = {}) {
   const absRoot = resolve(root);
   let snapshot = readSnapshot(absRoot);
   let scanned = false;
@@ -264,7 +278,7 @@ export function auditProject(root) {
     trapFindings.push(...scanFileForTraps(absRoot, rel));
   }
 
-  const recommendedTools = detectNativeTools(absRoot);
+  const { tools: recommendedTools, robotics } = detectNativeTools(absRoot, knownFiles, { domainProfile });
 
   const bySeverity = { high: 0, medium: 0, info: 0 };
   for (const f of trapFindings) {
@@ -273,6 +287,16 @@ export function auditProject(root) {
   bySeverity.info += orphanCandidates.length;
 
   const hasHighSeverity = bySeverity.high > 0;
+  const roboticsMeta = robotics.active
+    ? {
+        domainProfile: ROBOTICS_DOMAIN_PROFILE,
+        robotics: {
+          active: true,
+          reason: robotics.reason,
+          indicators: robotics.indicators,
+        },
+      }
+    : {};
 
   return {
     ok: true,
@@ -291,6 +315,7 @@ export function auditProject(root) {
     orphanCandidates,
     findings: trapFindings,
     recommendedTools,
+    ...roboticsMeta,
   };
 }
 
