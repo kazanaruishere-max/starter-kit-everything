@@ -9,6 +9,9 @@
   },
   "scripts": {
     "check": "node scripts/ske.mjs check",
-    "init": "node scripts/ske.mjs init"
+    "init": "node scripts/ske.mjs init",
+    "scan": "node scripts/ske.mjs scan",
+    "context": "node scripts/ske.mjs context",
+    "test": "node --test tests/*.test.mjs"
   }
 }

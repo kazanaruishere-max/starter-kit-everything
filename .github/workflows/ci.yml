@@ -22,6 +22,8 @@ jobs:
           fetch-depth: 0
       - name: Run template integrity check (Node core)
         run: node scripts/ske.mjs check
+      - name: Run unit & integration tests (intel)
+        run: npm test
       - name: Install gitleaks (POSIX)
         if: runner.os != 'Windows'
         shell: bash
