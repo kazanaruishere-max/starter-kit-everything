@@ -1,8 +1,8 @@
 // Deterministic secret and hardcoded credential scanner (Node >=18, ESM, zero dependencies).
 // High-signal regex rules with mandatory masking so raw secret values are never emitted.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export const MAX_SCAN_FILE_BYTES = 512 * 1024;
 
@@ -99,25 +99,48 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
   return findings;
 }
 
+function isWithinRoot(basePath, candidatePath) {
+  const rel = relative(basePath, candidatePath);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
 export function scanFilesForSecrets(root, files) {
   const findings = [];
   let scannedFiles = 0;
   let skippedFiles = 0;
+  const resolvedRoot = resolve(root);
+  let realRoot = resolvedRoot;
+  try {
+    realRoot = realpathSync(resolvedRoot);
+  } catch {
+    // Keep resolvedRoot if root itself cannot be resolved.
+  }
 
   for (const rel of files ?? []) {
-    const full = resolve(root, rel);
-    if (!existsSync(full)) {
+    const full = resolve(resolvedRoot, rel);
+    if (!isWithinRoot(resolvedRoot, full) || !existsSync(full)) {
       skippedFiles++;
       continue;
     }
     let stat;
     try {
-      stat = statSync(full);
+      stat = lstatSync(full);
     } catch {
       skippedFiles++;
       continue;
     }
-    if (!stat.isFile() || stat.size > MAX_SCAN_FILE_BYTES) {
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_SCAN_FILE_BYTES) {
+      skippedFiles++;
+      continue;
+    }
+    let realFull;
+    try {
+      realFull = realpathSync(full);
+    } catch {
+      skippedFiles++;
+      continue;
+    }
+    if (!isWithinRoot(realRoot, realFull)) {
       skippedFiles++;
       continue;
     }

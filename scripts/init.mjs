@@ -2,8 +2,8 @@
 // Resolves template sources relative to import.meta.url so it works when invoked
 // from any working directory or via `npx`/global `bin`.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, parse, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -97,6 +97,35 @@ function toPosix(p) {
   return p.split(sep).join("/");
 }
 
+function isInsideDir(baseDir, candidate) {
+  const rel = relative(baseDir, candidate);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+function escapesViaSymlink(targetRoot, destPath) {
+  const realRoot = existsSync(targetRoot) ? realpathSync(targetRoot) : targetRoot;
+  let cur = destPath;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  if (!existsSync(cur)) return false;
+  const realCur = realpathSync(cur);
+  if (realCur !== realRoot && !isInsideDir(realRoot, realCur)) return true;
+  if (existsSync(destPath)) {
+    try {
+      if (lstatSync(destPath).isSymbolicLink()) {
+        const realDest = realpathSync(destPath);
+        if (!isInsideDir(realRoot, realDest)) return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function initProject(targetDir = process.cwd(), options = {}) {
   const preset = options.preset ?? "standard";
   const dryRun = Boolean(options.dryRun);
@@ -138,6 +167,18 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   for (const item of plan) {
     const dest = join(resolvedTarget, ...item.rel.split("/"));
     const rel = toPosix(item.rel);
+    if (escapesViaSymlink(resolvedTarget, dest)) {
+      return {
+        ok: false,
+        error: `Refusing to write '${rel}': path resolves via symlink outside target '${resolvedTarget}'.`,
+        preset,
+        targetDir: resolvedTarget,
+        dryRun,
+        created,
+        skipped,
+        overwritten,
+      };
+    }
     const exists = existsSync(dest);
 
     if (exists && !force) {

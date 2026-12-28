@@ -2,8 +2,8 @@
 // Zero runtime dependencies (Node >= 18, ESM).
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
 export const SKIP_DIRS = new Set([
@@ -151,12 +151,24 @@ export function listRepoFiles(root, { isRepo }) {
   }
   const seen = new Set();
   const out = [];
+  const resolvedRoot = resolve(root);
+  let realRoot = resolvedRoot;
+  try {
+    realRoot = realpathSync(resolvedRoot);
+  } catch {
+    // Keep resolvedRoot if realpath fails.
+  }
   for (const rel of raw) {
     if (seen.has(rel) || isIgnoredPath(rel)) continue;
-    const full = join(root, rel);
+    const full = resolve(resolvedRoot, rel);
+    const relFromRoot = relative(resolvedRoot, full);
+    if (!relFromRoot || relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) continue;
     if (!existsSync(full)) continue;
     try {
-      if (!statSync(full).isFile()) continue;
+      const lstat = lstatSync(full);
+      if (lstat.isSymbolicLink() || !lstat.isFile()) continue;
+      const realRel = relative(realRoot, realpathSync(full));
+      if (!realRel || realRel.startsWith("..") || isAbsolute(realRel)) continue;
     } catch {
       continue;
     }
