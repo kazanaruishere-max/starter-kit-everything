@@ -32,6 +32,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
+          set -euo pipefail
           version=8.30.1
           arch="$(uname -m)"
           case "$RUNNER_OS-$arch" in
@@ -40,8 +41,25 @@ jobs:
             macOS-x86_64) asset="gitleaks_${version}_darwin_x64.tar.gz" ;;
             *) echo "unsupported platform: $RUNNER_OS-$arch" >&2; exit 1 ;;
           esac
+          checksums="gitleaks_${version}_checksums.txt"
           mkdir -p "$RUNNER_TEMP/gl/bin"
-          gh release download "v${version}" --repo gitleaks/gitleaks --pattern "$asset" --dir "$RUNNER_TEMP/gl"
+          gh release download "v${version}" --repo gitleaks/gitleaks --pattern "$asset" --pattern "$checksums" --dir "$RUNNER_TEMP/gl"
+          cd "$RUNNER_TEMP/gl"
+          expected_count="$(awk -v f="$asset" '$2 == f || $2 == "*" f { c++ } END { print c+0 }' "$checksums")"
+          if [ "$expected_count" -ne 1 ]; then
+            echo "checksum entry for $asset missing or ambiguous (count=$expected_count)" >&2
+            exit 1
+          fi
+          expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }' "$checksums")"
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum "$asset" | awk '{ print $1 }')"
+          else
+            actual="$(shasum -a 256 "$asset" | awk '{ print $1 }')"
+          fi
+          if [ "$expected" != "$actual" ]; then
+            echo "checksum mismatch for $asset: expected=$expected actual=$actual" >&2
+            exit 1
+          fi
           tar -xzf "$RUNNER_TEMP/gl/$asset" -C "$RUNNER_TEMP/gl/bin"
           echo "$RUNNER_TEMP/gl/bin" >> "$GITHUB_PATH"
         env:
@@ -50,12 +68,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $version = '8.30.1'
           $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
           $asset = "gitleaks_${version}_windows_${arch}.zip"
+          $checksums = "gitleaks_${version}_checksums.txt"
           $dir = Join-Path $env:RUNNER_TEMP 'gl'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          gh release download "v$version" --repo gitleaks/gitleaks --pattern $asset --dir $dir
+          gh release download "v$version" --repo gitleaks/gitleaks --pattern $asset --pattern $checksums --dir $dir
+          $checksumMatches = @(Get-Content -LiteralPath (Join-Path $dir $checksums) | Where-Object { $_ -match ('^([0-9a-fA-F]{64})\s+\*?' + [regex]::Escape($asset) + '$') })
+          if ($checksumMatches.Count -ne 1) {
+            throw "checksum entry for $asset missing or ambiguous (count=$($checksumMatches.Count))"
+          }
+          $expected = ($checksumMatches[0] -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dir $asset)).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) {
+            throw "checksum mismatch for ${asset}: expected=$expected actual=$actual"
+          }
           Expand-Archive -LiteralPath (Join-Path $dir $asset) -DestinationPath $dir -Force
           $dir | Out-File -FilePath $env:GITHUB_PATH -Append
         env:

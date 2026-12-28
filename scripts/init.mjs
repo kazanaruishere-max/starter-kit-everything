@@ -31,7 +31,11 @@ export function writeFileAtomic(dest, content) {
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.ske-tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   try {
-    writeFileSync(tmp, content, "utf8");
+    if (Buffer.isBuffer(content)) {
+      writeFileSync(tmp, content);
+    } else {
+      writeFileSync(tmp, content, "utf8");
+    }
     renameSync(tmp, dest);
   } catch (err) {
     try {
