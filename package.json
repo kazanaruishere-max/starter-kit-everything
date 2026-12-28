@@ -9,6 +9,7 @@
   },
   "files": [
     "scripts/",
+    "!scripts/intel/benchmark.mjs",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
     "AGENTS.md",
