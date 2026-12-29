@@ -1,4 +1,4 @@
-<!-- ske-generated: adapter=agents-core renderer=agents-core source=templates/core-instructions.json hash=18db4862d9e8be02 -->
+<!-- ske-generated: adapter=agents-core renderer=agents-core source=templates/core-instructions.json hash=e78fc3082f3fc655 -->
 # Agent Entrypoint - Starter Kit Everything (SKE)
 
 Harness-neutral SSOT for agentic CLIs (OpenCode, Claude Code, Codex CLI, Antigravity, omp, generic).
@@ -20,13 +20,15 @@ Harness-neutral SSOT for agentic CLIs (OpenCode, Claude Code, Codex CLI, Antigra
 
 ## Autonomy Boundaries
 - **Auto-run:** Read-only scan/context/impact/audit; draft discovery and task packet after confirmation; deterministic checks and tests.
-- **Human approval required:** Stop and ask human approval—even in IDE/harness auto-approve or YOLO mode—for architecture, `HIGH` items in `DISCOVERY.md`, Tier C/D changes, paid services/secrets/`.env`, merge/deploy/release, and destructive ops (`rm -rf`, `reset --hard`, force-push). Never add `--approve-tier-c` yourself without explicit human confirmation in this session. Note: instruction files cannot forcibly lock auto-approve settings in external IDE/harness runtimes.
+- **Human approval required:** Stop and ask human approval—even in IDE/harness auto-approve or YOLO mode—for architecture, `HIGH` items in `DISCOVERY.md`, Tier C/D changes, paid services/secrets/`.env`, merge/deploy/release, and destructive ops (`rm -rf`, `reset --hard`, force-push). Never add `--approve-tier-c` yourself without explicit human confirmation in this session. Phrase Tier C requests in plain language (e.g., adding CI workflows, critical deps, or sensitive config); only after user approval, run `ske guard --approve-tier-c --approval-note "<summary>"` yourself. Note: instruction files cannot forcibly lock auto-approve settings in external IDE/harness runtimes.
 
 ## Model Guidance (Non-Locking)
 - **Reasoning:** Discovery, two-way brainstorming, architecture planning, critical audit.
 - **Fast/efficient:** Routine `TaskPacket` implementation, docs, light refactors.
 
 ## Core Rules
+- **Human-first voice:** Keep SKE jargon (`D-001`–`D-003`, `TaskPacket`, `baseCommit`, `steered: false`, `ske preflight`, `--approve-tier-c`) internal unless asked; run gates behind the scenes and talk in plain product/engineering terms.
+- **Project Plan gate:** After A/B/C brainstorming, show 1 brief Project Plan card (Goal, Stack, Scope, Non-Goals, profile/pack) and wait for 1 explicit user approval before editing production code.
 - `active_task: null` -> no production edits. Build only inside `allowedPaths` with a real `baseCommit` SHA.
 - Before marking a `TaskPacket` as `verified`, run the relevant project check/build/test suite (not just newly edited tests), verify no regression outside `allowedPaths`, and attach raw output + exit code.
 - Canonical docs are English; reply in operator language. Never commit secrets or push to `main`/`master`; open a PR and stop for human merge.

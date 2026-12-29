@@ -33,36 +33,45 @@
 
 ---
 
-## Quick Start in 3 Steps (Single Central Folder)
+## Quick Start — Copy-Paste to Your AI Agent
 
-You do **not** need to duplicate SKE into every project. Keep SKE once in a central folder and initialize target repos cleanly.
+Paste this into your AI agent (Claude Code, Codex CLI, Gemini CLI, OpenCode, or Antigravity). It sets up SKE once in a single central folder, initializes your project, and starts the guided conversation in plain language.
 
-### 1. Install SKE Once
-
-```bash
-git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything
-cd ~/Tools/starter-kit-everything
-npm link
+```text
+Please install Starter Kit Everything (SKE) for me (note: package.json is still "private": true, not on public npm yet):
+1. Clone https://github.com/kazanaruishere-max/starter-kit-everything.git into ~/Tools/starter-kit-everything (if not already there) and run `npm link`.
+2. In my current project directory, run `ske init --mode local --profile standard` (if this folder is not a git repo yet, run `git init` then `ske sync` before any `git add`).
+3. Do not start coding yet. Ask me what I want to build or change, then propose concise A/B/C options with 1 default and show 1 short Project Plan card for my approval before writing code.
 ```
 
-*(Alternative: download a `.tgz` tarball from a GitHub Release or run `npm pack`, then install globally from that local file.)*
+### Manual Quick Start (3 Steps)
 
-### 2. Initialize Your Project
+If you prefer running the commands yourself:
 
-```bash
-cd /path/to/your-project
-ske init --mode local --profile standard
-```
+1. **Install once (central folder):**
+   ```bash
+   git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
+   ```
+   *(Alternative: install from a local `.tgz` tarball via GitHub Release / `npm pack`.)*
+2. **Initialize your project:**
+   ```bash
+   cd /path/to/your-project && ske init --mode local --profile standard
+   ```
+   If the folder is not a git repo yet, run `git init` then `ske sync` before `git add .` (for `--mode local`). Use `--mode team` to commit shared docs/ADRs while ignoring runtime state (`.ske/`, `.handoff/STATE.md`).
+3. **Describe your goal in 3–4 sentences:** Your agent checks existing code (brownfield) or proposes **A / B / C** options + 1 default (greenfield), shows 1 short **Project Plan** for your approval, and runs SKE checks behind the scenes in plain language.
 
-- **`--mode local` (default):** writes managed SKE entries to `.git/info/exclude`, keeping `.gitignore` untouched and `git status` clean.
-- **`--mode team`:** keeps runtime state (`.ske/`, `.handoff/STATE.md`) ignored while allowing `AGENTS.md`, ADRs, diagrams, and installed team packs/profiles to be committed and shared.
+---
 
-### 3. Talk to Your AI Agent
+## Verification & Current Status (`v0.2.0`)
 
-Write 3–4 sentences describing what you want to build (or change). Your agent handles the workflow:
-- **Brownfield (existing code):** runs `ske scan` (and `ske adopt` when fitting) *before* asking questions already answered by the codebase.
-- **Greenfield (new project):** proposes concise **A / B / C** options (with 1 default) for `HIGH` decisions plus recommended domain profile / skill packs, then waits for your approval.
-- After approval, the agent writes `.handoff/DISCOVERY.md` / `TaskPacket` JSON and operates `ske preflight`, `ske check`, `ske guard`, `ske secret-scan`, and `ske audit`.
+| Area | Status | Notes |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main`) |
+| Automated Test Suite | `PASS` | `143 / 143` tests passing (`npm test` / `node --test tests/*.test.mjs`) |
+| Always-Loaded Token Budget | `PASS` | `~1792 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
+| Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
+| LLM Token-Savings Benchmark | `UNVERIFIED` | Use [`docs/project/token-log-template.md`](docs/project/token-log-template.md) for honest manual A/B logging |
 
 ---
 

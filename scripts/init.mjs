@@ -300,15 +300,18 @@ function toPosix(p) {
   return p.split(sep).join("/");
 }
 
-function detectBaseCommitHint(targetDir) {
+function detectBaseCommitHint(targetDir, mode = "local") {
   if (!existsSync(targetDir)) return null;
   const inRepo = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: targetDir, encoding: "utf8" });
   if (inRepo.status !== 0 || inRepo.stdout.trim() !== "true") {
-    return "Not a git repo yet. TaskPacket and ske guard (especially standard/robotics) require at least 1 baseline commit (baseCommit) and a feature branch before editing code (e.g. git init && git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>).";
+    if (mode === "local") {
+      return "Not a git repo yet. Run `git init` then `ske sync` (to move `.ske/state/exclude-pending.json` into `.git/info/exclude`) before `git add .`, initial commit, and `git checkout -b feat/<name>`.";
+    }
+    return "Not a git repo yet. Create a baseline commit (`baseCommit`) and a feature branch before editing code (e.g. `git init && git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>`).";
   }
   const hasHead = spawnSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: targetDir, encoding: "utf8" });
   if (hasHead.status !== 0) {
-    return "Git repo has no HEAD commit yet. TaskPacket and ske guard (especially standard/robotics) require at least 1 baseline commit (baseCommit) and a feature branch before editing code (e.g. git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>).";
+    return "Git repo has no HEAD commit yet. Create a baseline commit (`baseCommit`) and a feature branch before editing code (e.g. `git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>`).";
   }
   return null;
 }
@@ -605,7 +608,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   }
 
   const hints = [];
-  const baseCommitHint = detectBaseCommitHint(resolvedTarget);
+  const baseCommitHint = detectBaseCommitHint(resolvedTarget, mode);
   if (baseCommitHint) hints.push(baseCommitHint);
 
   return {
