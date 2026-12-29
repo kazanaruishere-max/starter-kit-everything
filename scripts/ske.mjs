@@ -18,7 +18,8 @@ import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
-import { initProject, formatInitReport, getRequiredProjectFiles, VALID_PRESETS, writeFileAtomic } from "./init.mjs";
+import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, sha256Content, VALID_MODES, VALID_PRESETS, writeFileAtomic } from "./init.mjs";
+import { inspectManagedExclude, readPendingExclude, syncPendingExclude, writeManagedExclude } from "./exclude.mjs";
 import { prepareRelease } from "./release-prep.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
@@ -498,16 +499,110 @@ function testTemplateFence(root, errs) {
   errs.bump();
 }
 
-// ---- config schema (T6) --------------------------------------------------
+// ---- config schema (T6 / BUG-02 unified validator) -----------------------
 
-const CONFIG_ENUMS = {
-  profile: ["mvp", "production"],
-  "language.canonical": ["en"],
-  version: [1],
-};
+const CONFIG_SCHEMA_REL = "docs/schemas/ske.config.schema.json";
 
-function getPath(obj, dotted) {
-  return dotted.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+function loadConfigSchema(root) {
+  const localPath = join(root, ...CONFIG_SCHEMA_REL.split("/"));
+  const pkgPath = join(SKE_PACKAGE_ROOT, ...CONFIG_SCHEMA_REL.split("/"));
+  const schemaPath = existsSync(localPath) ? localPath : pkgPath;
+  if (!existsSync(schemaPath)) return null;
+  try {
+    return JSON.parse(readFileSync(schemaPath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function validateValueAgainstSchema(value, schema, pathLabel, errors) {
+  if (!schema || typeof schema !== "object") return;
+  if ("const" in schema) {
+    if (value !== schema.const) {
+      errors.push(`${pathLabel} must be ${JSON.stringify(schema.const)} (got ${JSON.stringify(value)})`);
+    }
+    return;
+  }
+  if (Array.isArray(schema.enum)) {
+    if (!schema.enum.includes(value)) {
+      errors.push(`${pathLabel} must be one of [${schema.enum.join(", ")}] (got ${JSON.stringify(value)})`);
+    }
+    return;
+  }
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actualType = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    const isInt = actualType === "number" && Number.isInteger(value);
+    const typeOk = types.some((t) => (t === "integer" ? isInt : t === actualType));
+    if (!typeOk) {
+      errors.push(`${pathLabel} must be ${types.join("|")} (got ${actualType})`);
+      return;
+    }
+  }
+  if (typeof value === "string" && Number.isInteger(schema.minLength) && value.length < schema.minLength) {
+    errors.push(`${pathLabel} must have length >= ${schema.minLength}`);
+  }
+  if (typeof value === "number") {
+    if (Number.isFinite(schema.minimum) && value < schema.minimum) {
+      errors.push(`${pathLabel} must be >= ${schema.minimum} (got ${value})`);
+    }
+    if (Number.isFinite(schema.maximum) && value > schema.maximum) {
+      errors.push(`${pathLabel} must be <= ${schema.maximum} (got ${value})`);
+    }
+  }
+  if (Array.isArray(value)) {
+    if (Number.isInteger(schema.minItems) && value.length < schema.minItems) {
+      errors.push(`${pathLabel} must contain at least ${schema.minItems} item(s)`);
+    }
+    if (schema.items) {
+      value.forEach((item, idx) => validateValueAgainstSchema(item, schema.items, `${pathLabel}[${idx}]`, errors));
+    }
+    return;
+  }
+  if (value && typeof value === "object") {
+    const props = schema.properties ?? {};
+    for (const req of schema.required ?? []) {
+      if (!(req in value)) {
+        errors.push(`${pathLabel} missing required property '${req}'`);
+      }
+    }
+    for (const [k, v] of Object.entries(value)) {
+      if (k === "$schema") continue;
+      if (Object.prototype.hasOwnProperty.call(props, k)) {
+        validateValueAgainstSchema(v, props[k], `${pathLabel}.${k}`, errors);
+      } else if (schema.additionalProperties === false) {
+        errors.push(`${pathLabel} has unexpected property '${k}'`);
+      } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
+        validateValueAgainstSchema(v, schema.additionalProperties, `${pathLabel}.${k}`, errors);
+      }
+    }
+  }
+}
+
+export function validateConfigAgainstSchema(cfg, root, { mode = "template" } = {}) {
+  const errors = [];
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+    return ["ske.config.json must be a JSON object"];
+  }
+  const schema = loadConfigSchema(root);
+  if (!schema) {
+    errors.push(`Missing config schema: ${CONFIG_SCHEMA_REL}`);
+    return errors;
+  }
+  // Allow minimal v0.1 starter configs in project mode when optional v0.2 sections aren't present yet,
+  // while still validating every property that IS present against the single schema SSOT.
+  const effectiveSchema = mode === "project"
+    ? { ...schema, required: ["version", "profile", "preset"] }
+    : schema;
+  validateValueAgainstSchema(cfg, effectiveSchema, "ske.config.json", errors);
+
+  if (cfg.steered) {
+    const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
+    if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) {
+      errors.push("ske.config.json steered=true requires a stack ADR");
+    }
+  }
+  return errors;
 }
 
 function testConfigSchema(root, errs) {
@@ -515,20 +610,10 @@ function testConfigSchema(root, errs) {
   if (text == null) return;
   let cfg;
   try { cfg = JSON.parse(text); } catch { errs.add("Invalid JSON in ske.config.json"); return; }
-  for (const [dotted, allowed] of Object.entries(CONFIG_ENUMS)) {
-    const v = getPath(cfg, dotted);
-    if (!allowed.includes(v)) errs.add(`ske.config.json '${dotted}' must be one of [${allowed.join(", ")}] (got ${JSON.stringify(v)})`);
+  for (const e of validateConfigAgainstSchema(cfg, root, { mode: "template" })) {
+    errs.add(e);
   }
-  const b = cfg.budget ?? {};
-  for (const [k, v] of Object.entries(b)) {
-    if (!Number.isInteger(v) || v <= 0) errs.add(`ske.config.json budget.${k} must be a positive integer (got ${JSON.stringify(v)})`);
-  }
-  if (!Array.isArray(cfg.upgrade?.operatorOwned)) errs.add("ske.config.json upgrade.operatorOwned must be an array");
-  if (cfg.steered) {
-    const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
-    if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) errs.add("ske.config.json steered=true requires a stack ADR");
-  }
-  console.log(`config: profile=${cfg.profile} preset=${cfg.preset} steered=${cfg.steered}`);
+  console.log(`config: profile=${cfg.profile} preset=${cfg.preset} mode=${cfg.mode ?? "unset"} steered=${cfg.steered}`);
   errs.bump();
 }
 
@@ -602,12 +687,152 @@ function getLocalDirtySet(root) {
   return dirty;
 }
 
+function runManifestUpgrade(root, manifestPath, dryRun, { force = false, skeRoot = SKE_PACKAGE_ROOT } = {}) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (e) {
+    console.error(`upgrade: invalid JSON in ${MANIFEST_REL}: ${e.message}`);
+    return 2;
+  }
+  if (!manifest || typeof manifest !== "object" || typeof manifest.files !== "object" || manifest.files === null) {
+    console.error(`upgrade: corrupt ${MANIFEST_REL} (missing 'files' object). Re-run 'ske init --force' to regenerate.`);
+    return 2;
+  }
+
+  const cfg = loadConfig(root);
+  const ownedPatterns = Array.isArray(cfg.upgrade?.operatorOwned) ? cfg.upgrade.operatorOwned : [];
+  const preset = VALID_PRESETS.includes(manifest.preset) ? manifest.preset : (VALID_PRESETS.includes(cfg.preset) ? cfg.preset : "standard");
+  const mode = VALID_MODES.includes(manifest.mode) ? manifest.mode : (VALID_MODES.includes(cfg.mode) ? cfg.mode : "local");
+  const targetPkgVersion = readPackageVersion(skeRoot);
+
+  const candidates = new Map();
+  for (const [rel, meta] of Object.entries(manifest.files)) {
+    candidates.set(toPosix(rel), {
+      ownership: meta?.ownership ?? getFileOwnership(rel),
+      prevHash: typeof meta?.sha256 === "string" ? meta.sha256 : null,
+      templateRel: meta?.templateRel !== undefined ? meta.templateRel : null,
+    });
+  }
+  // Ensure newly required managed files for the active preset are considered.
+  for (const rel of getRequiredProjectFiles(preset)) {
+    if (!candidates.has(rel)) {
+      const defaultTpl = rel === ".handoff/DISCOVERY.md" ? "docs/project/discovery-template.md"
+        : (rel === "ske.config.json" || rel === ".handoff/STATE.md") ? null
+          : rel;
+      candidates.set(rel, {
+        ownership: getFileOwnership(rel),
+        prevHash: null,
+        templateRel: defaultTpl,
+      });
+    }
+  }
+
+  const toUpdate = [];
+  const skippedOwned = [];
+  const skippedLocalEdit = [];
+  const skippedUnsafe = [];
+  const unchanged = [];
+  const nextFiles = { ...manifest.files };
+
+  for (const [rel, info] of candidates.entries()) {
+    if (!isPathSafeInRoot(root, rel)) {
+      skippedUnsafe.push(rel);
+      continue;
+    }
+    if (info.ownership === "operator-owned" || isOperatorOwned(rel, ownedPatterns)) {
+      skippedOwned.push(rel);
+      continue;
+    }
+    const tplRel = info.templateRel;
+    if (!tplRel) continue;
+    const tplFull = join(skeRoot, ...tplRel.split("/"));
+    if (!existsSync(tplFull)) continue;
+    const tplContent = readFileSync(tplFull);
+    const tplHash = sha256Content(tplContent);
+
+    const localFull = join(root, ...rel.split("/"));
+    const localExists = existsSync(localFull);
+    if (localExists) {
+      const localHash = sha256Content(readFileSync(localFull));
+      if (localHash === tplHash) {
+        unchanged.push(rel);
+        nextFiles[rel] = { sha256: tplHash, ownership: "ske-managed", templateRel: tplRel };
+        continue;
+      }
+      if (info.prevHash && localHash !== info.prevHash && !force) {
+        skippedLocalEdit.push(rel);
+        continue;
+      }
+    }
+    toUpdate.push({ rel, tplRel, tplContent, tplHash, isNew: !localExists });
+  }
+
+  console.log(`upgrade (manifest): v${manifest.skeVersion ?? "unknown"} -> v${targetPkgVersion} (mode=${mode}, preset=${preset})`);
+  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
+  for (const f of skippedLocalEdit) console.log(`  SKIP (local-edit-skipped, use --force to overwrite): ${f}`);
+  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
+  for (const item of toUpdate) {
+    const verb = dryRun ? (item.isNew ? "WOULD ADD" : "WOULD UPDATE") : (item.isNew ? "ADD" : "UPDATE");
+    console.log(`  ${verb}: ${item.rel}`);
+  }
+  if (toUpdate.length === 0 && skippedLocalEdit.length === 0) {
+    console.log(`upgrade: up to date (${unchanged.length} managed file(s) unchanged).`);
+  }
+
+  if (!dryRun) {
+    const prevManagedKeys = Object.keys(manifest.files).sort().join("|");
+    for (const item of toUpdate) {
+      writeFileAtomic(join(root, ...item.rel.split("/")), item.tplContent);
+      nextFiles[item.rel] = { sha256: item.tplHash, ownership: "ske-managed", templateRel: item.tplRel };
+    }
+    const nextManifest = {
+      ...manifest,
+      version: 1,
+      skeVersion: targetPkgVersion,
+      mode,
+      preset,
+      updatedAt: new Date().toISOString(),
+      files: nextFiles,
+    };
+    writeFileAtomic(manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`);
+
+    const nextManagedKeys = Object.keys(nextFiles).sort().join("|");
+    if (mode === "local" && (prevManagedKeys !== nextManagedKeys || toUpdate.some((i) => i.isNew))) {
+      const includeClaudeMd = "CLAUDE.md" in nextFiles || existsSync(join(root, "CLAUDE.md"));
+      const excludeRes = writeManagedExclude(root, computeExcludeEntries(preset, { includeClaudeMd }), { dryRun: false });
+      if (!excludeRes.ok) {
+        console.error(`upgrade: WARNING could not update .git/info/exclude: ${excludeRes.error}`);
+      } else if (excludeRes.warning) {
+        console.log(`upgrade: WARNING ${excludeRes.warning}`);
+      }
+    }
+
+    if (skippedLocalEdit.length > 0) {
+      console.error(`upgrade: incomplete (${skippedLocalEdit.length} local-edit-skipped conflict(s)). Review or re-run with --apply --force.`);
+      return 1;
+    }
+    console.log(`upgrade: done (updated=${toUpdate.length}, unchanged=${unchanged.length}, skipped-owned=${skippedOwned.length}). Run 'ske check' to verify.`);
+  } else {
+    console.log(`upgrade: dry run only${skippedLocalEdit.length ? ` (${skippedLocalEdit.length} local-edit-skipped conflict(s) detected)` : ""} (add --apply to write).`);
+  }
+  return 0;
+}
+
 function runUpgrade(root, dryRun, { force = false } = {}) {
+  const manifestPath = join(root, ...MANIFEST_REL.split("/"));
+  if (existsSync(manifestPath)) {
+    return runManifestUpgrade(root, manifestPath, dryRun, { force });
+  }
   const cfg = loadConfig(root);
   const ref = cfg.upgrade.sourceRef || "upstream/main";
   const owned = cfg.upgrade.operatorOwned || [];
   const source = gitOut(["rev-parse", "--verify", ref], root);
-  if (source == null) { console.error(`upgrade: ref '${ref}' not found. Fetch it first (git fetch upstream).`); return 2; }
+  if (source == null) {
+    console.error(`upgrade: no ${MANIFEST_REL} found and git ref '${ref}' is unavailable.`);
+    console.error("Fix: for initialized projects run 'ske init --force' to create a managed manifest, or fetch upstream first (git fetch upstream).");
+    return 2;
+  }
   const sourceSha = source.trim();
   const changed = gitOut(["diff", "--name-only", "-z", "HEAD", sourceSha], root);
   if (changed == null) { console.error("upgrade: git diff failed (is this a git repo?)"); return 2; }
@@ -766,12 +991,12 @@ function detectCheckMode(root) {
   return "template";
 }
 
-function runProjectCheck(root, errs) {
+function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   const cfgPath = join(root, "ske.config.json");
   if (!existsSync(cfgPath)) {
     errs.add("Missing required file: ske.config.json");
     console.log(`check: mode=project preset=unknown root=${root}`);
-    return { preset: "standard" };
+    return { preset: "standard", warnings };
   }
 
   let cfg;
@@ -780,25 +1005,16 @@ function runProjectCheck(root, errs) {
   } catch (e) {
     errs.add(`Invalid JSON in ske.config.json: ${e.message}`);
     console.log(`check: mode=project preset=unknown root=${root}`);
-    return { preset: "standard" };
+    return { preset: "standard", warnings };
   }
   errs.bump();
 
   const preset = typeof cfg?.preset === "string" ? cfg.preset : "";
-  if (cfg?.version !== 1) {
-    errs.add(`ske.config.json 'version' must be 1 (got ${JSON.stringify(cfg?.version)})`);
-  }
-  if (!["mvp", "production"].includes(cfg?.profile)) {
-    errs.add(`ske.config.json 'profile' must be one of [mvp, production] (got ${JSON.stringify(cfg?.profile)})`);
+  for (const e of validateConfigAgainstSchema(cfg, root, { mode: "project" })) {
+    errs.add(e);
   }
   if (!VALID_PRESETS.includes(preset)) {
     errs.add(`ske.config.json 'preset' must be one of [${VALID_PRESETS.join(", ")}] (got ${JSON.stringify(cfg?.preset)})`);
-  }
-  if (cfg?.domainProfile !== undefined && !["default", "robotics"].includes(cfg.domainProfile)) {
-    errs.add(`ske.config.json 'domainProfile' must be one of [default, robotics] (got ${JSON.stringify(cfg.domainProfile)})`);
-  }
-  if (cfg?.features !== undefined && (typeof cfg.features !== "object" || cfg.features === null || Array.isArray(cfg.features))) {
-    errs.add("ske.config.json 'features' must be an object");
   }
   errs.bump();
 
@@ -828,15 +1044,33 @@ function runProjectCheck(root, errs) {
     errs.bump();
   }
 
-  console.log(`check: mode=project preset=${preset || "unknown"} root=${root}`);
-  return { preset: VALID_PRESETS.includes(preset) ? preset : "standard" };
+  const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
+  if (artifactMode === "local") {
+    const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
+    const expected = computeExcludeEntries(VALID_PRESETS.includes(preset) ? preset : "standard", { includeClaudeMd });
+    const excl = inspectManagedExclude(root, expected);
+    if (!excl.ok) {
+      errs.add(excl.error);
+    } else if (excl.warning) {
+      if (strict) {
+        errs.add(excl.warning);
+      } else {
+        warnings.push(excl.warning);
+        console.log(`WARNING: ${excl.warning}`);
+      }
+    }
+    errs.bump();
+  }
+
+  console.log(`check: mode=project preset=${preset || "unknown"} artifactMode=${artifactMode ?? "unset"} root=${root}`);
+  return { preset: VALID_PRESETS.includes(preset) ? preset : "standard", warnings };
 }
 
-function runCheck(root, { mode = null, asJson = false } = {}) {
+function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
   const emit = (msg) => { if (!asJson) console.log(msg); };
   if (!existsSync(root)) {
     if (asJson) {
-      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target directory does not exist: ${root}`] }, null, 2));
+      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target directory does not exist: ${root}`], warnings: [] }, null, 2));
     } else {
       console.error(`check ERROR: target directory does not exist: ${root}`);
       console.error("Fix: pass an existing directory path (e.g. ske check ./my-project) or run 'ske init ./my-project' first.");
@@ -846,7 +1080,7 @@ function runCheck(root, { mode = null, asJson = false } = {}) {
   try {
     if (!statSync(root).isDirectory()) {
       if (asJson) {
-        console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target path is not a directory: ${root}`] }, null, 2));
+        console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target path is not a directory: ${root}`], warnings: [] }, null, 2));
       } else {
         console.error(`check ERROR: target path is not a directory: ${root}`);
         console.error("Fix: pass a directory path (e.g. ske check ./my-project).");
@@ -855,7 +1089,7 @@ function runCheck(root, { mode = null, asJson = false } = {}) {
     }
   } catch (err) {
     if (asJson) {
-      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`cannot access '${root}': ${err.message}`] }, null, 2));
+      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`cannot access '${root}': ${err.message}`], warnings: [] }, null, 2));
     } else {
       console.error(`check ERROR: cannot access '${root}': ${err.message}`);
     }
@@ -864,15 +1098,16 @@ function runCheck(root, { mode = null, asJson = false } = {}) {
 
   const effectiveMode = mode || detectCheckMode(root);
   const errs = new Errors();
+  const warnings = [];
   const origLog = console.log;
   if (asJson) console.log = () => {};
   try {
     if (effectiveMode === "project") {
-      const { preset } = runProjectCheck(root, errs);
+      const { preset } = runProjectCheck(root, errs, { strict, warnings });
       console.log = origLog;
       if (errs.list.length > 0) {
         if (asJson) {
-          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list }, null, 2));
+          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list, warnings }, null, 2));
         } else {
           for (const e of errs.list) console.log(`ERROR: ${e}`);
           console.log(`Fix: re-run 'ske init "${root}" --preset ${preset}' to restore missing starter files (existing files are preserved).`);
@@ -881,9 +1116,9 @@ function runCheck(root, { mode = null, asJson = false } = {}) {
         return 1;
       }
       if (asJson) {
-        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [] }, null, 2));
+        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [], warnings }, null, 2));
       } else {
-        console.log(`SKE check OK: ${errs.count} checks passed`);
+        console.log(`SKE check OK: ${errs.count} checks passed${warnings.length ? ` (${warnings.length} warning(s))` : ""}`);
       }
       return 0;
     }
@@ -1049,6 +1284,8 @@ function runHooks(root, install) {
 function parseInitArgs(args) {
   let preset = "standard";
   let presetError = null;
+  let mode = "local";
+  let modeError = null;
   const consumed = new Set();
 
   for (let i = 0; i < args.length; i += 1) {
@@ -1066,6 +1303,19 @@ function parseInitArgs(args) {
     } else if (a.startsWith("--preset=")) {
       preset = a.slice("--preset=".length);
       consumed.add(i);
+    } else if (a === "--mode") {
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        modeError = "Missing value for --mode. Valid modes: local, team.";
+        consumed.add(i);
+      } else {
+        mode = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--mode=")) {
+      mode = a.slice("--mode=".length);
+      consumed.add(i);
     }
   }
 
@@ -1074,36 +1324,44 @@ function parseInitArgs(args) {
     targetDir: positional ? resolve(positional) : process.cwd(),
     preset,
     presetError,
+    mode,
+    modeError,
     dryRun: args.includes("--dry-run"),
     force: args.includes("--force"),
+    cleanExclude: args.includes("--clean-exclude"),
     asJson: args.includes("--json"),
   };
 }
 
 function runInit(args) {
   const parsed = parseInitArgs(args);
-  if (parsed.presetError) {
+  const argErr = parsed.presetError || parsed.modeError;
+  if (argErr) {
     if (parsed.asJson) {
       console.log(JSON.stringify({
         ok: false,
-        error: parsed.presetError,
+        error: argErr,
         preset: parsed.preset,
+        mode: parsed.mode,
         targetDir: parsed.targetDir,
         dryRun: parsed.dryRun,
         created: [],
         skipped: [],
         overwritten: [],
+        warnings: [],
       }, null, 2));
     } else {
-      console.error(`init ERROR: ${parsed.presetError}`);
+      console.error(`init ERROR: ${argErr}`);
     }
     return 1;
   }
 
   const result = initProject(parsed.targetDir, {
     preset: parsed.preset,
+    mode: parsed.mode,
     dryRun: parsed.dryRun,
     force: parsed.force,
+    cleanExclude: parsed.cleanExclude,
   });
 
   if (parsed.asJson) {
@@ -1116,12 +1374,32 @@ function runInit(args) {
   return result.ok ? 0 : 1;
 }
 
-// ---- sync (ADR-007) -------------------------------------------------------
+// ---- sync (ADR-007 + pending local exclude) -------------------------------
 
 function runSync(root, { dryRun = false, force = false } = {}) {
+  let pendingSynced = false;
+  if (readPendingExclude(root)) {
+    const pRes = syncPendingExclude(root, { dryRun });
+    if (!pRes.ok) {
+      console.error(`sync: exclude error: ${pRes.error}`);
+      return 1;
+    }
+    if (pRes.applied) {
+      pendingSynced = true;
+      const modeLabel = dryRun ? " (dry-run)" : "";
+      console.log(`sync${modeLabel}: applied ${pRes.entries.length} pending exclude entry/entries -> ${pRes.excludePath}`);
+    } else if (pRes.warning) {
+      console.log(`sync: WARNING ${pRes.warning}`);
+    }
+  }
+
   let canonical;
   try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
-  if (Object.keys(canonical).length === 0) { console.error(`sync: no skills found under ${SKILLS_ROOT}`); return 1; }
+  if (Object.keys(canonical).length === 0) {
+    if (pendingSynced) return 0;
+    console.error(`sync: no skills found under ${SKILLS_ROOT}`);
+    return 1;
+  }
   let totalConflicts = 0;
   for (const target of GENERATED_SKILL_TARGETS) {
     const destDir = join(root, target.dir);
@@ -1244,23 +1522,25 @@ const HELP_TEXT = {
     "Run 'ske <command> --help' for command-specific options.",
   ].join("\n"),
   check: [
-    "Usage: ske check [root] [--root <dir>] [--mode <template|project>] [--json]",
+    "Usage: ske check [root] [--root <dir>] [--mode <template|project>] [--strict] [--json]",
     "",
     "Auto-detects 'project' mode for initialized repos and 'template' mode for the full SKE repo.",
     "",
     "Examples:",
     "  ske check",
     "  ske check ./my-app",
-    "  ske check --root ./my-app --mode project --json",
+    "  ske check --root ./my-app --mode project --strict --json",
   ].join("\n"),
   init: [
-    "Usage: ske init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]",
+    "Usage: ske init [targetDir] [--preset <minimal|standard|robotics>] [--mode <local|team>] [--dry-run] [--force] [--clean-exclude] [--json]",
     "",
     "Initializes starter files without overwriting existing files unless --force is passed.",
+    "Default --mode local keeps SKE artifacts in .git/info/exclude without touching .gitignore.",
     "",
     "Examples:",
     "  ske init ./my-app --preset standard",
-    "  ske init ./my-app --preset minimal --dry-run",
+    "  ske init ./my-app --preset standard --mode team",
+    "  ske init ./my-app --clean-exclude",
   ].join("\n"),
   guard: [
     "Usage: ske guard --packet <path-to-packet.json> [--root <dir>] [--base <commit>] [--domain <profile>] [--approve-tier-c] [--allow-protected-branch] [--json]",
@@ -1708,7 +1988,7 @@ function main(argv) {
       console.error(`check ERROR: ${rootRes.error}`);
       return 2;
     }
-    return runCheck(rootRes.root, { mode: modeOpt.value, asJson: rest.includes("--json") });
+    return runCheck(rootRes.root, { mode: modeOpt.value, asJson: rest.includes("--json"), strict: rest.includes("--strict") });
   }
   if (cmd === "sync") {
     const rootRes = extractRootArg(rest, cwdRoot);

@@ -13,6 +13,7 @@
     "!scripts/intel/benchmark.mjs",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
+    "docs/schemas/ske.config.schema.json",
     "AGENTS.md",
     "VERIFY.md",
     "README.md",
