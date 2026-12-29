@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "auth-better-auth",
+  "kind": "project-profile",
+  "description": "Version-agnostic architecture and security checklist for Better Auth integration (sessions, CSRF, Tier D secrets, migrations).",
+  "targetFiles": [
+    {
+      "path": "docs/profiles/auth-better-auth.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/project-profiles/auth-better-auth/PROFILE.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/project-profiles.json"]
+  }
+}

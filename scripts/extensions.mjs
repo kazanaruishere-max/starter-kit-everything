@@ -18,14 +18,26 @@ import {
 
 export const SKILL_PACKS_CATALOG_REL = "docs/registry/skill-packs.json";
 export const SKILL_PACK_MANIFESTS_DIR_REL = "scripts/adapters/manifests/packs";
+export const PROJECT_PROFILES_CATALOG_REL = "docs/registry/project-profiles.json";
+export const PROJECT_PROFILE_MANIFESTS_DIR_REL = "scripts/adapters/manifests/profiles";
 export const EXTENSIONS_STATE_REL = ".ske/state/extensions.json";
 
+export const VALID_EXTENSION_KINDS = Object.freeze(["skill-pack", "project-profile", "all"]);
 export const VALID_PACK_CATEGORIES = Object.freeze([
   "quality",
   "engineering",
   "security",
   "product",
   "ecosystem",
+]);
+export const VALID_PROFILE_CATEGORIES = Object.freeze([
+  "deploy",
+  "domain",
+  "auth",
+]);
+export const VALID_ALL_CATEGORIES = Object.freeze([
+  ...VALID_PACK_CATEGORIES,
+  ...VALID_PROFILE_CATEGORIES,
 ]);
 export const VALID_INSTALL_MODES = Object.freeze(["local-skill", "external-guide"]);
 export const VALID_VERIFICATION_STATUSES = Object.freeze([
@@ -226,6 +238,177 @@ export function validateSkillPackCatalog(skeRoot = SKE_PACKAGE_ROOT) {
   return { ok: errors.length === 0, count: catalogRes.packs.length, errors };
 }
 
+export function loadProjectProfileCatalog(skeRoot = SKE_PACKAGE_ROOT) {
+  const catalogPath = join(resolve(skeRoot), ...PROJECT_PROFILES_CATALOG_REL.split("/"));
+  if (!existsSync(catalogPath)) {
+    return { ok: false, catalog: null, profiles: [], errors: [`Missing project-profile catalog: ${PROJECT_PROFILES_CATALOG_REL}`] };
+  }
+  const parsed = readJsonFile(catalogPath);
+  if (!parsed.ok) {
+    return { ok: false, catalog: null, profiles: [], errors: [`Invalid JSON in ${PROJECT_PROFILES_CATALOG_REL}: ${parsed.error}`] };
+  }
+  const data = parsed.data;
+  if (!data || typeof data !== "object" || !Array.isArray(data.profiles)) {
+    return { ok: false, catalog: null, profiles: [], errors: [`${PROJECT_PROFILES_CATALOG_REL} must be a JSON object with a 'profiles' array`] };
+  }
+  return { ok: true, catalog: data, profiles: data.profiles, errors: [] };
+}
+
+export function loadProjectProfileManifests(skeRoot = SKE_PACKAGE_ROOT) {
+  const root = resolve(skeRoot);
+  const dir = join(root, ...PROJECT_PROFILE_MANIFESTS_DIR_REL.split("/"));
+  if (!existsSync(dir)) {
+    return { ok: false, manifests: [], errors: [`Missing project-profile manifests directory: ${PROJECT_PROFILE_MANIFESTS_DIR_REL}`] };
+  }
+  const entries = readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(".json"))
+    .map((e) => e.name)
+    .sort();
+
+  const manifests = [];
+  const errors = [];
+  const seenIds = new Set();
+
+  for (const name of entries) {
+    const rel = `${PROJECT_PROFILE_MANIFESTS_DIR_REL}/${name}`;
+    const parsed = readJsonFile(join(dir, name));
+    if (!parsed.ok) {
+      errors.push(`Invalid JSON in ${rel}: ${parsed.error}`);
+      continue;
+    }
+    const validationErrors = validateAdapterManifest(parsed.data, root, rel);
+    if (validationErrors.length > 0) {
+      errors.push(...validationErrors);
+      continue;
+    }
+    if (parsed.data.kind !== "project-profile") {
+      errors.push(`${rel} must have kind="project-profile" (got ${JSON.stringify(parsed.data.kind)})`);
+      continue;
+    }
+    if (seenIds.has(parsed.data.id)) {
+      errors.push(`Duplicate project-profile manifest id '${parsed.data.id}' in ${rel}`);
+      continue;
+    }
+    seenIds.add(parsed.data.id);
+    manifests.push({ rel, manifest: parsed.data });
+  }
+
+  return { ok: errors.length === 0, manifests, errors };
+}
+
+export function validateProjectProfileCatalog(skeRoot = SKE_PACKAGE_ROOT) {
+  const root = resolve(skeRoot);
+  const errors = [];
+  const catalogRes = loadProjectProfileCatalog(root);
+  if (!catalogRes.ok) return { ok: false, count: 0, errors: catalogRes.errors };
+
+  const manifestRes = loadProjectProfileManifests(root);
+  errors.push(...manifestRes.errors);
+  const manifestById = new Map(manifestRes.manifests.map((m) => [m.manifest.id, m]));
+
+  const seenIds = new Set();
+  for (const [idx, profile] of catalogRes.profiles.entries()) {
+    const label = `${PROJECT_PROFILES_CATALOG_REL}.profiles[${idx}]`;
+    if (!profile || typeof profile !== "object") {
+      errors.push(`${label} must be an object`);
+      continue;
+    }
+    if (!isValidPackId(profile.id)) {
+      errors.push(`${label}.id must be kebab-case matching ${PACK_ID_RE} (got ${JSON.stringify(profile.id)})`);
+      continue;
+    }
+    if (seenIds.has(profile.id)) {
+      errors.push(`${label}.id '${profile.id}' is duplicated`);
+      continue;
+    }
+    seenIds.add(profile.id);
+
+    if (profile.kind !== "project-profile") errors.push(`${label}.kind must be 'project-profile'`);
+    if (typeof profile.version !== "string" || !profile.version.trim()) errors.push(`${label}.version must be a non-empty string`);
+    if (!VALID_PROFILE_CATEGORIES.includes(profile.category)) {
+      errors.push(`${label}.category must be one of [${VALID_PROFILE_CATEGORIES.join(", ")}]`);
+    }
+    if (typeof profile.summary !== "string" || !profile.summary.trim()) errors.push(`${label}.summary must be a non-empty string`);
+    if (!VALID_INSTALL_MODES.includes(profile.installMode)) {
+      errors.push(`${label}.installMode must be one of [${VALID_INSTALL_MODES.join(", ")}]`);
+    }
+    if (!Array.isArray(profile.recommendedProfiles) || profile.recommendedProfiles.some((p) => !VALID_PROFILES.includes(p))) {
+      errors.push(`${label}.recommendedProfiles must be an array of [${VALID_PROFILES.join(", ")}]`);
+    }
+    if (!VALID_VERIFICATION_STATUSES.includes(profile.verificationStatus)) {
+      errors.push(`${label}.verificationStatus must be one of [${VALID_VERIFICATION_STATUSES.join(", ")}]`);
+    }
+    if (profile.verificationStatus === "external-reference") {
+      if (typeof profile.sourceUrl !== "string" || !/^https?:\/\/\S+/.test(profile.sourceUrl)) {
+        errors.push(`${label}.sourceUrl must be an http(s) URL when verificationStatus is 'external-reference'`);
+      }
+    } else if (profile.sourceUrl !== null) {
+      errors.push(`${label}.sourceUrl must be null when verificationStatus is '${profile.verificationStatus}'`);
+    }
+
+    const mEntry = manifestById.get(profile.id);
+    if (!mEntry) {
+      errors.push(`${label} ('${profile.id}') has no matching manifest in ${PROJECT_PROFILE_MANIFESTS_DIR_REL}`);
+    } else {
+      if (profile.manifestRef !== mEntry.rel) {
+        errors.push(`${label}.manifestRef expected '${mEntry.rel}' (got ${JSON.stringify(profile.manifestRef)})`);
+      }
+      const target = mEntry.manifest.targetFiles?.[0];
+      if (!target) {
+        errors.push(`${mEntry.rel} must declare at least one targetFile`);
+      } else {
+        if (profile.templateRef !== target.templateRef) {
+          errors.push(`${label}.templateRef ('${profile.templateRef}') mismatches ${mEntry.rel} ('${target.templateRef}')`);
+        }
+        if (profile.targetPath !== target.path) {
+          errors.push(`${label}.targetPath ('${profile.targetPath}') mismatches ${mEntry.rel} ('${target.path}')`);
+        }
+      }
+    }
+
+    const tplCheck = checkSafePathInRoot(root, profile.templateRef, { mustExist: true });
+    if (!tplCheck.ok) {
+      errors.push(`${label}.templateRef invalid: ${tplCheck.error}`);
+    } else {
+      const lines = readFileSync(tplCheck.fullPath, "utf8").trimEnd().split(/\r?\n/).length;
+      const maxLines = mEntry?.manifest.targetFiles?.[0]?.maxLines ?? 60;
+      if (lines > maxLines) {
+        errors.push(`${label}.templateRef exceeds maxLines (${lines} > ${maxLines})`);
+      }
+    }
+  }
+
+  for (const m of manifestRes.manifests) {
+    if (!seenIds.has(m.manifest.id)) {
+      errors.push(`Orphan project-profile manifest ${m.rel} (id '${m.manifest.id}' is not listed in ${PROJECT_PROFILES_CATALOG_REL})`);
+    }
+  }
+
+  return { ok: errors.length === 0, count: catalogRes.profiles.length, errors };
+}
+
+function loadCombinedCatalog(skeRoot = SKE_PACKAGE_ROOT) {
+  const packsRes = loadSkillPackCatalog(skeRoot);
+  if (!packsRes.ok) return { ok: false, packs: [], profiles: [], all: [], errors: packsRes.errors };
+  const profilesRes = loadProjectProfileCatalog(skeRoot);
+  const profiles = profilesRes.ok ? profilesRes.profiles : [];
+  return {
+    ok: true,
+    packs: packsRes.packs,
+    profiles,
+    all: [...packsRes.packs, ...profiles],
+    errors: profilesRes.ok ? [] : profilesRes.errors,
+  };
+}
+
+function resolveExtensionTargetPath(item, root) {
+  if (item.kind === "project-profile" && item.localTargetPath) {
+    const cfg = readProjectConfig(root);
+    if (cfg.mode === "local") return item.localTargetPath;
+  }
+  return item.targetPath;
+}
+
 export function readExtensionsState(root) {
   const statePath = join(resolve(root), ...EXTENSIONS_STATE_REL.split("/"));
   if (!existsSync(statePath)) {
@@ -256,7 +439,9 @@ export function validateExtensionsState(root) {
       continue;
     }
     if (rec.id !== id) errors.push(`${EXTENSIONS_STATE_REL}: entry '${id}' id mismatch (${JSON.stringify(rec.id)})`);
-    if (rec.kind !== "skill-pack") errors.push(`${EXTENSIONS_STATE_REL}: entry '${id}' kind must be 'skill-pack'`);
+    if (rec.kind !== "skill-pack" && rec.kind !== "project-profile") {
+      errors.push(`${EXTENSIONS_STATE_REL}: entry '${id}' kind must be 'skill-pack' or 'project-profile'`);
+    }
     if (!Array.isArray(rec.files) || rec.files.length === 0) {
       errors.push(`${EXTENSIONS_STATE_REL}: entry '${id}' must include a non-empty files[] array`);
       continue;
@@ -319,45 +504,72 @@ function cleanupEmptyParents(root, filePath, stopAtDir) {
   }
 }
 
-export function listSkillPacks(root, { category = null, installedOnly = false, skeRoot = SKE_PACKAGE_ROOT } = {}) {
-  if (category && !VALID_PACK_CATEGORIES.includes(category)) {
+export function listSkillPacks(
+  root,
+  { kind = "all", category = null, installedOnly = false, skeRoot = SKE_PACKAGE_ROOT } = {},
+) {
+  if (!VALID_EXTENSION_KINDS.includes(kind)) {
     return {
       ok: false,
       exitCode: 2,
-      error: `Invalid --category '${category}'. Valid categories: ${VALID_PACK_CATEGORIES.join(", ")}.`,
+      error: `Invalid --kind '${kind}'. Valid kinds: ${VALID_EXTENSION_KINDS.join(", ")}.`,
     };
   }
-  const catalogRes = loadSkillPackCatalog(skeRoot);
-  if (!catalogRes.ok) {
-    return { ok: false, exitCode: 1, error: catalogRes.errors.join("; ") };
+  if (category && !VALID_ALL_CATEGORIES.includes(category)) {
+    return {
+      ok: false,
+      exitCode: 2,
+      error: `Invalid --category '${category}'. Valid categories: ${VALID_ALL_CATEGORIES.join(", ")}.`,
+    };
+  }
+  const combined = loadCombinedCatalog(skeRoot);
+  if (!combined.ok) {
+    return { ok: false, exitCode: 1, error: combined.errors.join("; ") };
   }
   const stateRes = readExtensionsState(root);
   if (!stateRes.ok) {
     return { ok: false, exitCode: 1, error: stateRes.error };
   }
   const installedMap = stateRes.state.installed;
-  const packs = catalogRes.packs
-    .map((p) => {
-      const rec = installedMap[p.id];
-      return {
-        id: p.id,
-        version: p.version,
-        category: p.category,
-        summary: p.summary,
-        installMode: p.installMode,
-        recommendedProfiles: p.recommendedProfiles ?? [],
-        conflictsWith: p.conflictsWith ?? [],
-        verificationStatus: p.verificationStatus,
-        sourceUrl: p.sourceUrl ?? null,
-        targetPath: p.targetPath,
-        installed: Boolean(rec),
-        installedVersion: rec?.version ?? null,
-      };
-    })
-    .filter((p) => (category ? p.category === category : true))
-    .filter((p) => (installedOnly ? p.installed : true));
+  const mapItem = (p) => {
+    const rec = installedMap[p.id];
+    const effectiveTarget = rec?.files?.[0]?.path ?? resolveExtensionTargetPath(p, root);
+    return {
+      id: p.id,
+      version: p.version,
+      kind: p.kind,
+      category: p.category,
+      summary: p.summary,
+      installMode: p.installMode,
+      recommendedProfiles: p.recommendedProfiles ?? [],
+      conflictsWith: p.conflictsWith ?? [],
+      verificationStatus: p.verificationStatus,
+      sourceUrl: p.sourceUrl ?? null,
+      targetPath: effectiveTarget,
+      installed: Boolean(rec),
+      installedVersion: rec?.version ?? null,
+    };
+  };
+  const filterItem = (p) =>
+    (category ? p.category === category : true) &&
+    (installedOnly ? p.installed : true);
 
-  return { ok: true, exitCode: 0, root: resolve(root), total: packs.length, packs };
+  const packs = kind === "project-profile" ? [] : combined.packs.map(mapItem).filter(filterItem);
+  const profiles = kind === "skill-pack" ? [] : combined.profiles.map(mapItem).filter(filterItem);
+  const items = [...packs, ...profiles];
+
+  return {
+    ok: true,
+    exitCode: 0,
+    root: resolve(root),
+    kind,
+    total: kind === "project-profile" ? profiles.length : packs.length,
+    profilesTotal: profiles.length,
+    itemsTotal: items.length,
+    packs,
+    profiles,
+    items,
+  };
 }
 
 function findPackConflicts(pack, installedMap, catalogById) {
@@ -457,17 +669,17 @@ export function addSkillPack(
       error: `Invalid pack id '${packId}'. Pack IDs must be lowercase kebab-case (no path traversal or slashes).`,
     };
   }
-  const catalogRes = loadSkillPackCatalog(skeRoot);
-  if (!catalogRes.ok) return { ok: false, exitCode: 1, error: catalogRes.errors.join("; ") };
+  const combined = loadCombinedCatalog(skeRoot);
+  if (!combined.ok) return { ok: false, exitCode: 1, error: combined.errors.join("; ") };
 
-  const catalogById = new Map(catalogRes.packs.map((p) => [p.id, p]));
+  const catalogById = new Map(combined.all.map((p) => [p.id, p]));
   const pack = catalogById.get(packId);
   if (!pack) {
-    const known = catalogRes.packs.map((p) => p.id).join(", ");
+    const known = combined.all.map((p) => p.id).join(", ");
     return {
       ok: false,
       exitCode: 2,
-      error: `Unknown skill pack '${packId}'. Available packs: ${known}.`,
+      error: `Unknown extension '${packId}'. Available IDs: ${known}.`,
     };
   }
 
@@ -476,7 +688,8 @@ export function addSkillPack(
   const tplContent = readFileSync(tplCheck.fullPath, "utf8");
   const tplHash = sha256Content(tplContent);
 
-  const destCheck = checkSafePathInRoot(resolvedRoot, pack.targetPath);
+  const effectiveTargetPath = resolveExtensionTargetPath(pack, resolvedRoot);
+  const destCheck = checkSafePathInRoot(resolvedRoot, effectiveTargetPath);
   if (!destCheck.ok) return { ok: false, exitCode: 1, error: `Unsafe destination path: ${destCheck.error}` };
 
   const stateRes = readExtensionsState(resolvedRoot);
@@ -496,13 +709,13 @@ export function addSkillPack(
   if (existsSync(destCheck.fullPath)) {
     const existingHash = sha256Content(readFileSync(destCheck.fullPath));
     const prevRec = stateRes.state.installed[packId];
-    const prevEntry = prevRec?.files?.find((f) => f.path === pack.targetPath);
+    const prevEntry = prevRec?.files?.find((f) => f.path === effectiveTargetPath);
     const matchesKnown = existingHash === tplHash || (prevEntry && existingHash === prevEntry.sha256);
     if (!matchesKnown && !force) {
       return {
         ok: false,
         exitCode: 1,
-        error: `Refusing to overwrite locally modified file '${pack.targetPath}'. Re-run with --force to overwrite.`,
+        error: `Refusing to overwrite locally modified file '${effectiveTargetPath}'. Re-run with --force to overwrite.`,
       };
     }
   }
@@ -530,7 +743,7 @@ export function addSkillPack(
       verificationStatus: pack.verificationStatus,
       sourceUrl: pack.sourceUrl ?? null,
       installedAt: new Date().toISOString(),
-      files: [{ path: pack.targetPath, sha256: tplHash }],
+      files: [{ path: effectiveTargetPath, sha256: tplHash }],
     };
     writeFileAtomic(
       latestStateRes.path,
@@ -541,7 +754,7 @@ export function addSkillPack(
     if (mm.exists && mm.data) {
       const nextFiles = {
         ...mm.data.files,
-        [pack.targetPath]: {
+        [effectiveTargetPath]: {
           sha256: tplHash,
           ownership: "operator-owned",
           templateRel: null,
@@ -565,11 +778,12 @@ export function addSkillPack(
     exitCode: 0,
     dryRun,
     id: pack.id,
+    kind: pack.kind,
     version: pack.version,
     installMode: pack.installMode,
     verificationStatus: pack.verificationStatus,
     sourceUrl: pack.sourceUrl ?? null,
-    targetPath: pack.targetPath,
+    targetPath: effectiveTargetPath,
     replaced,
     warnings,
     offlineOnly: true,
@@ -599,18 +813,39 @@ export function removeSkillPack(root, packId, { dryRun = false, force = false } 
 
 export function formatSkillPacksList(result) {
   if (!result.ok) return `list ERROR: ${result.error}`;
-  if (result.packs.length === 0) return "No matching skill packs found.";
-  const lines = [
-    "ID | Category | Mode | Provenance | Profiles | Installed",
-    "--- | --- | --- | --- | --- | ---",
-  ];
-  for (const p of result.packs) {
-    lines.push(
-      `${p.id} | ${p.category} | ${p.installMode} | ${p.verificationStatus} | ${p.recommendedProfiles.join(",")} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
-    );
+  const packs = result.packs ?? [];
+  const profiles = result.profiles ?? [];
+  if (packs.length === 0 && profiles.length === 0) return "No matching extensions found.";
+
+  const sections = [];
+  if (packs.length > 0) {
+    const lines = [
+      "## Skill Packs (skill-pack)",
+      "ID | Category | Mode | Provenance | Profiles | Installed",
+      "--- | --- | --- | --- | --- | ---",
+    ];
+    for (const p of packs) {
+      lines.push(
+        `${p.id} | ${p.category} | ${p.installMode} | ${p.verificationStatus} | ${p.recommendedProfiles.join(",")} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
+      );
+    }
+    sections.push(lines.join("\n"));
   }
-  lines.push(`\nTotal: ${result.packs.length} pack(s)`);
-  return lines.join("\n");
+  if (profiles.length > 0) {
+    const lines = [
+      "## Project Profiles (project-profile)",
+      "ID | Category | Provenance | Profiles | Target | Installed",
+      "--- | --- | --- | --- | --- | ---",
+    ];
+    for (const p of profiles) {
+      lines.push(
+        `${p.id} | ${p.category} | ${p.verificationStatus} | ${p.recommendedProfiles.join(",")} | ${p.targetPath} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
+      );
+    }
+    sections.push(lines.join("\n"));
+  }
+  sections.push(`Total: ${packs.length} skill-pack(s), ${profiles.length} project-profile(s)`);
+  return sections.join("\n\n");
 }
 
 export function formatAddReport(result) {

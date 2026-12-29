@@ -1,0 +1,40 @@
+# SKE Starter CI (mode: local)
+# NOTE: Because this project uses `ske init --mode local`, SKE artifacts
+# (.handoff/, ske.config.json, AGENTS.md, GEMINI.md) are listed in .git/info/exclude
+# and are NOT committed or available on CI runners.
+# To enable SKE contract checks (`ske check`, `ske secret-scan`) in CI, switch to:
+#   ske init --mode team --force
+# See docs/TEAM_WORKFLOW.md for migration steps.
+
+name: ske-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Replace the placeholder step below with your project's actual lint,
+      # typecheck, build, and test commands (see VERIFY.md).
+      - name: Project verification (placeholder)
+        run: |
+          echo "Configure project-specific lint, typecheck, build, and test commands here."
+          echo "Note: SKE local-mode artifacts (.handoff/, ske.config.json) are excluded from git and unavailable in CI."
+
+      # Optional: install and run gitleaks for repository secret scanning.
+      # - name: Optional secret scan (gitleaks)
+      #   run: |
+      #     gitleaks dir --no-banner --redact .

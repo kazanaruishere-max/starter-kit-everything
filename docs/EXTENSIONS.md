@@ -30,6 +30,28 @@ SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows an
 | `superpowers` | `ecosystem` | `external-guide` | `external-unverified` | `null` | `standard` |
 | `ecc` | `ecosystem` | `external-guide` | `external-reference` | `https://github.com/affaan-m/ECC` | `standard` |
 
+## Project Profiles (`project-profile` v1)
+
+Curated, version-agnostic checklists for deployment, custom domains, and auth live in `docs/registry/project-profiles.json` and reuse the same offline installer (`ske list`, `ske add`, `ske remove`):
+
+| ID | Category | Provenance | `sourceUrl` | Recommended Profiles |
+| :--- | :--- | :--- | :--- | :--- |
+| `deploy-github-pages` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
+| `deploy-netlify` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
+| `deploy-vercel` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
+| `custom-domain` | `domain` | `first-party-curated` | `null` | `hackathon`, `standard` |
+| `auth-better-auth` | `auth` | `first-party-curated` | `null` | `standard` |
+
+- **`--mode local`:** Written to `.ske/profiles/<id>/PROFILE.md` (excluded via `.git/info/exclude`).
+- **`--mode team`:** Written to `docs/profiles/<id>.md` (committable and shared by the team; `.ske/state/extensions.json` stays ignored).
+
+```bash
+ske list --kind project-profile
+ske add deploy-github-pages ./my-app
+ske add auth-better-auth ./my-app --dry-run
+ske remove deploy-github-pages ./my-app
+```
+
 ## Usage Workflow
 
 ```bash

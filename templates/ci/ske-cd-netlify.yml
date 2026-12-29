@@ -1,0 +1,52 @@
+# SKE Optional CD Template: Netlify
+# Triggered manually (`workflow_dispatch`) or by explicit semver release tag (`v*.*.*`).
+# Does NOT auto-deploy on pushes to `main`.
+#
+# Manual setup required before running this workflow:
+# 1. Create a site in Netlify and configure build/publish settings.
+# 2. Add the following GitHub Repository Secrets (do NOT hardcode them here):
+#    - NETLIFY_AUTH_TOKEN (personal access token with deploy scope)
+#    - NETLIFY_SITE_ID    (API ID of the target Netlify site)
+# 3. Verify your Netlify CLI version/install method fits your team's security policy.
+
+name: ske-cd-netlify
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_dir:
+        description: "Directory to publish to Netlify"
+        required: false
+        default: "dist"
+        type: string
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build project (placeholder)
+        run: |
+          echo "Replace this step with your build command (e.g. npm run build)."
+
+      - name: Deploy to Netlify (placeholder — requires manual secrets)
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          PUBLISH_DIR: ${{ inputs.publish_dir || 'dist' }}
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::error::Missing NETLIFY_AUTH_TOKEN or NETLIFY_SITE_ID secret. Configure them in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "Secrets present. Replace this line with your approved Netlify deploy command for dir='$PUBLISH_DIR'."
+          echo "Example (review version/policy first): netlify deploy --prod --dir=\"$PUBLISH_DIR\""

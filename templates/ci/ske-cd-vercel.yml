@@ -1,0 +1,47 @@
+# SKE Optional CD Template: Vercel
+# Triggered manually (`workflow_dispatch`) or by explicit semver release tag (`v*.*.*`).
+# Does NOT auto-deploy on pushes to `main`.
+#
+# Manual setup required before running this workflow:
+# 1. Link the project in Vercel and verify build/output settings.
+# 2. Add the following GitHub Repository Secrets (do NOT hardcode them here):
+#    - VERCEL_TOKEN      (Vercel access token)
+#    - VERCEL_ORG_ID     (Vercel organization/team ID)
+#    - VERCEL_PROJECT_ID (Vercel project ID)
+# 3. Configure preview vs production environment variables in Vercel dashboard.
+
+name: ske-cd-vercel
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build project (placeholder)
+        run: |
+          echo "Replace this step with your build command (or rely on Vercel build)."
+
+      - name: Deploy to Vercel (placeholder — requires manual secrets)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Missing VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret. Configure them in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "Secrets present. Replace this line with your approved Vercel deploy command."
+          echo "Example (review version/policy first): vercel deploy --prod --token=\"$VERCEL_TOKEN\""

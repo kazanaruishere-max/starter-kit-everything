@@ -22,7 +22,8 @@ import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeE
 import { inspectManagedExclude, readPendingExclude, syncPendingExclude, writeManagedExclude } from "./exclude.mjs";
 import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs";
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
-import { prepareRelease } from "./release-prep.mjs";
+import { prepareRelease, prepareStageRelease } from "./release-prep.mjs";
+import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS, validateCiTemplates } from "./ci-templates.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 import {
   addSkillPack,
@@ -34,6 +35,7 @@ import {
   loadSkillPackCatalog,
   removeSkillPack,
   validateExtensionsState,
+  validateProjectProfileCatalog,
   validateSkillPackCatalog,
 } from "./extensions.mjs";
 
@@ -384,7 +386,12 @@ function testGeneratedSkills(root, errs) {
 const PATH_RE = /(?<![\w/\\.-])((?:docs|\.opencode|\.handoff|\.agents|\.claude|\.github|examples|scripts)\/[A-Za-z0-9_./-]+\.(?:md|json|ps1|ya?ml|toml|sh))/g;
 
 function isExampleSnapshot(rel, ref) {
-  if (ref === ".agents/skills.json" || ref === ".handoff/DISCOVERY.md") return true;
+  if (
+    ref === ".agents/skills.json" ||
+    ref === ".handoff/DISCOVERY.md" ||
+    ref === ".github/workflows/ske-ci.yml" ||
+    ref === ".github/workflows/ske-cd.yml"
+  ) return true;
   return rel.startsWith("examples/") &&
     (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
 }
@@ -1034,6 +1041,26 @@ function testSkillPackCatalog(root, errs) {
   errs.bump(result.count);
 }
 
+function testProjectProfileCatalog(root, errs) {
+  const result = validateProjectProfileCatalog(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`Project-profile catalog: ${e}`);
+    return;
+  }
+  console.log(`project-profiles: ${result.count} curated profile(s) valid`);
+  errs.bump(result.count);
+}
+
+function testCiTemplates(root, errs) {
+  const result = validateCiTemplates(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`CI templates: ${e}`);
+    return;
+  }
+  console.log(`ci-templates: ${result.count} template(s) valid`);
+  errs.bump(result.count);
+}
+
 const VALID_CHECK_MODES = new Set(["template", "project"]);
 
 function detectCheckMode(root) {
@@ -1211,6 +1238,8 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     testCanonicalSkills(root, errs);
     testCapabilityRegistry(root, errs);
     testSkillPackCatalog(root, errs);
+    testProjectProfileCatalog(root, errs);
+    testCiTemplates(root, errs);
     testAdapters(root, errs);
     testGeneratedSkills(root, errs);
     testInternalPaths(root, errs);
@@ -1373,11 +1402,38 @@ function parseInitArgs(args) {
   let presetError = null;
   let mode = "local";
   let modeError = null;
+  let withCi = false;
+  let cd = "none";
+  let cdProvided = false;
+  let cdError = null;
   const consumed = new Set();
 
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
-    if (a === "--profile") {
+    if (a === "--with-ci") {
+      withCi = true;
+      consumed.add(i);
+    } else if (a === "--cd") {
+      cdProvided = true;
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        cdError = `Missing value for --cd. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
+        consumed.add(i);
+      } else {
+        cd = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--cd=")) {
+      cdProvided = true;
+      const val = a.slice("--cd=".length);
+      if (!val) {
+        cdError = `Missing value for --cd. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
+      } else {
+        cd = val;
+      }
+      consumed.add(i);
+    } else if (a === "--profile") {
       profileProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
         profileError = "Missing value for --profile. Valid profiles: hackathon, standard, robotics.";
@@ -1434,6 +1490,10 @@ function parseInitArgs(args) {
     presetError,
     mode,
     modeError,
+    withCi,
+    cd,
+    cdProvided,
+    cdError,
     dryRun: args.includes("--dry-run"),
     force: args.includes("--force"),
     cleanExclude: args.includes("--clean-exclude"),
@@ -1443,7 +1503,16 @@ function parseInitArgs(args) {
 
 function runInit(args) {
   const parsed = parseInitArgs(args);
-  const argErr = parsed.profileError || parsed.presetError || parsed.modeError;
+  let argErr = parsed.profileError || parsed.presetError || parsed.modeError || parsed.cdError;
+  let isUsageError = Boolean(parsed.cdError);
+  if (!argErr && parsed.cdProvided && !parsed.withCi) {
+    argErr = "--cd requires --with-ci.";
+    isUsageError = true;
+  }
+  if (!argErr && parsed.withCi && !VALID_CD_TARGETS.includes(parsed.cd)) {
+    argErr = `Invalid --cd '${parsed.cd}'. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
+    isUsageError = true;
+  }
   if (argErr) {
     if (parsed.asJson) {
       console.log(JSON.stringify({
@@ -1462,7 +1531,7 @@ function runInit(args) {
     } else {
       console.error(`init ERROR: ${argErr}`);
     }
-    return 1;
+    return isUsageError ? 2 : 1;
   }
 
   if (parsed.presetProvided) {
@@ -1480,12 +1549,35 @@ function runInit(args) {
     cleanExclude: parsed.cleanExclude,
   });
 
+  let ciResult = null;
+  if (result.ok && parsed.withCi && !parsed.cleanExclude) {
+    ciResult = generateCiWorkflows(result.targetDir, {
+      cd: parsed.cd,
+      mode: result.mode,
+      dryRun: parsed.dryRun,
+      force: parsed.force,
+    });
+    if (!ciResult.ok) {
+      if (parsed.asJson) {
+        console.log(JSON.stringify({ ...result, ok: false, error: ciResult.error, ci: ciResult }, null, 2));
+      } else {
+        console.error(formatInitReport(result));
+        console.error(formatCiReport(ciResult));
+      }
+      return ciResult.exitCode;
+    }
+    result.ci = ciResult;
+  }
+
   if (parsed.asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else if (!result.ok) {
     console.error(formatInitReport(result));
   } else {
     console.log(formatInitReport(result));
+    if (ciResult) {
+      console.log(formatCiReport(ciResult));
+    }
   }
   return result.ok ? 0 : result.conflict ? 2 : 1;
 }
@@ -1668,9 +1760,10 @@ const HELP_TEXT = {
     "  adopt         Inspect an existing repo for SKE adoption",
     "  e2e           Run isolated end-to-end verification command",
     "  capabilities  List and validate registered capabilities",
-    "  list          List curated opt-in skill packs and install status",
-    "  add           Install a curated skill pack offline (--dry-run, --replace, --force)",
-    "  remove        Remove an installed skill pack safely (--dry-run, --force)",
+    "  list          List curated skill packs and project profiles with install status",
+    "  add           Install a curated skill pack or project profile offline",
+    "  remove        Remove an installed skill pack or project profile safely",
+    "  ci            Generate mode-aware GitHub Actions CI (and optional CD) templates",
     "  detect        Detect verification commands from project manifests",
     "  sync          Sync canonical .agents/skills/ to generated targets",
     "  hooks         Inspect or install git pre-commit hooks",
@@ -1697,7 +1790,7 @@ const HELP_TEXT = {
     "  ske check --root ./my-app --mode project --strict --json",
   ].join("\n"),
   init: [
-    "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--clean-exclude] [--json]",
+    "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
     "",
     "Initializes starter files without overwriting existing files unless --force is passed.",
     "Default --mode local keeps SKE artifacts in .git/info/exclude without touching .gitignore.",
@@ -1779,33 +1872,45 @@ const HELP_TEXT = {
     "  ske capabilities --json",
   ].join("\n"),
   list: [
-    "Usage: ske list [root] [--root <dir>] [--category <cat>] [--installed] [--json]",
+    "Usage: ske list [root] [--root <dir>] [--kind <skill-pack|project-profile|all>] [--category <cat>] [--installed] [--json]",
     "",
-    "Lists curated opt-in skill packs from docs/registry/skill-packs.json with install status.",
+    "Lists curated opt-in skill packs and project profiles with install status.",
     "",
     "Examples:",
     "  ske list",
+    "  ske list --kind project-profile",
     "  ske list ./my-app --category quality --json",
     "  ske list ./my-app --installed",
   ].join("\n"),
   add: [
-    "Usage: ske add <pack-id> [root] [--root <dir>] [--dry-run] [--replace] [--force] [--json]",
+    "Usage: ske add <id> [root] [--root <dir>] [--dry-run] [--replace] [--force] [--json]",
     "",
-    "Installs a curated skill pack offline (no network fetch or external script execution).",
+    "Installs a curated skill pack or project profile offline (no network fetch or external script execution).",
     "",
     "Examples:",
     "  ske add unslop ./my-app",
-    "  ske add karpathy-engineering --root ./my-app --dry-run",
-    "  ske add ecc ./my-app --replace",
+    "  ske add deploy-github-pages ./my-app",
+    "  ske add auth-better-auth --root ./my-app --dry-run",
   ].join("\n"),
   remove: [
-    "Usage: ske remove <pack-id> [root] [--root <dir>] [--dry-run] [--force] [--json]",
+    "Usage: ske remove <id> [root] [--root <dir>] [--dry-run] [--force] [--json]",
     "",
-    "Safely removes an installed skill pack and preserves local edits unless --force is passed.",
+    "Safely removes an installed skill pack or project profile and preserves local edits unless --force is passed.",
     "",
     "Examples:",
     "  ske remove unslop ./my-app",
-    "  ske remove unslop --root ./my-app --dry-run",
+    "  ske remove deploy-github-pages --root ./my-app --dry-run",
+  ].join("\n"),
+  ci: [
+    "Usage: ske ci [root] [--root <dir>] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--json]",
+    "",
+    "Generates mode-aware GitHub Actions CI (.github/workflows/ske-ci.yml) and optional CD (.github/workflows/ske-cd.yml).",
+    "Workflow files are never added to .git/info/exclude and never contain hardcoded secrets.",
+    "",
+    "Examples:",
+    "  ske ci",
+    "  ske ci ./my-app --cd github-pages --dry-run",
+    "  ske ci ./my-app --cd vercel --force",
   ].join("\n"),
   detect: [
     "Usage: ske detect [root] [--root <dir>]",
@@ -1837,14 +1942,15 @@ const HELP_TEXT = {
     "  ske upgrade --apply",
   ].join("\n"),
   "release-prep": [
-    "Usage: ske release-prep --tag <vX.Y.Z> [--root <dir>] [--since <ref>] [--write] [--out <relpath>] [--force] [--json]",
+    "Usage: ske release-prep --tag <vX.Y.Z> [--stage <mvp|beta|production>] [--out-dir <relpath>] [--root <dir>] [--since <ref>] [--write] [--out <relpath>] [--dry-run] [--force] [--json]",
     "",
     "Draft only — never runs git tag, git commit, git push, or npm publish.",
-    "Read-only by default (prints to stdout); use --write or --out to save atomically inside root.",
+    "Without --stage: read-only stdout draft (use --write/--out to save). With --stage: generates 4 draft files in --out-dir (default: release/).",
     "",
     "Examples:",
     "  ske release-prep --tag v0.1.0-beta.1",
-    "  ske release-prep --tag v0.1.0-beta.1 --write --force",
+    "  ske release-prep --stage mvp --tag v0.2.0-mvp.1 --dry-run",
+    "  ske release-prep --stage production --tag v0.2.0 --out-dir release",
   ].join("\n"),
   mcp: [
     "Usage: ske mcp [root] [--root <dir>]",
@@ -2003,9 +2109,14 @@ function extractPackAndRoot(args, defaultRoot) {
 }
 
 function runListCli(args, defaultRoot) {
-  const rootRes = extractRootArg(args, defaultRoot, ["--category"]);
+  const rootRes = extractRootArg(args, defaultRoot, ["--category", "--kind"]);
   if (!rootRes.ok) {
     console.error(`list ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const kindOpt = resolveOptionWithError(args, "--kind");
+  if (kindOpt.error) {
+    console.error(`list ERROR: ${kindOpt.error} Valid kinds: skill-pack, project-profile, all.`);
     return 2;
   }
   const catOpt = resolveOptionWithError(args, "--category");
@@ -2014,6 +2125,7 @@ function runListCli(args, defaultRoot) {
     return 2;
   }
   const result = listSkillPacks(rootRes.root, {
+    kind: kindOpt.present ? kindOpt.value : "all",
     category: catOpt.present ? catOpt.value : null,
     installedOnly: args.includes("--installed"),
   });
@@ -2023,6 +2135,41 @@ function runListCli(args, defaultRoot) {
     console.error(formatSkillPacksList(result));
   } else {
     console.log(formatSkillPacksList(result));
+  }
+  return result.exitCode;
+}
+
+function runCiCli(args, defaultRoot) {
+  const knownFlags = new Set(["--dry-run", "--force", "--json", "--cd", "--root"]);
+  for (const a of args) {
+    if (!a.startsWith("-")) continue;
+    const base = a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
+    if (!knownFlags.has(base)) {
+      console.error(`ci ERROR: unknown option '${a}'. Run 'ske ci --help' for usage.`);
+      return 2;
+    }
+  }
+  const rootRes = extractRootArg(args, defaultRoot, ["--cd"]);
+  if (!rootRes.ok) {
+    console.error(`ci ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const cdOpt = resolveOptionWithError(args, "--cd");
+  if (cdOpt.error) {
+    console.error(`ci ERROR: ${cdOpt.error} Valid options: ${VALID_CD_TARGETS.join(", ")}.`);
+    return 2;
+  }
+  const result = generateCiWorkflows(rootRes.root, {
+    cd: cdOpt.present ? cdOpt.value : "none",
+    dryRun: args.includes("--dry-run"),
+    force: args.includes("--force"),
+  });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatCiReport(result));
+  } else {
+    console.log(formatCiReport(result));
   }
   return result.exitCode;
 }
@@ -2184,7 +2331,7 @@ function runPreflight(args, defaultRoot) {
 }
 
 function runReleasePrep(args, defaultRoot) {
-  const rootRes = extractRootArg(args, defaultRoot, ["--tag", "--since", "--out"]);
+  const rootRes = extractRootArg(args, defaultRoot, ["--tag", "--since", "--out", "--stage", "--out-dir"]);
   if (!rootRes.ok) {
     console.error(`release-prep ERROR: ${rootRes.error}`);
     return 2;
@@ -2209,18 +2356,39 @@ function runReleasePrep(args, defaultRoot) {
     console.error(`release-prep ERROR: ${sinceOpt.error} Example: --since v0.1.0-beta.1`);
     return 2;
   }
+  const stageOpt = resolveOptionWithError(args, "--stage");
+  if (stageOpt.error) {
+    console.error(`release-prep ERROR: ${stageOpt.error} Valid stages: mvp, beta, production.`);
+    return 2;
+  }
+  const outDirOpt = resolveOptionWithError(args, "--out-dir");
+  if (outDirOpt.error) {
+    console.error(`release-prep ERROR: ${outDirOpt.error} Example: --out-dir release`);
+    return 2;
+  }
   const outOpt = resolveOptionWithError(args, "--out");
   if (outOpt.error) {
     console.error(`release-prep ERROR: ${outOpt.error} Example: --out docs/releases/v0.1.0-beta.1.md`);
     return 2;
   }
-  const result = prepareRelease(rootRes.root, {
-    tag: tagOpt.value,
-    since: sinceOpt.present ? sinceOpt.value : null,
-    write: args.includes("--write"),
-    out: outOpt.value,
-    force: args.includes("--force"),
-  });
+
+  const result = stageOpt.present
+    ? prepareStageRelease(rootRes.root, {
+      tag: tagOpt.value,
+      stage: stageOpt.value,
+      since: sinceOpt.present ? sinceOpt.value : null,
+      outDir: outDirOpt.present ? outDirOpt.value : "release",
+      dryRun: args.includes("--dry-run"),
+      force: args.includes("--force"),
+    })
+    : prepareRelease(rootRes.root, {
+      tag: tagOpt.value,
+      since: sinceOpt.present ? sinceOpt.value : null,
+      write: args.includes("--write"),
+      out: outOpt.value,
+      force: args.includes("--force"),
+    });
+
   if (!result.ok) {
     console.error(`release-prep ERROR: ${result.error}`);
     return result.exitCode;
@@ -2321,6 +2489,9 @@ function main(argv) {
   }
   if (cmd === "remove") {
     return runRemoveCli(rest, cwdRoot);
+  }
+  if (cmd === "ci") {
+    return runCiCli(rest, cwdRoot);
   }
   if (cmd === "guard") {
     return runGuard(rest, cwdRoot);
