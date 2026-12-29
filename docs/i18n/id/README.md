@@ -41,36 +41,45 @@ synced_rev: v0.2.0
 
 ---
 
-## Quick Start 3 Langkah (Tanpa Dobel Folder)
+## Mulai Cepat — Salin-Tempel ke AI Agent
 
-Anda **tidak** perlu menggandakan folder SKE ke setiap proyek. Simpan SKE sekali di satu folder pusat, lalu inisialisasi proyek Anda secara terpisah.
+Tempel prompt ini ke AI agent Anda (Claude Code, Codex CLI, Gemini CLI, OpenCode, atau Antigravity). Agent akan memasang SKE sekali di satu folder pusat, menginisialisasi proyek Anda, dan memulai percakapan dengan bahasa yang mudah dipahami.
 
-### 1. Install SKE Sekali
-
-```bash
-git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything
-cd ~/Tools/starter-kit-everything
-npm link
+```text
+Tolong pasangkan Starter Kit Everything (SKE) untuk saya (catatan: package.json masih "private": true, belum ada di npm publik):
+1. Clone https://github.com/kazanaruishere-max/starter-kit-everything.git ke ~/Tools/starter-kit-everything (jika belum ada) lalu jalankan `npm link`.
+2. Di folder proyek saya saat ini, jalankan `ske init --mode local --profile standard` (jika folder ini belum menjadi git repo, jalankan `git init` lalu `ske sync` sebelum `git add`).
+3. Jangan langsung menulis kode. Tanyakan apa yang ingin saya bangun atau ubah, lalu ajukan opsi singkat A/B/C dengan 1 default dan tampilkan 1 ringkasan Project Plan untuk persetujuan saya sebelum mulai coding.
 ```
 
-*(Alternatif: unduh tarball `.tgz` dari GitHub Release atau jalankan `npm pack`, lalu pasang secara lokal dari file tersebut.)*
+### Quick Start Manual (3 Langkah)
 
-### 2. Inisialisasi Proyek Anda
+Jika Anda ingin menjalankan perintahnya sendiri:
 
-```bash
-cd /path/to/your-project
-ske init --mode local --profile standard
-```
+1. **Install sekali (folder pusat):**
+   ```bash
+   git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
+   ```
+   *(Alternatif: pasang dari tarball `.tgz` lokal via GitHub Release / `npm pack`.)*
+2. **Inisialisasi proyek Anda:**
+   ```bash
+   cd /path/to/your-project && ske init --mode local --profile standard
+   ```
+   Jika folder belum berupa git repo, jalankan `git init` lalu `ske sync` sebelum `git add .` (pada `--mode local`). Gunakan `--mode team` agar dokumen/ADR tim bisa di-commit sementara state runtime (`.ske/`, `.handoff/STATE.md`) tetap diabaikan.
+3. **Jelaskan tujuan Anda dalam 3–4 kalimat:** Agent akan memeriksa kode existing (brownfield) atau mengajukan opsi **A / B / C** + 1 default (greenfield), menampilkan 1 ringkasan **Project Plan** untuk persetujuan Anda, dan menjalankan pemeriksaan SKE di balik layar dengan bahasa biasa.
 
-- **`--mode local` (default):** mencatat file terkelola SKE ke `.git/info/exclude`, sehingga `.gitignore` tidak tersentuh dan `git status` tetap bersih.
-- **`--mode team`:** menjaga state runtime (`.ske/`, `.handoff/STATE.md`) tetap diabaikan, sementara `AGENTS.md`, ADR, diagram, serta skill pack/profile tim dapat di-commit dan dibagikan.
+---
 
-### 3. Ngobrol dengan AI Agent
+## Verifikasi & Status Saat Ini (`v0.2.0`)
 
-Tulis 3–4 kalimat tujuan proyek (atau perubahan yang diinginkan). Agent akan menjalankan alurnya:
-- **Brownfield (proyek existing):** menjalankan `ske scan` (dan `ske adopt` bila sesuai) *sebelum* mengajukan opsi, agar tidak menanyakan hal yang jawabannya sudah ada di codebase.
-- **Greenfield (proyek baru):** langsung mengajukan opsi ringkas **A / B / C** (dengan 1 default) untuk keputusan `HIGH` serta rekomendasi domain profile / skill pack, lalu menunggu persetujuan Anda.
-- Setelah disetujui, agent menulis `.handoff/DISCOVERY.md` / JSON `TaskPacket` dan mengoperasikan `ske preflight`, `ske check`, `ske guard`, `ske secret-scan`, dan `ske audit`.
+| Area | Status | Catatan |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions di Ubuntu, Windows (`pull_request` + `main`), dan macOS (`main`) |
+| Automated Test Suite | `PASS` | `143 / 143` test lulus (`npm test` / `node --test tests/*.test.mjs`) |
+| Always-Loaded Token Budget | `PASS` | `~1792 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
+| Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
+| LLM Token-Savings Benchmark | `UNVERIFIED` | Gunakan [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) untuk pencatatan A/B manual yang jujur |
 
 ---
 
