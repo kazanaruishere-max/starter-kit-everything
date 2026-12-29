@@ -1,0 +1,61 @@
+# SKE Optional CD Template: GitHub Pages
+# Triggered manually (`workflow_dispatch`) or by explicit semver release tag (`v*.*.*`).
+# Does NOT auto-deploy on pushes to `main`.
+#
+# Manual setup required in GitHub repository settings:
+# 1. Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+# 2. Set `build_dir` input or edit OUTPUT_DIR below to match your static build output.
+# 3. No API secrets are required when using GitHub Pages OIDC (`pages: write`, `id-token: write`).
+
+name: ske-cd-github-pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      output_dir:
+        description: "Static build output directory to publish"
+        required: false
+        default: "dist"
+        type: string
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build static site (placeholder)
+        run: |
+          echo "Replace this step with your static build command (e.g. npm run build)."
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.output_dir || 'dist' }}
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

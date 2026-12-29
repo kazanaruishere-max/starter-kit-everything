@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "deploy-vercel",
+  "kind": "project-profile",
+  "description": "Lightweight checklist for deploying static/frontend/SSR web apps to Vercel (env separation, output, rollback).",
+  "targetFiles": [
+    {
+      "path": "docs/profiles/deploy-vercel.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/project-profiles/deploy-vercel/PROFILE.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/project-profiles.json"]
+  }
+}

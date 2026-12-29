@@ -1,0 +1,60 @@
+# SKE Starter CI (mode: team)
+# Runs project verification and team SKE contract checks on PRs and pushes to main.
+#
+# NOTE ON SKE CLI INSTALLATION:
+# While SKE's package.json remains `"private": true`, do NOT assume a public `npx`
+# package exists. Install the SKE CLI in CI from a team-approved source repository
+# or pinned tarball before enabling the SKE contract steps below.
+
+name: ske-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  project-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Replace the placeholder step below with your project's actual lint,
+      # typecheck, build, and test commands (see VERIFY.md).
+      - name: Project verification (placeholder)
+        run: |
+          echo "Configure project-specific lint, typecheck, build, and test commands here."
+
+  ske-team-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Configure how your team supplies the SKE CLI (e.g. pinned tarball in CI
+      # artifacts or private registry). Set SKE_CLI to the path of scripts/ske.mjs.
+      - name: SKE contract & secret check
+        env:
+          SKE_CLI: ${{ vars.SKE_CLI_PATH || '' }}
+        run: |
+          if [ -n "$SKE_CLI" ] && [ -f "$SKE_CLI" ]; then
+            node "$SKE_CLI" check
+            node "$SKE_CLI" secret-scan .
+          else
+            echo "::warning::SKE_CLI_PATH is not configured; install SKE CLI from a team-approved source/tarball to enforce ske check and ske secret-scan in CI."
+          fi

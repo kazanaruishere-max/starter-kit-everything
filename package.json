@@ -14,6 +14,7 @@
     "!scripts/intel/benchmark.mjs",
     "templates/",
     "docs/registry/skill-packs.json",
+    "docs/registry/project-profiles.json",
     "docs/project/adr-stack-template.md",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
