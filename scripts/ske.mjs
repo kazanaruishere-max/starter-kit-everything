@@ -432,7 +432,7 @@ function testSteeredState(root, errs) {
     else if (!existsSync(join(root, `docs/presets/${preset}.md`))) errs.add(`steered: true but preset '${preset}' has no docs/presets/${preset}.md`);
     const adrDir = join(root, "docs/adr");
     const stackAdrs = existsSync(adrDir) ? readdirSync(adrDir).filter((n) => /^ADR-.*-stack-.*\.md$/.test(n)) : [];
-    if (stackAdrs.length === 0) errs.add("steered: true requires a stack ADR: docs/adr/ADR-<NNN>-stack-<slug>.md");
+    if (stackAdrs.length === 0) errs.add("steered: true requires a stack ADR at docs/adr/ADR-<NNN>-stack-<slug>.md (example: docs/adr/ADR-002-stack-web-astro.md). Template: docs/project/adr-stack-template.md");
   }
   console.log(`state: steered=${steered} preset=${preset} tbd-preset-markers=${markers}`);
   errs.bump();
@@ -639,7 +639,7 @@ export function validateConfigAgainstSchema(cfg, root, { mode = "template" } = {
   if (cfg.steered) {
     const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
     if (!adrs.some((n) => /-stack-.*\.md$/.test(n))) {
-      errors.push("ske.config.json steered=true requires a stack ADR");
+      errors.push("ske.config.json steered=true requires a stack ADR at docs/adr/ADR-<NNN>-stack-<slug>.md (example: docs/adr/ADR-002-stack-web-astro.md). Template: docs/project/adr-stack-template.md");
     }
   }
   return errors;
@@ -1668,7 +1668,7 @@ const HELP_TEXT = {
     "  ske init ./my-app --clean-exclude",
   ].join("\n"),
   guard: [
-    "Usage: ske guard --packet <path-to-packet.json> [--root <dir>] [--base <commit>] [--domain <profile>] [--approve-tier-c] [--allow-protected-branch] [--json]",
+    "Usage: ske guard --packet <path-to-packet.json> [--root <dir>] [--base <commit>] [--domain <profile>] [--approve-tier-c] [--approval-note <text>] [--allow-protected-branch] [--json]",
     "",
     "Validates TaskPacket contracts and enforces allowedPaths/forbiddenPaths, protected branches, secrets, and risk tiers.",
     "Template: docs/project/task-packet-template.md",
@@ -1913,7 +1913,7 @@ function runCapabilities(args, defaultRoot) {
 }
 
 function runGuard(args, defaultRoot) {
-  const rootRes = extractRootArg(args, defaultRoot, ["--packet", "--base", "--domain"]);
+  const rootRes = extractRootArg(args, defaultRoot, ["--packet", "--base", "--domain", "--approval-note"]);
   if (!rootRes.ok) {
     console.error(`guard ERROR: ${rootRes.error}`);
     return 2;
@@ -1941,11 +1941,17 @@ function runGuard(args, defaultRoot) {
     return 2;
   }
   const approveTierC = args.includes("--approve-tier-c");
+  const noteOpt = resolveOptionWithError(args, "--approval-note");
+  if (noteOpt.error) {
+    console.error(`guard ERROR: ${noteOpt.error} Example: --approval-note "approved by human reviewer"`);
+    return 2;
+  }
   const allowProtectedBranch = args.includes("--allow-protected-branch");
   const result = evaluateGuard(rootRes.root, {
     packetPath,
     baseCommit: baseOpt.present ? baseOpt.value : null,
     approveTierC,
+    approvalNote: noteOpt.present ? noteOpt.value : null,
     allowProtectedBranch,
     domainProfile: domainOpt.present ? domainOpt.value : null,
   });

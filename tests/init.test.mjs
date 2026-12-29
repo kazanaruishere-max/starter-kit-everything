@@ -41,7 +41,7 @@ test("init preset=minimal creates only minimal files without internal dirs or ro
     assert.equal(json.dryRun, false);
     assert.deepEqual(
       json.created.sort(),
-      [".handoff/DISCOVERY.md", ".handoff/STATE.md", "AGENTS.md", "GEMINI.md", "VERIFY.md", "ske.config.json"],
+      [".handoff/DISCOVERY.md", ".handoff/STATE.md", "AGENTS.md", "GEMINI.md", "VERIFY.md", "docs/project/adr-stack-template.md", "ske.config.json"],
     );
     assert.deepEqual(json.skipped, []);
     assert.deepEqual(json.overwritten, []);

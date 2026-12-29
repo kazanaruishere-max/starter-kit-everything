@@ -3,6 +3,7 @@
 //   { name: string, extensions: string[], extract(content, relPath): { imports, exports, internalFunctions } }
 
 import { extname } from "node:path";
+import { astroAdapter } from "./astro.mjs";
 import { cppAdapter } from "./cpp.mjs";
 import { genericAdapter } from "./generic.mjs";
 import { goAdapter } from "./go.mjs";
@@ -12,6 +13,7 @@ import { rustAdapter } from "./rust.mjs";
 
 export const ADAPTERS = Object.freeze([
   jsTsAdapter,
+  astroAdapter,
   pythonAdapter,
   goAdapter,
   rustAdapter,

@@ -323,6 +323,7 @@ export function evaluateGuard(
     packetPath,
     baseCommit,
     approveTierC = false,
+    approvalNote = null,
     allowProtectedBranch = false,
     protectedBranches = DEFAULT_PROTECTED_BRANCHES,
     domainProfile = null,
@@ -520,6 +521,11 @@ export function evaluateGuard(
   }
   const ok = violations.length === 0 && !tierDBlocked && !tierCBlocked;
 
+  const normalizedApprovalNote =
+    typeof approvalNote === "string" && approvalNote.trim().length > 0
+      ? approvalNote.trim()
+      : null;
+
   return {
     ok,
     status: ok ? "PASS" : "BLOCKED",
@@ -532,6 +538,7 @@ export function evaluateGuard(
     tierEscalated,
     approvalRequired,
     tierCApproved: approveTierC === true,
+    ...(normalizedApprovalNote ? { approvalNote: normalizedApprovalNote } : {}),
     allowProtectedBranch: allowProtectedBranch === true,
     protectedBranchPolicy: effectiveProtectedBranchPolicy,
     ...(robotics.active ? { domainProfile: ROBOTICS_DOMAIN_PROFILE } : {}),
@@ -553,6 +560,12 @@ export function formatGuardReport(result) {
     lines.push(`guard: riskTier declared=${result.declaredRiskTier ?? "n/a"} effective=${result.effectiveRiskTier ?? "n/a"}${esc} approvalRequired=${result.approvalRequired === true}${approved}`);
   }
   lines.push(`guard: changedFiles=${result.changedFiles?.length ?? 0} violations=${result.violations?.length ?? 0}`);
+  if (result.tierCApproved) {
+    lines.push("  REMINDER: --approve-tier-c must only be used after explicit human approval in this session (never self-approved by an agent).");
+    if (result.approvalNote) {
+      lines.push(`  NOTE: approvalNote=${result.approvalNote}`);
+    }
+  }
   for (const w of result.warnings ?? []) {
     lines.push(`  WARNING: ${w}`);
   }

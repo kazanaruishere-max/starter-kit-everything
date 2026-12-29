@@ -2,6 +2,7 @@
 // Resolves template sources relative to import.meta.url so it works when invoked
 // from any working directory or via `npx`/global `bin`.
 
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, parse, resolve, sep } from "node:path";
@@ -29,6 +30,7 @@ const PROFILE_TO_PRESET = Object.freeze({
 });
 
 export const TASK_PACKET_EXAMPLE_REL = "docs/project/task-packet.example.json";
+export const ADR_STACK_TEMPLATE_REL = "docs/project/adr-stack-template.md";
 
 export function resolveProfileAndPreset({ profile = null, preset = null } = {}) {
   const hasProfile = profile !== null && profile !== undefined;
@@ -77,6 +79,7 @@ export const BASE_PROJECT_FILES = Object.freeze([
   ".handoff/STATE.md",
   ".handoff/DISCOVERY.md",
   "ske.config.json",
+  ADR_STACK_TEMPLATE_REL,
 ]);
 
 export const TEAM_RUNTIME_ENTRIES = Object.freeze([
@@ -122,6 +125,7 @@ export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false
     "ske.config.json",
     ".handoff/",
     ".ske/",
+    ADR_STACK_TEMPLATE_REL,
   ];
   if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
     entries.push("docs/project/task-packet-template.md");
@@ -176,7 +180,7 @@ function buildStarterState(preset, profile = "standard") {
     "- Complete `.handoff/DISCOVERY.md` before implementation.",
     "",
     "## Next",
-    "- Run `node scripts/ske.mjs preflight` to verify no `HIGH` discovery item is open.",
+    "- Run `ske preflight` to verify no `HIGH` discovery item is open.",
     "",
     "## Blockers",
     "- none",
@@ -254,6 +258,7 @@ function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard") {
     { rel: ".handoff/STATE.md", content: buildStarterState(preset, profile), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
     { rel: "ske.config.json", content: buildStarterConfig(preset, mode, profile), templateRel: null },
+    { rel: ADR_STACK_TEMPLATE_REL, content: readTemplate(ADR_STACK_TEMPLATE_REL), templateRel: ADR_STACK_TEMPLATE_REL },
   ];
 
   if (profile === "standard" || profile === "robotics") {
@@ -285,6 +290,19 @@ function readExistingManifest(targetDir) {
 
 function toPosix(p) {
   return p.split(sep).join("/");
+}
+
+function detectBaseCommitHint(targetDir) {
+  if (!existsSync(targetDir)) return null;
+  const inRepo = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: targetDir, encoding: "utf8" });
+  if (inRepo.status !== 0 || inRepo.stdout.trim() !== "true") {
+    return "Not a git repo yet. TaskPacket and ske guard (especially standard/robotics) require at least 1 baseline commit (baseCommit) and a feature branch before editing code (e.g. git init && git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>).";
+  }
+  const hasHead = spawnSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: targetDir, encoding: "utf8" });
+  if (hasHead.status !== 0) {
+    return "Git repo has no HEAD commit yet. TaskPacket and ske guard (especially standard/robotics) require at least 1 baseline commit (baseCommit) and a feature branch before editing code (e.g. git add . && git commit -m \"chore: initial commit\" && git checkout -b feat/<name>).";
+  }
+  return null;
 }
 
 export function initProject(targetDir = process.cwd(), options = {}) {
@@ -578,6 +596,10 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     writeFileAtomic(manifestDest, `${JSON.stringify(manifestPayload, null, 2)}\n`);
   }
 
+  const hints = [];
+  const baseCommitHint = detectBaseCommitHint(resolvedTarget);
+  if (baseCommitHint) hints.push(baseCommitHint);
+
   return {
     ok: true,
     profile,
@@ -592,6 +614,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     exclude: excludeResult,
     gitignore: gitignoreResult,
     warnings,
+    hints,
   };
 }
 
@@ -628,6 +651,9 @@ export function formatInitReport(result) {
   }
   for (const w of result.warnings ?? []) {
     lines.push(`  WARNING: ${w}`);
+  }
+  for (const h of result.hints ?? []) {
+    lines.push(`  HINT: ${h}`);
   }
   return lines.join("\n");
 }

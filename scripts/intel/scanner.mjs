@@ -40,6 +40,33 @@ function makeProv(filePath, { commit, extractedAt }, symbol) {
   };
 }
 
+const SCRIPT_PATH_RE = /(?:^|[\s"'`;&|])((?:\.\/)?[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.(?:mjs|cjs|js|mts|cts|ts|tsx|jsx|astro|py|sh))(?=$|[\s"'`;&|])/g;
+
+function extractPackageExports(value, out = new Set()) {
+  if (typeof value === "string" && value.trim()) {
+    const norm = value.trim().replace(/^\.\//, "");
+    if (norm && !norm.includes("*")) out.add(norm);
+    return out;
+  }
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value)) {
+      extractPackageExports(v, out);
+    }
+  }
+  return out;
+}
+
+function extractPackageScriptPaths(cmd) {
+  const paths = new Set();
+  const text = String(cmd ?? "");
+  for (const m of text.matchAll(SCRIPT_PATH_RE)) {
+    const candidate = m[1].replace(/^\.\//, "");
+    if (!candidate || candidate.startsWith("node_modules/")) continue;
+    paths.add(candidate);
+  }
+  return [...paths].sort(compareStrings);
+}
+
 function scanPackageJson(relPosix, text, meta) {
   const facts = [];
   let pkg;
@@ -63,12 +90,24 @@ function scanPackageJson(relPosix, text, meta) {
   }));
 
   const scripts = pkg.scripts ?? {};
+  const scriptRefsSeen = new Set();
   for (const [name, cmd] of Object.entries(scripts).sort(([a], [b]) => compareStrings(a, b))) {
     if (["test", "lint", "typecheck", "build", "check"].includes(name)) {
       facts.push(createFact({
         type: "test_runner",
         subject: `${relPosix}#scripts.${name}`,
         value: { command: `npm run ${name}`, script: String(cmd), kind: name },
+        provenance: makeProv(relPosix, meta, `scripts.${name}`),
+        confidence: "verified",
+      }));
+    }
+    for (const refPath of extractPackageScriptPaths(cmd)) {
+      if (scriptRefsSeen.has(refPath)) continue;
+      scriptRefsSeen.add(refPath);
+      facts.push(createFact({
+        type: "entry_point",
+        subject: `${relPosix}:script:${refPath}`,
+        value: { path: refPath, scriptName: name, declaredBy: "package-script" },
         provenance: makeProv(relPosix, meta, `scripts.${name}`),
         confidence: "verified",
       }));
@@ -105,6 +144,26 @@ function scanPackageJson(relPosix, text, meta) {
       provenance: makeProv(relPosix, meta, "main"),
       confidence: "verified",
     }));
+  }
+  if (typeof pkg.module === "string" && pkg.module) {
+    facts.push(createFact({
+      type: "entry_point",
+      subject: `${relPosix}:module:${pkg.module}`,
+      value: { path: pkg.module, declaredBy: "module" },
+      provenance: makeProv(relPosix, meta, "module"),
+      confidence: "verified",
+    }));
+  }
+  if (pkg.exports !== undefined) {
+    for (const expPath of [...extractPackageExports(pkg.exports)].sort(compareStrings)) {
+      facts.push(createFact({
+        type: "entry_point",
+        subject: `${relPosix}:exports:${expPath}`,
+        value: { path: expPath, declaredBy: "exports" },
+        provenance: makeProv(relPosix, meta, "exports"),
+        confidence: "verified",
+      }));
+    }
   }
   if (typeof pkg.bin === "string" && pkg.bin) {
     facts.push(createFact({

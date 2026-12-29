@@ -13,6 +13,7 @@
     "scripts/adapters/",
     "!scripts/intel/benchmark.mjs",
     "templates/",
+    "docs/project/adr-stack-template.md",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
     "docs/project/task-packet.example.json",

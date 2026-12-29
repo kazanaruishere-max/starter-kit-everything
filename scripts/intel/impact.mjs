@@ -7,7 +7,7 @@ import { getChangedFiles } from "../governance.mjs";
 import { isIgnoredPath, isTestFile, toPosix } from "./files.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
-const JS_TS_EXTS = [".mjs", ".js", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx"];
+const JS_TS_EXTS = [".mjs", ".js", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx", ".astro"];
 const MANIFEST_NAMES = new Set([
   "package.json",
   "package-lock.json",

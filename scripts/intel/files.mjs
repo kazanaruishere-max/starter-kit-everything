@@ -25,7 +25,7 @@ export const SKIP_DIRS = new Set([
 
 const TEXT_EXTS = new Set([
   ".md", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".toml", ".ini", ".cfg",
-  ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx",
+  ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".astro",
   ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs",
   ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
   ".sh", ".ps1", ".bat", ".sql", ".html", ".css", ".scss", ".xml", ".svg",
@@ -40,6 +40,7 @@ const LANG_BY_EXT = Object.freeze({
   ".mts": "typescript",
   ".cts": "typescript",
   ".tsx": "typescript",
+  ".astro": "astro",
   ".py": "python",
   ".go": "go",
   ".rs": "rust",
