@@ -39,6 +39,6 @@ When a decision changes, update `.handoff/DISCOVERY.md` first so the next sessio
 
 ## Notes
 
-- Run `node scripts/ske.mjs preflight` before implementation to verify no `HIGH` item is still `open` or unanswered.
-- Use `node scripts/ske.mjs preflight --strict` in CI or release gates when `.handoff/DISCOVERY.md` is mandatory.
+- Run `ske preflight` before implementation to verify no `HIGH` item is still `open` or unanswered.
+- Use `ske preflight --strict` in CI or release gates when `.handoff/DISCOVERY.md` is mandatory.
 - Any new decision made during planning or review must be written back to this file.
