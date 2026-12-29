@@ -1,7 +1,7 @@
 # SKE Feature Truth Matrix
 
 > **Purpose:** Honest classification of Starter Kit Everything (SKE) capabilities based on repository code, automated tests, and recorded validation evidence.
-> **Updated:** 2026-12-29 (v0.2.0 PR-4)
+> **Updated:** 2026-12-29 (v0.2.0 PR-6)
 
 ## Status Labels
 
@@ -18,6 +18,7 @@
 | `ske init` (`--mode local\|team`, `--profile hackathon\|standard\|robotics`; legacy `--preset` alias) | `IMPLEMENTED` | `scripts/init.mjs`, `tests/init.test.mjs`, `tests/local-team-mode.test.mjs`, `tests/security-adversarial.test.mjs` | Local tarball/clone install (`package.json` is `"private": true`, not published to npm yet). `--preset` emits a deprecation hint to stderr; conflicting `--profile`/`--preset` exits 2. Refuses root/package-root targets and symlink escapes outside `targetDir`. |
 | `ske guard` (scope, protected branch policy, risk tiers A/B/C/D) | `IMPLEMENTED` | `scripts/governance.mjs`, `tests/governance.test.mjs`, `tests/security-adversarial.test.mjs` | `protectedBranchPolicy: "warn"` is honored **only** when `profile: "hackathon"` and `mode: "local"` (emits warning without blocking on `main`/`master`); `--mode team` and all other profiles enforce `"block"`. Tier D (`.env*`, `.pem`, `.key`, detected secrets, robotics safety files) cannot be bypassed. |
 | Adapter Contract v1 (`templates/core-instructions.json`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`) | `IMPLEMENTED` | `scripts/adapters/manifest.mjs`, `scripts/adapters/renderer.mjs`, `docs/schemas/adapter-manifest.schema.json`, `tests/adapters-and-gemini.test.mjs` | Renders deterministic pointer files from a single SSOT and enforces drift/line-budget checks via `ske sync` and `ske check`. |
+| Curated Skill Pack Catalog (`skill-pack` v1) & `ske list` / `ske add` / `ske remove` | `IMPLEMENTED` | `scripts/extensions.mjs`, `docs/registry/skill-packs.json`, `docs/EXTENSIONS.md`, `scripts/adapters/manifests/packs/`, `templates/skill-packs/`, `tests/skill-packs.test.mjs` | Strictly offline (no remote fetch or external script execution). Includes 4 first-party `local-skill` packs and 2 `external-guide` integration docs (`ecc` with repo-verified URL, `superpowers` marked `external-unverified`). |
 | `TaskPacket` JSON skeleton (`docs/project/task-packet.example.json`) | `IMPLEMENTED` | `docs/project/task-packet.example.json`, `docs/schemas/task-packet.schema.json`, `tests/governance.test.mjs` | Valid `camelCase` starter contract copied by `ske init` for `standard` and `robotics` profiles and referenced from `docs/project/task-packet-template.md`. |
 | `ske secret-scan` (Node regex fallback + optional `gitleaks`) | `IMPLEMENTED` | `scripts/security.mjs`, `tests/security.test.mjs`, `tests/security-adversarial.test.mjs` | Node regex fallback has narrower rule coverage than `gitleaks` and skips binary/oversized (`>512 KB`) files. Output masks values to `<first4>***`. Enforces root containment and skips symlinks escaping `root`. |
 | `ske preflight` (`.handoff/DISCOVERY.md` gate) | `IMPLEMENTED` | `scripts/preflight.mjs`, `tests/preflight.test.mjs`, `tests/security-adversarial.test.mjs` | Validates markdown table structure deterministically; does not judge semantic quality of human answers. Rejects `--file` traversal or symlink escapes outside `root`. |

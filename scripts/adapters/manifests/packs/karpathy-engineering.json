@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "karpathy-engineering",
+  "kind": "skill-pack",
+  "description": "First-party surgical-changes discipline: simplicity first, explicit assumptions, and evidence-backed verification.",
+  "targetFiles": [
+    {
+      "path": ".agents/skills/karpathy-engineering/SKILL.md",
+      "role": "skills-copy",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/skill-packs/karpathy-engineering/SKILL.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": ".agents/skills/karpathy-engineering",
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/skill-packs.json"]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "founder-product",
+  "kind": "skill-pack",
+  "description": "First-party MVP scoping guide for problem-solution validation, non-goals, and release prioritization.",
+  "targetFiles": [
+    {
+      "path": ".agents/skills/founder-product/SKILL.md",
+      "role": "skills-copy",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/skill-packs/founder-product/SKILL.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": ".agents/skills/founder-product",
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/skill-packs.json"]
+  }
+}
