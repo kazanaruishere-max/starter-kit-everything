@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { dirname, join, parse, resolve, sep } from "node:path";
 import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
+import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
 
 export { SKE_PACKAGE_ROOT };
 
@@ -16,6 +17,7 @@ export const MANIFEST_REL = ".ske/state/managed-manifest.json";
 
 export const BASE_PROJECT_FILES = Object.freeze([
   "AGENTS.md",
+  "GEMINI.md",
   "VERIFY.md",
   ".handoff/STATE.md",
   ".handoff/DISCOVERY.md",
@@ -56,6 +58,7 @@ export function getRequiredProjectFiles(preset) {
 export function computeExcludeEntries(preset, { includeClaudeMd = false } = {}) {
   const entries = [
     "AGENTS.md",
+    "GEMINI.md",
     "VERIFY.md",
     "ske.config.json",
     ".handoff/",
@@ -178,8 +181,13 @@ function buildFilePlan(preset, skeRoot, mode = "local") {
     return readFileSync(full, "utf8");
   };
 
+  const instr = loadCoreInstructions(skeRoot);
+  const agentsContent = renderTarget("agents-core", instr, { adapterId: "agents-core" });
+  const geminiContent = renderTarget("gemini-pointer", instr, { adapterId: "gemini-antigravity" });
+
   const plan = [
-    { rel: "AGENTS.md", content: readTemplate("AGENTS.md"), templateRel: "AGENTS.md" },
+    { rel: "AGENTS.md", content: agentsContent, templateRel: "AGENTS.md" },
+    { rel: "GEMINI.md", content: geminiContent, templateRel: "GEMINI.md" },
     { rel: "VERIFY.md", content: readTemplate("VERIFY.md"), templateRel: "VERIFY.md" },
     { rel: ".handoff/STATE.md", content: buildStarterState(preset), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },

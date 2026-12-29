@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "agents-core",
+  "kind": "harness-adapter",
+  "description": "Canonical harness-neutral entrypoint rendered from templates/core-instructions.json.",
+  "targetFiles": [
+    {
+      "path": "AGENTS.md",
+      "role": "canonical-entry",
+      "maxLines": 100,
+      "renderer": "agents-core",
+      "templateRef": "templates/core-instructions.json"
+    }
+  ],
+  "capabilities": {
+    "entryFile": "AGENTS.md",
+    "skillsDir": ".agents/skills",
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "ske-managed",
+    "syncStrategy": "generate",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/harnesses.md", "docs/project/agent-contract.md"]
+  }
+}

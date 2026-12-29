@@ -20,6 +20,8 @@ import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, sha256Content, VALID_MODES, VALID_PRESETS, writeFileAtomic } from "./init.mjs";
 import { inspectManagedExclude, readPendingExclude, syncPendingExclude, writeManagedExclude } from "./exclude.mjs";
+import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs";
+import { loadAdapterManifests } from "./adapters/manifest.mjs";
 import { prepareRelease } from "./release-prep.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 
@@ -158,7 +160,9 @@ function listSymlinks(root, dir, out = []) {
 // ---- check ---------------------------------------------------------------
 
 const REQUIRED = [
-  "AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "opencode.json",
+  "AGENTS.md", "GEMINI.md", "CLAUDE.md", "README.md", "VERIFY.md", "opencode.json",
+  "templates/core-instructions.json", "docs/schemas/adapter-manifest.schema.json",
+  "scripts/adapters/manifest.mjs", "scripts/adapters/renderer.mjs",
   ".opencode/agents/lead.md", ".opencode/agents/architect.md", ".opencode/agents/research.md",
   ".opencode/agents/security.md", ".opencode/agents/verifier.md", ".opencode/agents/builder.md",
   ".opencode/commands/steer.md", ".opencode/commands/status.md", ".opencode/commands/plan.md",
@@ -249,7 +253,7 @@ function testJson(root, errs) {
 
 function mdFiles(root) {
   const out = [];
-  for (const n of ["AGENTS.md", "CLAUDE.md", "README.md", "VERIFY.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"]) {
+  for (const n of ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "README.md", "VERIFY.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"]) {
     const p = join(root, n);
     if (existsSync(p)) out.push(p);
   }
@@ -436,7 +440,7 @@ function testSteeredState(root, errs) {
 
 // ---- budget & mandate (T3) ------------------------------------------------
 
-const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", ".handoff/STATE.md"];
+const ALWAYS_LOADED = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", ".handoff/STATE.md"];
 
 function testBudget(root, errs) {
   const b = loadConfig(root).budget;
@@ -458,13 +462,49 @@ function testBudget(root, errs) {
     const lines = t.trimEnd().split(/\r?\n/).length;
     total += tok;
     console.log(`budget: ${rel} ${lines} lines, ~${tok} tokens`);
-    const limit = rel === "AGENTS.md" ? b.agentsMaxLines : rel === "CLAUDE.md" ? b.adapterMaxLines : rel === ".handoff/STATE.md" ? b.stateMaxLines : null;
+    const limit = rel === "AGENTS.md" ? b.agentsMaxLines
+      : (rel === "CLAUDE.md" || rel === "GEMINI.md") ? b.adapterMaxLines
+        : rel === ".handoff/STATE.md" ? b.stateMaxLines
+          : null;
     if (limit && lines > limit) errs.add(`${rel} exceeds ${limit} lines (${lines})`);
     errs.bump();
   }
   console.log(`budget: total ~${total} / ${b.alwaysLoadedMaxTokens} tokens`);
   if (total > b.alwaysLoadedMaxTokens) errs.add(`Always-loaded context exceeds budget: ~${total} > ${b.alwaysLoadedMaxTokens} tokens`);
   errs.bump();
+}
+
+function testAdapters(root, errs) {
+  const manifestRes = loadAdapterManifests(root);
+  if (!manifestRes.ok) {
+    for (const e of manifestRes.errors) errs.add(`Adapter manifest: ${e}`);
+    return;
+  }
+  if (manifestRes.dirMissing) return;
+  console.log(`adapters: ${manifestRes.manifests.length} manifest(s) valid`);
+  errs.bump(manifestRes.manifests.length);
+
+  const rendered = renderAllAdapterTargets(root);
+  if (!rendered.ok) {
+    for (const e of rendered.errors) errs.add(`Adapter render: ${e}`);
+    return;
+  }
+  for (const t of rendered.targets) {
+    const existing = readText(root, t.path);
+    if (existing == null) {
+      errs.add(`Generated adapter file missing: ${t.path} (run ske sync)`);
+      continue;
+    }
+    const normExisting = existing.replace(/\r\n/g, "\n");
+    const normRendered = t.content.replace(/\r\n/g, "\n");
+    if (normExisting !== normRendered) {
+      errs.add(`Adapter drift detected in ${t.path} (run ske sync to regenerate from ${t.templateRef})`);
+    }
+    if (t.lineCount > t.maxLines) {
+      errs.add(`Rendered ${t.path} exceeds maxLines (${t.lineCount} > ${t.maxLines})`);
+    }
+    errs.bump();
+  }
 }
 
 function testInvariantsMandate(root, errs) {
@@ -1129,6 +1169,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     testFrontmatter(root, errs);
     testCanonicalSkills(root, errs);
     testCapabilityRegistry(root, errs);
+    testAdapters(root, errs);
     testGeneratedSkills(root, errs);
     testInternalPaths(root, errs);
     testI18n(root, errs);
@@ -1374,7 +1415,47 @@ function runInit(args) {
   return result.ok ? 0 : 1;
 }
 
-// ---- sync (ADR-007 + pending local exclude) -------------------------------
+// ---- sync (ADR-007 + adapter pointers + pending local exclude) -----------
+
+function syncAdapterTargets(root, { dryRun = false, force = false } = {}) {
+  const rendered = renderAllAdapterTargets(root);
+  if (!rendered.ok) {
+    for (const e of rendered.errors) console.error(`sync: adapter error: ${e}`);
+    return { ok: false, conflicts: 0, written: 0, unchanged: 0, skippedMissing: false };
+  }
+  if (rendered.dirMissing) {
+    return { ok: true, conflicts: 0, written: 0, unchanged: 0, skippedMissing: true };
+  }
+  let written = 0;
+  let unchanged = 0;
+  let conflicts = 0;
+  const modeLabel = dryRun ? " (dry-run)" : "";
+  for (const t of rendered.targets) {
+    const dest = join(root, ...t.path.split("/"));
+    if (!isPathSafeInRoot(root, t.path)) {
+      console.error(`sync: unsafe adapter target path: ${t.path}`);
+      return { ok: false, conflicts, written, unchanged, skippedMissing: false };
+    }
+    if (existsSync(dest)) {
+      const existing = readFileSync(dest, "utf8");
+      if (existing.replace(/\r\n/g, "\n") === t.content.replace(/\r\n/g, "\n")) {
+        unchanged += 1;
+        continue;
+      }
+      if (!force && hasManualEdit(existing, t.content)) {
+        console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${t.path}`);
+        conflicts += 1;
+        continue;
+      }
+    }
+    if (!dryRun) {
+      writeFileAtomic(dest, t.content);
+    }
+    written += 1;
+  }
+  console.log(`sync${modeLabel}: ${rendered.targets.length} adapter target(s) from templates/core-instructions.json (written=${written}, unchanged=${unchanged}, conflicts=${conflicts})`);
+  return { ok: conflicts === 0, conflicts, written, unchanged, skippedMissing: false };
+}
 
 function runSync(root, { dryRun = false, force = false } = {}) {
   let pendingSynced = false;
@@ -1393,14 +1474,19 @@ function runSync(root, { dryRun = false, force = false } = {}) {
     }
   }
 
+  const adapterRes = syncAdapterTargets(root, { dryRun, force });
+  let totalConflicts = adapterRes.conflicts;
+  if (!adapterRes.ok && adapterRes.conflicts === 0) {
+    return 1;
+  }
+
   let canonical;
   try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
   if (Object.keys(canonical).length === 0) {
-    if (pendingSynced) return 0;
+    if (pendingSynced || !adapterRes.skippedMissing) return totalConflicts > 0 ? 1 : 0;
     console.error(`sync: no skills found under ${SKILLS_ROOT}`);
     return 1;
   }
-  let totalConflicts = 0;
   for (const target of GENERATED_SKILL_TARGETS) {
     const destDir = join(root, target.dir);
     const manifestFull = join(root, target.manifest);

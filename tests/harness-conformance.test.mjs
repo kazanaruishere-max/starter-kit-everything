@@ -36,9 +36,14 @@ test("harness conformance: documented harnesses and JSON adapter configs are val
 
   // Universal entry & OpenCode instructions point to existing files
   assert.ok(existsSync(join(REPO_ROOT, "AGENTS.md")));
+  assert.ok(existsSync(join(REPO_ROOT, "GEMINI.md")));
   assert.ok(existsSync(join(REPO_ROOT, "CLAUDE.md")));
+  const geminiMd = readFileSync(join(REPO_ROOT, "GEMINI.md"), "utf8");
+  assert.match(geminiMd, /AGENTS\.md/, "GEMINI.md must point to AGENTS.md");
+  assert.ok(geminiMd.trimEnd().split(/\r?\n/).length <= 20, "GEMINI.md must be <= 20 lines");
   const claudeMd = readFileSync(join(REPO_ROOT, "CLAUDE.md"), "utf8");
   assert.match(claudeMd, /AGENTS\.md/, "CLAUDE.md must point to AGENTS.md");
+  assert.ok(claudeMd.trimEnd().split(/\r?\n/).length <= 20, "CLAUDE.md must be <= 20 lines");
   for (const instr of opencodeCfg.instructions ?? []) {
     assert.ok(existsSync(join(REPO_ROOT, instr)), `opencode.json instruction missing: ${instr}`);
   }
@@ -92,6 +97,7 @@ test("harness conformance: universal fallback works in initialized project witho
     assert.equal(existsSync(join(root, ".claude/settings.json")), false);
     assert.equal(existsSync(join(root, ".codex/config.toml")), false);
     assert.equal(existsSync(join(root, "AGENTS.md")), true);
+    assert.equal(existsSync(join(root, "GEMINI.md")), true);
 
     const checkRes = runSke(["check", root]);
     assert.equal(checkRes.status, 0, checkRes.stderr || checkRes.stdout);

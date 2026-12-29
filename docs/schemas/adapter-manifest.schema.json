@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/adapter-manifest.schema.json",
+  "title": "SKE Adapter/Extension Contract v1",
+  "description": "Standardized contract for harness adapters, skill packs, and project profiles without modifying SKE core.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "id",
+    "kind",
+    "targetFiles",
+    "capabilities",
+    "lifecycle",
+    "extensions"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "contractVersion": {
+      "const": 1,
+      "description": "Schema contract version. Must be 1."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Unique kebab-case identifier for this adapter or extension."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["harness-adapter", "skill-pack", "project-profile"],
+      "description": "Extension class supported by the v1 contract."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "targetFiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "role", "maxLines", "renderer", "templateRef"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "POSIX relative destination path in target repository."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["canonical-entry", "thin-pointer", "skills-copy", "config", "profile-overlay"]
+          },
+          "maxLines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "renderer": {
+            "type": "string",
+            "enum": ["agents-core", "gemini-pointer", "claude-pointer", "skills-sync", "passthrough"]
+          },
+          "templateRef": {
+            "type": "string",
+            "minLength": 1,
+            "description": "POSIX relative path to canonical source template."
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryFile", "skillsDir", "nativePermissions", "mcpConfig"],
+      "properties": {
+        "entryFile": {
+          "type": ["string", "null"]
+        },
+        "skillsDir": {
+          "type": ["string", "null"]
+        },
+        "nativePermissions": {
+          "type": "boolean"
+        },
+        "mcpConfig": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ownership", "syncStrategy", "excludeInLocalMode"],
+      "properties": {
+        "ownership": {
+          "type": "string",
+          "enum": ["ske-managed", "operator-owned", "hybrid"]
+        },
+        "syncStrategy": {
+          "type": "string",
+          "enum": ["generate", "copy-verified", "manual", "none"]
+        },
+        "excludeInLocalMode": {
+          "type": "boolean"
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requiresCoreVersion", "externalRefs"],
+      "properties": {
+        "requiresCoreVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "externalRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

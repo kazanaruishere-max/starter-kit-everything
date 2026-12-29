@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "claude-code",
+  "kind": "harness-adapter",
+  "description": "Thin CLAUDE.md pointer for Claude Code harness, generated from templates/core-instructions.json.",
+  "targetFiles": [
+    {
+      "path": "CLAUDE.md",
+      "role": "thin-pointer",
+      "maxLines": 20,
+      "renderer": "claude-pointer",
+      "templateRef": "templates/core-instructions.json"
+    }
+  ],
+  "capabilities": {
+    "entryFile": "CLAUDE.md",
+    "skillsDir": ".claude/skills",
+    "nativePermissions": true,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "ske-managed",
+    "syncStrategy": "generate",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/harnesses.md", ".claude/settings.json"]
+  }
+}
