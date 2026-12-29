@@ -82,6 +82,54 @@
       "templateRef": "templates/project-profiles/auth-better-auth/PROFILE.md",
       "targetPath": "docs/profiles/auth-better-auth.md",
       "localTargetPath": ".ske/profiles/auth-better-auth/PROFILE.md"
+    },
+    {
+      "id": "web-app",
+      "version": "1.0.0",
+      "kind": "project-profile",
+      "category": "domain",
+      "summary": "Web app checklist covering client/server boundaries, state/routing, accessibility/perf, Tier C/D rules, and diagram pointers.",
+      "installMode": "external-guide",
+      "recommendedProfiles": ["hackathon", "standard"],
+      "conflictsWith": [],
+      "verificationStatus": "first-party-curated",
+      "sourceUrl": null,
+      "manifestRef": "scripts/adapters/manifests/profiles/web-app.json",
+      "templateRef": "templates/project-profiles/web-app/PROFILE.md",
+      "targetPath": "docs/profiles/web-app.md",
+      "localTargetPath": ".ske/profiles/web-app/PROFILE.md"
+    },
+    {
+      "id": "mobile-app",
+      "version": "1.0.0",
+      "kind": "project-profile",
+      "category": "domain",
+      "summary": "Mobile app checklist covering offline/network boundaries, device permissions, Tier C/D signing/release rules, and sync diagrams.",
+      "installMode": "external-guide",
+      "recommendedProfiles": ["standard"],
+      "conflictsWith": [],
+      "verificationStatus": "first-party-curated",
+      "sourceUrl": null,
+      "manifestRef": "scripts/adapters/manifests/profiles/mobile-app.json",
+      "templateRef": "templates/project-profiles/mobile-app/PROFILE.md",
+      "targetPath": "docs/profiles/mobile-app.md",
+      "localTargetPath": ".ske/profiles/mobile-app/PROFILE.md"
+    },
+    {
+      "id": "backend-api",
+      "version": "1.0.0",
+      "kind": "project-profile",
+      "category": "domain",
+      "summary": "Backend API checklist covering API contracts, idempotency/errors, Tier C/D DB/authz/webhooks, contract tests, and flow diagrams.",
+      "installMode": "external-guide",
+      "recommendedProfiles": ["standard"],
+      "conflictsWith": [],
+      "verificationStatus": "first-party-curated",
+      "sourceUrl": null,
+      "manifestRef": "scripts/adapters/manifests/profiles/backend-api.json",
+      "templateRef": "templates/project-profiles/backend-api/PROFILE.md",
+      "targetPath": "docs/profiles/backend-api.md",
+      "localTargetPath": ".ske/profiles/backend-api/PROFILE.md"
     }
   ]
 }

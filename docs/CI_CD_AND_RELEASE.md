@@ -49,4 +49,4 @@ Generated drafts:
 
 > **Honesty rule:** `ske release-prep` never runs `git tag`, `git push`, commit, or deploy, and never certifies a project as `production-ready`. Every item lacking execution proof stays `[ ]` / `UNVERIFIED`. Existing draft files are protected against overwrite unless `--force` is passed.
 
-See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) and [EXTENSIONS.md](EXTENSIONS.md) for related guidance.
+See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md), [EXTENSIONS.md](EXTENSIONS.md), and [project/token-log-template.md](project/token-log-template.md) for related guidance.

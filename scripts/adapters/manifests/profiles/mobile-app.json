@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "mobile-app",
+  "kind": "project-profile",
+  "description": "Lightweight checklist for mobile apps (offline/network boundaries, device permissions, signing/release Tier C/D, build checks).",
+  "targetFiles": [
+    {
+      "path": "docs/profiles/mobile-app.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/project-profiles/mobile-app/PROFILE.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/project-profiles.json"]
+  }
+}

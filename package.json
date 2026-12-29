@@ -1,6 +1,6 @@
 {
   "name": "ske-tooling",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -16,6 +16,8 @@
     "docs/registry/skill-packs.json",
     "docs/registry/project-profiles.json",
     "docs/project/adr-stack-template.md",
+    "docs/project/diagram-template.md",
+    "docs/project/token-log-template.md",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
     "docs/project/task-packet.example.json",

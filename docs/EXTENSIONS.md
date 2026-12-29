@@ -41,6 +41,9 @@ Curated, version-agnostic checklists for deployment, custom domains, and auth li
 | `deploy-vercel` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
 | `custom-domain` | `domain` | `first-party-curated` | `null` | `hackathon`, `standard` |
 | `auth-better-auth` | `auth` | `first-party-curated` | `null` | `standard` |
+| `web-app` | `domain` | `first-party-curated` | `null` | `hackathon`, `standard` |
+| `mobile-app` | `domain` | `first-party-curated` | `null` | `standard` |
+| `backend-api` | `domain` | `first-party-curated` | `null` | `standard` |
 
 - **`--mode local`:** Written to `.ske/profiles/<id>/PROFILE.md` (excluded via `.git/info/exclude`).
 - **`--mode team`:** Written to `docs/profiles/<id>.md` (committable and shared by the team; `.ske/state/extensions.json` stays ignored).

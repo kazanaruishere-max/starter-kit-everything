@@ -31,6 +31,7 @@ const PROFILE_TO_PRESET = Object.freeze({
 
 export const TASK_PACKET_EXAMPLE_REL = "docs/project/task-packet.example.json";
 export const ADR_STACK_TEMPLATE_REL = "docs/project/adr-stack-template.md";
+export const DIAGRAM_TEMPLATE_REL = "docs/project/diagram-template.md";
 
 export function resolveProfileAndPreset({ profile = null, preset = null } = {}) {
   const hasProfile = profile !== null && profile !== undefined;
@@ -112,6 +113,7 @@ export function getRequiredProjectFiles(presetOrProfile) {
       ...BASE_PROJECT_FILES,
       "docs/project/task-packet-template.md",
       TASK_PACKET_EXAMPLE_REL,
+      DIAGRAM_TEMPLATE_REL,
     ];
   }
   return [...BASE_PROJECT_FILES];
@@ -130,6 +132,7 @@ export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false
   if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
     entries.push("docs/project/task-packet-template.md");
     entries.push(TASK_PACKET_EXAMPLE_REL);
+    entries.push(DIAGRAM_TEMPLATE_REL);
   }
   if (includeClaudeMd) {
     entries.push("CLAUDE.md");
@@ -271,6 +274,11 @@ function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard") {
       rel: TASK_PACKET_EXAMPLE_REL,
       content: readTemplate(TASK_PACKET_EXAMPLE_REL),
       templateRel: TASK_PACKET_EXAMPLE_REL,
+    });
+    plan.push({
+      rel: DIAGRAM_TEMPLATE_REL,
+      content: readTemplate(DIAGRAM_TEMPLATE_REL),
+      templateRel: DIAGRAM_TEMPLATE_REL,
     });
   }
 
