@@ -75,8 +75,8 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 | Area | Status | Catatan |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions di Ubuntu, Windows (`pull_request` + `main`), dan macOS (`main`) |
-| Automated Test Suite | `PASS` | `143 / 143` test lulus (`npm test` / `node --test tests/*.test.mjs`) |
-| Always-Loaded Token Budget | `PASS` | `~1792 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| Automated Test Suite | `PASS` | `150 / 150` test lulus (`npm test` / `node --test tests/*.test.mjs`) |
+| Always-Loaded Token Budget | `PASS` | `~1636 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
 | LLM Token-Savings Benchmark | `UNVERIFIED` | Gunakan [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) untuk pencatatan A/B manual yang jujur |
@@ -127,6 +127,10 @@ Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjag
 
 ### 6. Template Pencatatan Token Manual
 - [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) — tabel terstruktur untuk membandingkan sesi `baseline` vs `ske` secara manual (salin angka aktual dari UI harness atau dashboard billing).
+
+### 7. Engine Dokumen Proyek (`ske docs`) & Kompas Agent (`ske next`)
+- `ske docs init [--with api,data-model,design-system,operations]` membuat 4 dokumen inti milik proyek user (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`; profil `hackathon` cukup `README.md` + `docs/PRD.md`) dan hanya dokumen kondisional yang diminta. Tidak dimasukkan ke `.git/info/exclude`; divalidasi oleh `ske docs check` dan `ske check` saat `steered: true`.
+- `ske next [--json]` adalah kompas read-only yang melaporkan `phase`, `blockers[]`, `agentCommands[]`, dan `humanAction`.
 
 ---
 

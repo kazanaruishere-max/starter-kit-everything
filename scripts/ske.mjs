@@ -24,6 +24,18 @@ import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs"
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
 import { prepareRelease, prepareStageRelease } from "./release-prep.mjs";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS, validateCiTemplates } from "./ci-templates.mjs";
+import {
+  checkProjectDocs,
+  formatDocsCheckReport,
+  formatDocsInitReport,
+  formatDocsStatusReport,
+  initProjectDocs,
+  inspectProjectDocs,
+  parseWithDocsArg,
+  VALID_CONDITIONAL_DOCS,
+  validateProjectDocTemplates,
+} from "./docs-engine.mjs";
+import { evaluateNext, formatNextReport } from "./next.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 import {
   addSkillPack,
@@ -390,7 +402,14 @@ function isExampleSnapshot(rel, ref) {
     ref === ".agents/skills.json" ||
     ref === ".handoff/DISCOVERY.md" ||
     ref === ".github/workflows/ske-ci.yml" ||
-    ref === ".github/workflows/ske-cd.yml"
+    ref === ".github/workflows/ske-cd.yml" ||
+    ref === "docs/PRD.md" ||
+    ref === "docs/ARCHITECTURE.md" ||
+    ref === "docs/SECURITY.md" ||
+    ref === "docs/API_SPEC.md" ||
+    ref === "docs/DATA_MODEL.md" ||
+    ref === "docs/DESIGN_SYSTEM.md" ||
+    ref === "docs/OPERATIONS.md"
   ) return true;
   return rel.startsWith("examples/") &&
     (/^docs\/adr\/ADR-[^/]*-stack-[^/]*\.md$/.test(ref) || /^\.handoff\/steering\/STEER-[^/]*\.md$/.test(ref));
@@ -1061,6 +1080,16 @@ function testCiTemplates(root, errs) {
   errs.bump(result.count);
 }
 
+function testProjectDocTemplates(root, errs) {
+  const result = validateProjectDocTemplates(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`Project-doc templates: ${e}`);
+    return;
+  }
+  console.log(`project-docs: ${result.count} template(s) valid`);
+  errs.bump(result.count);
+}
+
 const VALID_CHECK_MODES = new Set(["template", "project"]);
 
 function detectCheckMode(root) {
@@ -1152,6 +1181,18 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
     errs.bump(extRes.count);
   }
 
+  if (cfg?.steered === true) {
+    const docsRes = checkProjectDocs(root);
+    if (!docsRes.ok) {
+      for (const e of docsRes.errors) errs.add(e);
+    }
+    for (const w of docsRes.warnings) {
+      warnings.push(w);
+      console.log(`WARNING: ${w}`);
+    }
+    errs.bump();
+  }
+
   const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
   if (artifactMode === "local") {
     const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
@@ -1240,6 +1281,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     testSkillPackCatalog(root, errs);
     testProjectProfileCatalog(root, errs);
     testCiTemplates(root, errs);
+    testProjectDocTemplates(root, errs);
     testAdapters(root, errs);
     testGeneratedSkills(root, errs);
     testInternalPaths(root, errs);
@@ -1749,6 +1791,8 @@ const HELP_TEXT = {
     "",
     "Commands:",
     "  init          Initialize SKE starter files in a target project",
+    "  next          Inspect project state and report exact phase, blockers, and next commands",
+    "  docs          Manage 4 core + 4 conditional user-owned project docs (init/status/check)",
     "  check         Validate a full SKE template repo or initialized project",
     "  guard         Enforce TaskPacket scope, branch protection, and risk tiers",
     "  preflight     Validate .handoff/DISCOVERY.md HIGH-impact blocking rules",
@@ -1788,6 +1832,26 @@ const HELP_TEXT = {
     "  ske check",
     "  ske check ./my-app",
     "  ske check --root ./my-app --mode project --strict --json",
+  ].join("\n"),
+  next: [
+    "Usage: ske next [root] [--root <dir>] [--json]",
+    "",
+    "Read-only Agent Compass: reports phase, blockers, exact agent commands, and whether human input is needed.",
+    "",
+    "Examples:",
+    "  ske next",
+    "  ske next ./my-app --json",
+  ].join("\n"),
+  docs: [
+    "Usage: ske docs <init|status|check> [root] [--root <dir>] [--with api,data-model,design-system,operations] [--dry-run] [--force] [--json]",
+    "",
+    "Manages 4 core docs (README.md, docs/PRD.md, docs/ARCHITECTURE.md, docs/SECURITY.md) and 4 conditional docs.",
+    "Project docs are user-owned artifacts and are never added to .git/info/exclude.",
+    "",
+    "Examples:",
+    "  ske docs init --with design-system",
+    "  ske docs status ./my-app",
+    "  ske docs check ./my-app --json",
   ].join("\n"),
   init: [
     "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
@@ -2401,6 +2465,73 @@ function runReleasePrep(args, defaultRoot) {
   return 0;
 }
 
+function runDocsCli(args, defaultRoot) {
+  const [sub, ...subArgs] = args;
+  const asJson = args.includes("--json");
+  if (!sub || sub === "--help" || sub === "-h" || sub === "help") {
+    console.log(HELP_TEXT.docs);
+    return sub ? 0 : 2;
+  }
+  if (!["init", "status", "check"].includes(sub)) {
+    const msg = `Unknown docs subcommand '${sub}'. Valid subcommands: init, status, check.`;
+    if (asJson) console.log(JSON.stringify({ ok: false, error: msg }, null, 2));
+    else console.error(`docs ERROR: ${msg}`);
+    return 2;
+  }
+  const rootRes = extractRootArg(subArgs, defaultRoot, sub === "init" ? ["--with"] : []);
+  if (!rootRes.ok) {
+    if (asJson) console.log(JSON.stringify({ ok: false, error: rootRes.error }, null, 2));
+    else console.error(`docs ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  if (sub === "init") {
+    const withOpt = resolveOptionWithError(subArgs, "--with");
+    if (withOpt.error) {
+      const msg = `${withOpt.error} Valid options: ${VALID_CONDITIONAL_DOCS.join(", ")}.`;
+      if (asJson) console.log(JSON.stringify({ ok: false, error: msg }, null, 2));
+      else console.error(`docs ERROR: ${msg}`);
+      return 2;
+    }
+    const parsedWith = parseWithDocsArg(withOpt.present ? withOpt.value : null);
+    if (!parsedWith.ok) {
+      if (asJson) console.log(JSON.stringify({ ok: false, error: parsedWith.error }, null, 2));
+      else console.error(`docs ERROR: ${parsedWith.error}`);
+      return 2;
+    }
+    const result = initProjectDocs(rootRes.root, {
+      withDocs: parsedWith.keys,
+      dryRun: subArgs.includes("--dry-run"),
+      force: subArgs.includes("--force"),
+    });
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else console.log(formatDocsInitReport(result));
+    return result.exitCode;
+  }
+  if (sub === "status") {
+    const result = inspectProjectDocs(rootRes.root);
+    if (asJson) console.log(JSON.stringify(result, null, 2));
+    else console.log(formatDocsStatusReport(result));
+    return 0;
+  }
+  const result = checkProjectDocs(rootRes.root);
+  if (asJson) console.log(JSON.stringify(result, null, 2));
+  else console.log(formatDocsCheckReport(result));
+  return result.exitCode;
+}
+
+function runNextCli(args, defaultRoot) {
+  const rootRes = extractRootArg(args, defaultRoot);
+  if (!rootRes.ok) {
+    if (args.includes("--json")) console.log(JSON.stringify({ ok: false, error: rootRes.error }, null, 2));
+    else console.error(`next ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const result = evaluateNext(rootRes.root);
+  if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
+  else console.log(formatNextReport(result));
+  return 0;
+}
+
 function runAdopt(args, defaultRoot) {
   const domainOpt = resolveOptionWithError(args, "--domain");
   if (domainOpt.error) {
@@ -2462,6 +2593,12 @@ function main(argv) {
   }
   if (cmd === "init") {
     return runInit(rest);
+  }
+  if (cmd === "docs") {
+    return runDocsCli(rest, cwdRoot);
+  }
+  if (cmd === "next") {
+    return runNextCli(rest, cwdRoot);
   }
   if (cmd === "detect") {
     const rootRes = extractRootArg(rest, cwdRoot);
