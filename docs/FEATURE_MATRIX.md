@@ -1,7 +1,7 @@
 # SKE Feature Truth Matrix
 
 > **Purpose:** Honest classification of Starter Kit Everything (SKE) capabilities based on repository code, automated tests, and recorded validation evidence.
-> **Updated:** 2026-12-29 (Wave 6C)
+> **Updated:** 2026-12-29 (v0.2.0 PR-4)
 
 ## Status Labels
 
@@ -15,8 +15,10 @@
 
 | Feature | Status | Evidence (File/Test) | Honest Limitation |
 | :--- | :--- | :--- | :--- |
-| `ske init` (`minimal` / `standard` / `robotics`) | `IMPLEMENTED` | `scripts/init.mjs`, `tests/init.test.mjs`, `tests/security-adversarial.test.mjs` | Local clone only (`package.json` is `"private": true`, not published to npm yet). Refuses root/package-root targets and symlink escapes outside `targetDir`. |
-| `ske guard` (scope, protected branch, risk tiers A/B/C/D) | `IMPLEMENTED` | `scripts/governance.mjs`, `tests/governance.test.mjs`, `tests/security-adversarial.test.mjs` | `--approve-tier-c` is a local CLI flag, not an externally signed approval token. Tier D (`.env*`, `.pem`, `.key`, detected secrets, robotics safety files) cannot be bypassed by `--approve-tier-c`, including gitignored Tier D files. |
+| `ske init` (`--mode local\|team`, `--profile hackathon\|standard\|robotics`; legacy `--preset` alias) | `IMPLEMENTED` | `scripts/init.mjs`, `tests/init.test.mjs`, `tests/local-team-mode.test.mjs`, `tests/security-adversarial.test.mjs` | Local tarball/clone install (`package.json` is `"private": true`, not published to npm yet). `--preset` emits a deprecation hint to stderr; conflicting `--profile`/`--preset` exits 2. Refuses root/package-root targets and symlink escapes outside `targetDir`. |
+| `ske guard` (scope, protected branch policy, risk tiers A/B/C/D) | `IMPLEMENTED` | `scripts/governance.mjs`, `tests/governance.test.mjs`, `tests/security-adversarial.test.mjs` | `protectedBranchPolicy: "warn"` is honored **only** when `profile: "hackathon"` and `mode: "local"` (emits warning without blocking on `main`/`master`); `--mode team` and all other profiles enforce `"block"`. Tier D (`.env*`, `.pem`, `.key`, detected secrets, robotics safety files) cannot be bypassed. |
+| Adapter Contract v1 (`templates/core-instructions.json`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`) | `IMPLEMENTED` | `scripts/adapters/manifest.mjs`, `scripts/adapters/renderer.mjs`, `docs/schemas/adapter-manifest.schema.json`, `tests/adapters-and-gemini.test.mjs` | Renders deterministic pointer files from a single SSOT and enforces drift/line-budget checks via `ske sync` and `ske check`. |
+| `TaskPacket` JSON skeleton (`docs/project/task-packet.example.json`) | `IMPLEMENTED` | `docs/project/task-packet.example.json`, `docs/schemas/task-packet.schema.json`, `tests/governance.test.mjs` | Valid `camelCase` starter contract copied by `ske init` for `standard` and `robotics` profiles and referenced from `docs/project/task-packet-template.md`. |
 | `ske secret-scan` (Node regex fallback + optional `gitleaks`) | `IMPLEMENTED` | `scripts/security.mjs`, `tests/security.test.mjs`, `tests/security-adversarial.test.mjs` | Node regex fallback has narrower rule coverage than `gitleaks` and skips binary/oversized (`>512 KB`) files. Output masks values to `<first4>***`. Enforces root containment and skips symlinks escaping `root`. |
 | `ske preflight` (`.handoff/DISCOVERY.md` gate) | `IMPLEMENTED` | `scripts/preflight.mjs`, `tests/preflight.test.mjs`, `tests/security-adversarial.test.mjs` | Validates markdown table structure deterministically; does not judge semantic quality of human answers. Rejects `--file` traversal or symlink escapes outside `root`. |
 | `ske audit` (orphan candidates, hardcoded traps, native tool hints) | `PARTIALLY_IMPLEMENTED` | `scripts/intel/audit.mjs`, `tests/audit.test.mjs` | Orphan detection uses regex static imports, so dynamic imports or framework magic can produce false-positive candidates. Results are explicitly labeled `candidate`, not dead-code verdicts. |

@@ -13,7 +13,7 @@
       "description": "Artifact isolation mode: local (excluded via .git/info/exclude) or team (shareable artifacts committed, runtime state ignored)."
     },
     "profile": {
-      "enum": ["mvp", "production", "minimal", "standard", "robotics"],
+      "enum": ["mvp", "production", "hackathon", "minimal", "standard", "robotics"],
       "description": "Governance/init profile (separate from stackPreset under docs/presets/*.md)."
     },
     "steered": { "type": "boolean" },
@@ -65,7 +65,11 @@
         "evidenceRequired": { "type": "boolean" },
         "tbdVerifyBlockedInProduction": { "type": "boolean" },
         "secretScanRequired": { "type": "boolean" },
-        "ciRequiredInProduction": { "type": "boolean" }
+        "ciRequiredInProduction": { "type": "boolean" },
+        "protectedBranchPolicy": {
+          "enum": ["block", "warn"],
+          "description": "Policy for direct edits on protected branches (main/master). 'warn' is honored only when profile='hackathon' and mode='local'; all other modes/profiles enforce 'block'."
+        }
       }
     },
     "commands": {

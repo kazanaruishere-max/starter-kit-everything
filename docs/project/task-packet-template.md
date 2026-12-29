@@ -1,6 +1,6 @@
 # Task Packet Template
 
-Canonical for `task-protocol`. One behavior per packet; requires `steered: true` and a real `baseCommit` SHA (JSON `TaskPacket` uses `camelCase` per `docs/schemas/task-packet.schema.json`). Fence body <= 40 lines (checked).
+Canonical for `task-protocol`. One behavior per packet; requires `steered: true` and a real `baseCommit` SHA (JSON `TaskPacket` uses `camelCase` per `docs/schemas/task-packet.schema.json`; starter JSON skeleton: `docs/project/task-packet.example.json`). Fence body <= 40 lines (checked).
 
 ```markdown
 # TASK-<ID>: <Title>

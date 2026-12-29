@@ -3,7 +3,7 @@
 // against actual git diff + untracked files. No LLM calls.
 
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { assertSafeFileInRoot, isWithinRoot } from "./fs-safe.mjs";
 import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
@@ -299,6 +299,24 @@ export function getCurrentBranch(root) {
   return { ok: true, branch, isDetached: false, error: null };
 }
 
+function loadGuardConfig(root) {
+  const cfgPath = join(root, "ske.config.json");
+  const fallback = { mode: null, profile: null, protectedBranchPolicy: "block" };
+  if (!existsSync(cfgPath)) return fallback;
+  try {
+    const parsed = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback;
+    const rawPolicy = parsed.gates?.protectedBranchPolicy;
+    return {
+      mode: typeof parsed.mode === "string" ? parsed.mode : null,
+      profile: typeof parsed.profile === "string" ? parsed.profile : null,
+      protectedBranchPolicy: rawPolicy === "warn" ? "warn" : "block",
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export function evaluateGuard(
   root,
   {
@@ -404,6 +422,15 @@ export function evaluateGuard(
   const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
   const robotics = isRoboticsDomain(root, { files: checkedFiles, domainProfile });
 
+  const guardCfg = loadGuardConfig(root);
+  const effectiveProtectedBranchPolicy =
+    guardCfg.protectedBranchPolicy === "warn" &&
+    guardCfg.profile === "hackathon" &&
+    guardCfg.mode === "local"
+      ? "warn"
+      : "block";
+
+  const warnings = [];
   const violations = [];
   let remediation = null;
   const isProtectedBranch =
@@ -411,10 +438,15 @@ export function evaluateGuard(
     !branchInfo.isDetached &&
     Array.isArray(protectedBranches) &&
     protectedBranches.includes(currentBranch);
-  const protectedBranchBlocked = isProtectedBranch && !allowProtectedBranch && checkedFiles.length > 0;
+  const protectedBranchHit = isProtectedBranch && !allowProtectedBranch && checkedFiles.length > 0;
+  const protectedBranchBlocked = protectedBranchHit && effectiveProtectedBranchPolicy !== "warn";
   if (protectedBranchBlocked) {
     remediation = `Create a feature branch before editing (e.g. git checkout -b feat/<name>) and open a pull request instead of mutating protected branch '${currentBranch}'.`;
     violations.push({ file: currentBranch, reason: "protected_branch_mutation" });
+  } else if (protectedBranchHit) {
+    warnings.push(
+      `Direct mutation on protected branch '${currentBranch}' allowed with warning (profile=hackathon, mode=local, protectedBranchPolicy=warn). Tier D, secrets, and allowedPaths remain strictly enforced.`,
+    );
   }
 
   const resolvedRoot = resolve(root);
@@ -501,9 +533,11 @@ export function evaluateGuard(
     approvalRequired,
     tierCApproved: approveTierC === true,
     allowProtectedBranch: allowProtectedBranch === true,
+    protectedBranchPolicy: effectiveProtectedBranchPolicy,
     ...(robotics.active ? { domainProfile: ROBOTICS_DOMAIN_PROFILE } : {}),
     changedFiles: checkedFiles,
     secretFindings: secretScan.findings,
+    warnings,
     violations,
     errors,
   };
@@ -519,6 +553,9 @@ export function formatGuardReport(result) {
     lines.push(`guard: riskTier declared=${result.declaredRiskTier ?? "n/a"} effective=${result.effectiveRiskTier ?? "n/a"}${esc} approvalRequired=${result.approvalRequired === true}${approved}`);
   }
   lines.push(`guard: changedFiles=${result.changedFiles?.length ?? 0} violations=${result.violations?.length ?? 0}`);
+  for (const w of result.warnings ?? []) {
+    lines.push(`  WARNING: ${w}`);
+  }
   for (const v of result.violations ?? []) {
     if (v.reason === "secret_detected") {
       lines.push(`  VIOLATION [${v.reason}]: ${v.file}:${v.line} (${v.rule}, ${v.preview})`);

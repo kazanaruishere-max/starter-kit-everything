@@ -178,3 +178,70 @@ test("init rejects invalid preset with exit code 1", () => {
     rmSync(target, { recursive: true, force: true });
   }
 });
+
+test("init --profile hackathon/standard/robotics sets profile, files, and protectedBranchPolicy", () => {
+  const hackLocal = makeTempDir();
+  const hackTeam = makeTempDir();
+  const std = makeTempDir();
+  const robo = makeTempDir();
+  try {
+    const rHackLocal = runCli(["init", hackLocal, "--mode", "local", "--profile", "hackathon", "--json"], tmpdir());
+    assert.equal(rHackLocal.status, 0, rHackLocal.stderr || rHackLocal.stdout);
+    const jHackLocal = JSON.parse(rHackLocal.stdout);
+    assert.equal(jHackLocal.profile, "hackathon");
+    assert.equal(jHackLocal.mode, "local");
+    assert.equal(existsSync(join(hackLocal, "docs/project/task-packet.example.json")), false);
+    const cfgHackLocal = JSON.parse(readFileSync(join(hackLocal, "ske.config.json"), "utf8"));
+    assert.equal(cfgHackLocal.profile, "hackathon");
+    assert.equal(cfgHackLocal.features.audit, false);
+    assert.equal(cfgHackLocal.features.e2e, false);
+    assert.equal(cfgHackLocal.gates.protectedBranchPolicy, "warn");
+
+    const rHackTeam = runCli(["init", hackTeam, "--mode", "team", "--profile", "hackathon", "--json"], tmpdir());
+    assert.equal(rHackTeam.status, 0, rHackTeam.stderr || rHackTeam.stdout);
+    const cfgHackTeam = JSON.parse(readFileSync(join(hackTeam, "ske.config.json"), "utf8"));
+    assert.equal(cfgHackTeam.mode, "team");
+    assert.equal(cfgHackTeam.profile, "hackathon");
+
+    const rStd = runCli(["init", std, "--profile", "standard", "--json"], tmpdir());
+    assert.equal(rStd.status, 0, rStd.stderr || rStd.stdout);
+    assert.equal(existsSync(join(std, "docs/project/task-packet-template.md")), true);
+    assert.equal(existsSync(join(std, "docs/project/task-packet.example.json")), true);
+    const cfgStd = JSON.parse(readFileSync(join(std, "ske.config.json"), "utf8"));
+    assert.equal(cfgStd.profile, "standard");
+    assert.equal(cfgStd.features.audit, true);
+    assert.equal(cfgStd.features.e2e, true);
+    assert.equal(cfgStd.gates.protectedBranchPolicy, "block");
+
+    const rRobo = runCli(["init", robo, "--profile", "robotics", "--json"], tmpdir());
+    assert.equal(rRobo.status, 0, rRobo.stderr || rRobo.stdout);
+    assert.equal(existsSync(join(robo, "docs/project/task-packet.example.json")), true);
+    const cfgRobo = JSON.parse(readFileSync(join(robo, "ske.config.json"), "utf8"));
+    assert.equal(cfgRobo.profile, "robotics");
+    assert.equal(cfgRobo.domainProfile, "robotics");
+    assert.equal(cfgRobo.gates.protectedBranchPolicy, "block");
+  } finally {
+    rmSync(hackLocal, { recursive: true, force: true });
+    rmSync(hackTeam, { recursive: true, force: true });
+    rmSync(std, { recursive: true, force: true });
+    rmSync(robo, { recursive: true, force: true });
+  }
+});
+
+test("init --preset emits deprecation hint and fails fast (exit 2) when conflicting with --profile", () => {
+  const target = makeTempDir();
+  try {
+    const aliasRes = runCli(["init", target, "--preset", "minimal", "--json"], tmpdir());
+    assert.equal(aliasRes.status, 0, aliasRes.stderr || aliasRes.stdout);
+    assert.match(aliasRes.stderr, /DEPRECATION: --preset/);
+    const json = JSON.parse(aliasRes.stdout);
+    assert.equal(json.profile, "hackathon");
+    assert.equal(json.preset, "minimal");
+
+    const conflictRes = runCli(["init", target, "--profile", "robotics", "--preset", "minimal"], tmpdir());
+    assert.equal(conflictRes.status, 2);
+    assert.match(conflictRes.stderr, /Conflicting options/i);
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});

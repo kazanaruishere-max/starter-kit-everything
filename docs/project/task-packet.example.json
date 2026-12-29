@@ -1,0 +1,26 @@
+{
+  "id": "TASK-001",
+  "objective": "Replace with one concrete outcome this task packet authorizes",
+  "baseCommit": "0123456789abcdef0123456789abcdef01234567",
+  "status": "pending",
+  "dependencies": [],
+  "allowedPaths": [
+    "src/**",
+    "tests/**"
+  ],
+  "forbiddenPaths": [
+    ".env",
+    ".env.*",
+    ".github/workflows/**"
+  ],
+  "riskTier": "B",
+  "acceptanceCriteria": [
+    "All targeted unit and integration tests pass with exit code 0",
+    "No files outside allowedPaths are modified"
+  ],
+  "verificationCommands": [
+    "ske guard --packet docs/project/task-packet.example.json",
+    "ske secret-scan .",
+    "npm test"
+  ]
+}

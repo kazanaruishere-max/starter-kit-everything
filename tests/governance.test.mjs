@@ -384,3 +384,99 @@ test("hardcoded secret in changed file escalates to Tier D BLOCKED even with --a
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("docs/project/task-packet.example.json is valid against task-packet.schema.json", () => {
+  const examplePath = join(REPO_ROOT, "docs/project/task-packet.example.json");
+  const example = JSON.parse(readFileSync(examplePath, "utf8"));
+  const res = validateTaskPacket(example);
+  assert.equal(res.ok, true, `task-packet.example.json invalid: ${res.errors.join("; ")}`);
+});
+
+test("protectedBranchPolicy=warn allows main edit with warning ONLY for hackathon+local; Tier D, allowedPaths, and team mode stay BLOCKED", () => {
+  const packetDir = mkdtempSync(join(tmpdir(), "ske-policy-"));
+  const { root: localRoot, baseCommit: localBase } = makeTempRepo({ branch: "main" });
+  const { root: teamRoot, baseCommit: teamBase } = makeTempRepo({ branch: "main" });
+  try {
+    // 1. hackathon + local + protectedBranchPolicy=warn
+    writeRel(localRoot, "ske.config.json", JSON.stringify({
+      version: 1,
+      mode: "local",
+      profile: "hackathon",
+      preset: "minimal",
+      gates: { protectedBranchPolicy: "warn" },
+    }, null, 2));
+    git(localRoot, ["add", "ske.config.json"]);
+    git(localRoot, ["commit", "-m", "chore: add hackathon local config"]);
+    const hackLocalBase = git(localRoot, ["rev-parse", "HEAD"]);
+
+    const localPacket = join(packetDir, "local.json");
+    writeFileSync(localPacket, JSON.stringify(makePacket(hackLocalBase, { allowedPaths: ["src/**"], riskTier: "B" }), null, 2));
+
+    // 1a. Allowed edit on main -> PASS with warning
+    writeRel(localRoot, "src/index.js", "export const v = 2;\n");
+    const warnPass = evaluateGuard(localRoot, { packetPath: localPacket });
+    assert.equal(warnPass.ok, true, JSON.stringify(warnPass));
+    assert.equal(warnPass.status, "PASS");
+    assert.equal(warnPass.protectedBranchPolicy, "warn");
+    assert.ok(warnPass.warnings.length >= 1);
+    assert.match(formatGuardReport(warnPass), /WARNING:/);
+
+    // 1b. Out-of-scope edit on main -> still BLOCKED
+    writeRel(localRoot, "README.md", "# outside scope\n");
+    const outScope = evaluateGuard(localRoot, { packetPath: localPacket });
+    assert.equal(outScope.ok, false);
+    assert.equal(outScope.status, "BLOCKED");
+    assert.ok(outScope.violations.some((v) => v.file === "README.md" && v.reason === "outside_allowed_paths"));
+    rmSync(join(localRoot, "README.md"));
+
+    // 1c. Tier D (.env, .key, secret) on main -> ALWAYS hard-blocked
+    const permissiveLocalPacket = join(packetDir, "local-perm.json");
+    writeFileSync(permissiveLocalPacket, JSON.stringify(makePacket(hackLocalBase, { allowedPaths: ["**"], forbiddenPaths: [], riskTier: "C" }), null, 2));
+    writeRel(localRoot, ".env", "API_KEY=dummy\n");
+    const envBlocked = evaluateGuard(localRoot, { packetPath: permissiveLocalPacket, approveTierC: true });
+    assert.equal(envBlocked.ok, false);
+    assert.equal(envBlocked.effectiveRiskTier, "D");
+    assert.ok(envBlocked.violations.some((v) => v.file === ".env" && v.reason === "default_sensitive_path"));
+    rmSync(join(localRoot, ".env"));
+
+    writeRel(localRoot, "private.key", "dummy-key\n");
+    const keyBlocked = evaluateGuard(localRoot, { packetPath: permissiveLocalPacket, approveTierC: true });
+    assert.equal(keyBlocked.ok, false);
+    assert.equal(keyBlocked.effectiveRiskTier, "D");
+    rmSync(join(localRoot, "private.key"));
+
+    const fakeSecret = ["Super", "Secret", "HackToken", "98765!"].join("");
+    writeRel(localRoot, "src/index.js", `export const token = "${fakeSecret}";\n`);
+    const secretBlocked = evaluateGuard(localRoot, { packetPath: permissiveLocalPacket, approveTierC: true });
+    assert.equal(secretBlocked.ok, false);
+    assert.equal(secretBlocked.effectiveRiskTier, "D");
+    assert.ok(secretBlocked.violations.some((v) => v.reason === "secret_detected"));
+
+    // 2. hackathon + team + protectedBranchPolicy=warn -> MUST STILL BLOCK on main
+    writeRel(teamRoot, "ske.config.json", JSON.stringify({
+      version: 1,
+      mode: "team",
+      profile: "hackathon",
+      preset: "minimal",
+      gates: { protectedBranchPolicy: "warn" },
+    }, null, 2));
+    git(teamRoot, ["add", "ske.config.json"]);
+    git(teamRoot, ["commit", "-m", "chore: add hackathon team config"]);
+    const hackTeamBase = git(teamRoot, ["rev-parse", "HEAD"]);
+
+    const teamPacket = join(packetDir, "team.json");
+    writeFileSync(teamPacket, JSON.stringify(makePacket(hackTeamBase, { allowedPaths: ["src/**"], riskTier: "B" }), null, 2));
+    writeRel(teamRoot, "src/index.js", "export const v = 2;\n");
+
+    const teamBlocked = evaluateGuard(teamRoot, { packetPath: teamPacket });
+    assert.equal(teamBlocked.ok, false);
+    assert.equal(teamBlocked.status, "BLOCKED");
+    assert.equal(teamBlocked.protectedBranchPolicy, "block");
+    assert.ok(teamBlocked.violations.some((v) => v.reason === "protected_branch_mutation"));
+    assert.ok(localBase.length >= 7 && teamBase.length >= 7);
+  } finally {
+    rmSync(packetDir, { recursive: true, force: true });
+    rmSync(localRoot, { recursive: true, force: true });
+    rmSync(teamRoot, { recursive: true, force: true });
+  }
+});

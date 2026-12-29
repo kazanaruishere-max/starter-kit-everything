@@ -18,7 +18,7 @@ import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
-import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, sha256Content, VALID_MODES, VALID_PRESETS, writeFileAtomic } from "./init.mjs";
+import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
 import { inspectManagedExclude, readPendingExclude, syncPendingExclude, writeManagedExclude } from "./exclude.mjs";
 import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs";
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
@@ -1050,17 +1050,19 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   errs.bump();
 
   const preset = typeof cfg?.preset === "string" ? cfg.preset : "";
+  const profile = typeof cfg?.profile === "string" ? cfg.profile : "";
   for (const e of validateConfigAgainstSchema(cfg, root, { mode: "project" })) {
     errs.add(e);
   }
-  if (!VALID_PRESETS.includes(preset)) {
-    errs.add(`ske.config.json 'preset' must be one of [${VALID_PRESETS.join(", ")}] (got ${JSON.stringify(cfg?.preset)})`);
+  const hasValidPreset = VALID_PRESETS.includes(preset);
+  const hasValidProfile = VALID_PROFILES.includes(profile);
+  if (!hasValidPreset && !hasValidProfile) {
+    errs.add(`ske.config.json 'profile' must be one of [${VALID_PROFILES.join(", ")}] or legacy 'preset' must be one of [${VALID_PRESETS.join(", ")}] (got profile=${JSON.stringify(cfg?.profile)}, preset=${JSON.stringify(cfg?.preset)})`);
   }
   errs.bump();
 
-  const requiredFiles = VALID_PRESETS.includes(preset)
-    ? getRequiredProjectFiles(preset)
-    : getRequiredProjectFiles("minimal");
+  const fileSelector = hasValidProfile ? profile : (hasValidPreset ? preset : "minimal");
+  const requiredFiles = getRequiredProjectFiles(fileSelector);
 
   for (const rel of requiredFiles) {
     const full = join(root, ...rel.split("/"));
@@ -1087,7 +1089,7 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
   if (artifactMode === "local") {
     const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
-    const expected = computeExcludeEntries(VALID_PRESETS.includes(preset) ? preset : "standard", { includeClaudeMd });
+    const expected = computeExcludeEntries(fileSelector, { includeClaudeMd });
     const excl = inspectManagedExclude(root, expected);
     if (!excl.ok) {
       errs.add(excl.error);
@@ -1323,7 +1325,11 @@ function runHooks(root, install) {
 // ---- init ----------------------------------------------------------------
 
 function parseInitArgs(args) {
-  let preset = "standard";
+  let profile = null;
+  let profileProvided = false;
+  let profileError = null;
+  let preset = null;
+  let presetProvided = false;
   let presetError = null;
   let mode = "local";
   let modeError = null;
@@ -1331,7 +1337,23 @@ function parseInitArgs(args) {
 
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
-    if (a === "--preset") {
+    if (a === "--profile") {
+      profileProvided = true;
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        profileError = "Missing value for --profile. Valid profiles: hackathon, standard, robotics.";
+        consumed.add(i);
+      } else {
+        profile = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--profile=")) {
+      profileProvided = true;
+      profile = a.slice("--profile=".length);
+      consumed.add(i);
+    } else if (a === "--preset") {
+      presetProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
         presetError = "Missing value for --preset. Valid presets: minimal, standard, robotics.";
         consumed.add(i);
@@ -1342,6 +1364,7 @@ function parseInitArgs(args) {
         i += 1;
       }
     } else if (a.startsWith("--preset=")) {
+      presetProvided = true;
       preset = a.slice("--preset=".length);
       consumed.add(i);
     } else if (a === "--mode") {
@@ -1363,7 +1386,11 @@ function parseInitArgs(args) {
   const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   return {
     targetDir: positional ? resolve(positional) : process.cwd(),
+    profile,
+    profileProvided,
+    profileError,
     preset,
+    presetProvided,
     presetError,
     mode,
     modeError,
@@ -1376,13 +1403,14 @@ function parseInitArgs(args) {
 
 function runInit(args) {
   const parsed = parseInitArgs(args);
-  const argErr = parsed.presetError || parsed.modeError;
+  const argErr = parsed.profileError || parsed.presetError || parsed.modeError;
   if (argErr) {
     if (parsed.asJson) {
       console.log(JSON.stringify({
         ok: false,
         error: argErr,
-        preset: parsed.preset,
+        profile: parsed.profile ?? "standard",
+        preset: parsed.preset ?? "standard",
         mode: parsed.mode,
         targetDir: parsed.targetDir,
         dryRun: parsed.dryRun,
@@ -1397,8 +1425,15 @@ function runInit(args) {
     return 1;
   }
 
+  if (parsed.presetProvided) {
+    const mapped = resolveProfileAndPreset({ preset: parsed.preset });
+    const hint = mapped.ok ? ` (use --profile ${mapped.profile})` : "";
+    console.error(`DEPRECATION: --preset is a deprecated alias for --profile${hint}.`);
+  }
+
   const result = initProject(parsed.targetDir, {
-    preset: parsed.preset,
+    profile: parsed.profileProvided ? parsed.profile : null,
+    preset: parsed.presetProvided ? parsed.preset : null,
     mode: parsed.mode,
     dryRun: parsed.dryRun,
     force: parsed.force,
@@ -1412,7 +1447,7 @@ function runInit(args) {
   } else {
     console.log(formatInitReport(result));
   }
-  return result.ok ? 0 : 1;
+  return result.ok ? 0 : result.conflict ? 2 : 1;
 }
 
 // ---- sync (ADR-007 + adapter pointers + pending local exclude) -----------
@@ -1601,9 +1636,10 @@ const HELP_TEXT = {
     "  mcp           Start the SKE stdio MCP server",
     "",
     "Examples:",
-    "  ske init ./my-app --preset standard",
+    "  ske init ./my-app --mode local --profile hackathon",
+    "  ske init ./my-app --mode team --profile standard",
     "  ske check ./my-app",
-    "  ske guard --packet task-packet.json --base HEAD~1",
+    "  ske guard --packet docs/project/task-packet.example.json --base HEAD~1",
     "",
     "Run 'ske <command> --help' for command-specific options.",
   ].join("\n"),
@@ -1618,14 +1654,17 @@ const HELP_TEXT = {
     "  ske check --root ./my-app --mode project --strict --json",
   ].join("\n"),
   init: [
-    "Usage: ske init [targetDir] [--preset <minimal|standard|robotics>] [--mode <local|team>] [--dry-run] [--force] [--clean-exclude] [--json]",
+    "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--clean-exclude] [--json]",
     "",
     "Initializes starter files without overwriting existing files unless --force is passed.",
     "Default --mode local keeps SKE artifacts in .git/info/exclude without touching .gitignore.",
+    "Default --profile standard includes task-packet-template.md and task-packet.example.json.",
+    "Note: --preset is a deprecated backward-compatible alias (minimal->hackathon, standard->standard, robotics->robotics).",
     "",
     "Examples:",
-    "  ske init ./my-app --preset standard",
-    "  ske init ./my-app --preset standard --mode team",
+    "  ske init ./my-app --mode local --profile hackathon",
+    "  ske init ./my-app --mode team --profile standard",
+    "  ske init ./my-app --profile robotics",
     "  ske init ./my-app --clean-exclude",
   ].join("\n"),
   guard: [
