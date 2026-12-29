@@ -24,6 +24,18 @@ import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs"
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
 import { prepareRelease } from "./release-prep.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
+import {
+  addSkillPack,
+  formatAddReport,
+  formatRemoveReport,
+  formatSkillPacksList,
+  getInstalledExtensionExcludeEntries,
+  listSkillPacks,
+  loadSkillPackCatalog,
+  removeSkillPack,
+  validateExtensionsState,
+  validateSkillPackCatalog,
+} from "./extensions.mjs";
 
 const MIN_NODE = 18;
 
@@ -342,10 +354,19 @@ function testGeneratedSkills(root, errs) {
     }
     errs.bump();
   }
+  const allowedPackTemplates = new Set();
+  const packCatalog = loadSkillPackCatalog(root);
+  if (packCatalog.ok) {
+    for (const p of packCatalog.packs) {
+      if (typeof p?.templateRef === "string" && p.templateRef.startsWith("templates/skill-packs/")) {
+        allowedPackTemplates.add(p.templateRef);
+      }
+    }
+  }
   for (const f of walkFiles(root)) {
     if (f.split(sep).at(-1) !== "SKILL.md") continue;
     const rel = toPosix(relative(root, f));
-    if (canonicalSkillPaths.has(rel) || allowedGenerated.has(rel)) continue;
+    if (canonicalSkillPaths.has(rel) || allowedGenerated.has(rel) || allowedPackTemplates.has(rel)) continue;
     errs.add(`Duplicate/unregistered SKILL.md (not canonical ${SKILLS_ROOT} and not a hash-verified generated copy): ${rel}`);
     errs.bump();
   }
@@ -840,7 +861,8 @@ function runManifestUpgrade(root, manifestPath, dryRun, { force = false, skeRoot
     const nextManagedKeys = Object.keys(nextFiles).sort().join("|");
     if (mode === "local" && (prevManagedKeys !== nextManagedKeys || toUpdate.some((i) => i.isNew))) {
       const includeClaudeMd = "CLAUDE.md" in nextFiles || existsSync(join(root, "CLAUDE.md"));
-      const excludeRes = writeManagedExclude(root, computeExcludeEntries(preset, { includeClaudeMd }), { dryRun: false });
+      const excludeEntries = [...computeExcludeEntries(preset, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
+      const excludeRes = writeManagedExclude(root, excludeEntries, { dryRun: false });
       if (!excludeRes.ok) {
         console.error(`upgrade: WARNING could not update .git/info/exclude: ${excludeRes.error}`);
       } else if (excludeRes.warning) {
@@ -1002,6 +1024,16 @@ function testCapabilityRegistry(root, errs) {
   errs.bump(result.capabilities.length);
 }
 
+function testSkillPackCatalog(root, errs) {
+  const result = validateSkillPackCatalog(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`Skill-pack catalog: ${e}`);
+    return;
+  }
+  console.log(`skill-packs: ${result.count} curated pack(s) valid`);
+  errs.bump(result.count);
+}
+
 const VALID_CHECK_MODES = new Set(["template", "project"]);
 
 function detectCheckMode(root) {
@@ -1086,10 +1118,17 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
     errs.bump();
   }
 
+  const extRes = validateExtensionsState(root);
+  if (!extRes.ok) {
+    for (const e of extRes.errors) errs.add(e);
+  } else if (extRes.exists) {
+    errs.bump(extRes.count);
+  }
+
   const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
   if (artifactMode === "local") {
     const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
-    const expected = computeExcludeEntries(fileSelector, { includeClaudeMd });
+    const expected = [...computeExcludeEntries(fileSelector, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
     const excl = inspectManagedExclude(root, expected);
     if (!excl.ok) {
       errs.add(excl.error);
@@ -1171,6 +1210,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     testFrontmatter(root, errs);
     testCanonicalSkills(root, errs);
     testCapabilityRegistry(root, errs);
+    testSkillPackCatalog(root, errs);
     testAdapters(root, errs);
     testGeneratedSkills(root, errs);
     testInternalPaths(root, errs);
@@ -1628,6 +1668,9 @@ const HELP_TEXT = {
     "  adopt         Inspect an existing repo for SKE adoption",
     "  e2e           Run isolated end-to-end verification command",
     "  capabilities  List and validate registered capabilities",
+    "  list          List curated opt-in skill packs and install status",
+    "  add           Install a curated skill pack offline (--dry-run, --replace, --force)",
+    "  remove        Remove an installed skill pack safely (--dry-run, --force)",
     "  detect        Detect verification commands from project manifests",
     "  sync          Sync canonical .agents/skills/ to generated targets",
     "  hooks         Inspect or install git pre-commit hooks",
@@ -1734,6 +1777,35 @@ const HELP_TEXT = {
     "",
     "Examples:",
     "  ske capabilities --json",
+  ].join("\n"),
+  list: [
+    "Usage: ske list [root] [--root <dir>] [--category <cat>] [--installed] [--json]",
+    "",
+    "Lists curated opt-in skill packs from docs/registry/skill-packs.json with install status.",
+    "",
+    "Examples:",
+    "  ske list",
+    "  ske list ./my-app --category quality --json",
+    "  ske list ./my-app --installed",
+  ].join("\n"),
+  add: [
+    "Usage: ske add <pack-id> [root] [--root <dir>] [--dry-run] [--replace] [--force] [--json]",
+    "",
+    "Installs a curated skill pack offline (no network fetch or external script execution).",
+    "",
+    "Examples:",
+    "  ske add unslop ./my-app",
+    "  ske add karpathy-engineering --root ./my-app --dry-run",
+    "  ske add ecc ./my-app --replace",
+  ].join("\n"),
+  remove: [
+    "Usage: ske remove <pack-id> [root] [--root <dir>] [--dry-run] [--force] [--json]",
+    "",
+    "Safely removes an installed skill pack and preserves local edits unless --force is passed.",
+    "",
+    "Examples:",
+    "  ske remove unslop ./my-app",
+    "  ske remove unslop --root ./my-app --dry-run",
   ].join("\n"),
   detect: [
     "Usage: ske detect [root] [--root <dir>]",
@@ -1910,6 +1982,100 @@ function runCapabilities(args, defaultRoot) {
     console.log(`\ncapabilities OK: ${result.capabilities.length} registered`);
   }
   return 0;
+}
+
+function extractPackAndRoot(args, defaultRoot) {
+  const consumed = new Set();
+  const rootOpt = resolveOptionWithError(args, "--root");
+  if (rootOpt.error) {
+    return { ok: false, error: `${rootOpt.error} Example: --root ./my-project` };
+  }
+  for (const idx of rootOpt.consumed) consumed.add(idx);
+  const positionals = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (consumed.has(i)) continue;
+    if (args[i].startsWith("-")) continue;
+    positionals.push(args[i]);
+  }
+  const packId = positionals[0] ?? null;
+  const root = rootOpt.present ? resolve(rootOpt.value) : (positionals[1] ? resolve(positionals[1]) : defaultRoot);
+  return { ok: true, packId, root };
+}
+
+function runListCli(args, defaultRoot) {
+  const rootRes = extractRootArg(args, defaultRoot, ["--category"]);
+  if (!rootRes.ok) {
+    console.error(`list ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const catOpt = resolveOptionWithError(args, "--category");
+  if (catOpt.error) {
+    console.error(`list ERROR: ${catOpt.error} Example: --category quality`);
+    return 2;
+  }
+  const result = listSkillPacks(rootRes.root, {
+    category: catOpt.present ? catOpt.value : null,
+    installedOnly: args.includes("--installed"),
+  });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatSkillPacksList(result));
+  } else {
+    console.log(formatSkillPacksList(result));
+  }
+  return result.exitCode;
+}
+
+function runAddCli(args, defaultRoot) {
+  const parsed = extractPackAndRoot(args, defaultRoot);
+  if (!parsed.ok) {
+    console.error(`add ERROR: ${parsed.error}`);
+    return 2;
+  }
+  if (!parsed.packId) {
+    console.error("add ERROR: missing required <pack-id>.");
+    console.error("Usage: ske add <pack-id> [root] [--root <dir>] [--dry-run] [--replace] [--force] [--json]");
+    return 2;
+  }
+  const result = addSkillPack(parsed.root, parsed.packId, {
+    dryRun: args.includes("--dry-run"),
+    replace: args.includes("--replace"),
+    force: args.includes("--force"),
+  });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatAddReport(result));
+  } else {
+    console.log(formatAddReport(result));
+  }
+  return result.exitCode;
+}
+
+function runRemoveCli(args, defaultRoot) {
+  const parsed = extractPackAndRoot(args, defaultRoot);
+  if (!parsed.ok) {
+    console.error(`remove ERROR: ${parsed.error}`);
+    return 2;
+  }
+  if (!parsed.packId) {
+    console.error("remove ERROR: missing required <pack-id>.");
+    console.error("Usage: ske remove <pack-id> [root] [--root <dir>] [--dry-run] [--force] [--json]");
+    return 2;
+  }
+  const result = removeSkillPack(parsed.root, parsed.packId, {
+    dryRun: args.includes("--dry-run"),
+    force: args.includes("--force"),
+  });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (!result.ok) {
+    console.error(formatRemoveReport(result));
+  } else {
+    console.log(formatRemoveReport(result));
+  }
+  return result.exitCode;
 }
 
 function runGuard(args, defaultRoot) {
@@ -2146,6 +2312,15 @@ function main(argv) {
     const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`capabilities ERROR: ${rootRes.error}`); return 2; }
     return runCapabilities(rest, rootRes.root);
+  }
+  if (cmd === "list") {
+    return runListCli(rest, cwdRoot);
+  }
+  if (cmd === "add") {
+    return runAddCli(rest, cwdRoot);
+  }
+  if (cmd === "remove") {
+    return runRemoveCli(rest, cwdRoot);
   }
   if (cmd === "guard") {
     return runGuard(rest, cwdRoot);

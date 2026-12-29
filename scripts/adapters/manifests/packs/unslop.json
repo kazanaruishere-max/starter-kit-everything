@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "unslop",
+  "kind": "skill-pack",
+  "description": "First-party anti-AI-slop discipline for concise code, honest copy, and noise-free diffs.",
+  "targetFiles": [
+    {
+      "path": ".agents/skills/unslop/SKILL.md",
+      "role": "skills-copy",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/skill-packs/unslop/SKILL.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": ".agents/skills/unslop",
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/skill-packs.json"]
+  }
+}

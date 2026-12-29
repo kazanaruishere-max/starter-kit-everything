@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "ecc",
+  "kind": "skill-pack",
+  "description": "Offline integration guide for pairing Everything Claude Code (ECC) with SKE boundaries, hooks, and rules.",
+  "targetFiles": [
+    {
+      "path": "docs/extensions/ecc.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/skill-packs/ecc/INTEGRATION.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "manual",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": [
+      "https://github.com/affaan-m/ECC",
+      "docs/EXTENSIONS.md",
+      "docs/registry/skill-packs.json"
+    ]
+  }
+}
