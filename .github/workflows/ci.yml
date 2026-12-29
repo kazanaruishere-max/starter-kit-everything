@@ -161,7 +161,11 @@ jobs:
             const installedBin = join(installDir, "node_modules", "ske-tooling", "scripts", "ske.mjs");
             assert.equal(existsSync(installedBin), true, `installed bin missing: ${installedBin}`);
 
-            // 3. Verify shebang LF and POSIX executable bit
+            // 3. Verify --version, shebang LF and POSIX executable bit
+            const verRes = run(process.execPath, [installedBin, "--version"], workRoot, "version");
+            assert.equal(verRes.status, 0, `ske --version failed: ${verRes.stderr || verRes.stdout}`);
+            assert.match(verRes.stdout.trim(), /^\d+\.\d+\.\d+/);
+
             const binSource = readFileSync(installedBin, "utf8");
             assert.equal(binSource.startsWith("#!/usr/bin/env node\n"), true, "installed bin must start with LF node shebang");
             assert.equal(binSource.includes("\r\n"), false, "installed bin must not contain CRLF");
@@ -173,7 +177,35 @@ jobs:
               assert.equal(directHelp.status, 0, `direct bin --help failed: ${directHelp.stderr || directHelp.stdout}`);
             }
 
-            // 4. Initialize all three presets from outside the SKE repo (including path with spaces)
+            // 4a. Initialize --mode local --profile hackathon in an external git repo
+            const hackathonDir = join(workRoot, "proj-hackathon-local");
+            mkdirSync(hackathonDir, { recursive: true });
+            assert.equal(run("git", ["init", "-b", "main"], hackathonDir, "git-init-hack").status, 0);
+            const initHack = run(process.execPath, [installedBin, "init", "--mode", "local", "--profile", "hackathon"], hackathonDir, "init-hackathon-local");
+            assert.equal(initHack.status, 0, `init hackathon local failed: ${initHack.stderr || initHack.stdout}`);
+            assert.equal(existsSync(join(hackathonDir, "GEMINI.md")), true, "GEMINI.md missing");
+            assert.equal(existsSync(join(hackathonDir, "AGENTS.md")), true, "AGENTS.md missing");
+            assert.equal(existsSync(join(hackathonDir, ".gitignore")), false, ".gitignore must not be touched in local mode");
+            const excludeText = readFileSync(join(hackathonDir, ".git", "info", "exclude"), "utf8");
+            assert.match(excludeText, /# >>> SKE-MANAGED >>>/);
+            const checkHack = run(process.execPath, [installedBin, "check"], hackathonDir, "check-hackathon-local");
+            assert.equal(checkHack.status, 0, `check hackathon local failed: ${checkHack.stderr || checkHack.stdout}`);
+
+            // 4b. Initialize --mode team --profile standard in an external git repo
+            const teamDir = join(workRoot, "proj-standard-team");
+            mkdirSync(teamDir, { recursive: true });
+            assert.equal(run("git", ["init", "-b", "main"], teamDir, "git-init-team").status, 0);
+            const initTeam = run(process.execPath, [installedBin, "init", "--mode", "team", "--profile", "standard"], teamDir, "init-standard-team");
+            assert.equal(initTeam.status, 0, `init standard team failed: ${initTeam.stderr || initTeam.stdout}`);
+            assert.equal(existsSync(join(teamDir, "docs", "project", "task-packet.example.json")), true, "task-packet.example.json missing");
+            const teamGitignore = readFileSync(join(teamDir, ".gitignore"), "utf8");
+            assert.match(teamGitignore, /\.ske\//);
+            assert.match(teamGitignore, /\.handoff\/STATE\.md/);
+            assert.doesNotMatch(teamGitignore, /AGENTS\.md/);
+            const upgradeDry = run(process.execPath, [installedBin, "upgrade", "--dry-run"], teamDir, "upgrade-dry-run");
+            assert.equal(upgradeDry.status, 0, `upgrade --dry-run failed: ${upgradeDry.stderr || upgradeDry.stdout}`);
+
+            // 4c. Initialize all three legacy presets from outside the SKE repo (including path with spaces)
             const targets = {
               minimal: join(workRoot, "proj-minimal"),
               standard: join(workRoot, "proj with spaces"),

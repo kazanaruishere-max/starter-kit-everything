@@ -240,3 +240,23 @@ test("read-only commands (check, secret-scan, preflight, audit) do not modify ta
     rmSync(target, { recursive: true, force: true });
   }
 });
+
+test("ske init --help documents --mode, --profile, and --preset alias; npm pack includes task-packet.example.json", () => {
+  const initHelp = runCli(["init", "--help"], tmpdir());
+  assert.equal(initHelp.status, 0, initHelp.stderr || initHelp.stdout);
+  assert.match(initHelp.stdout, /--mode <local\|team>/);
+  assert.match(initHelp.stdout, /--profile <hackathon\|standard\|robotics>/);
+  assert.match(initHelp.stdout, /--preset/);
+
+  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+  const pack = spawnSync(npmCmd, ["pack", "--dry-run", "--json"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  assert.equal(pack.status, 0, pack.stderr || pack.stdout);
+  const info = JSON.parse(pack.stdout);
+  const files = (Array.isArray(info) ? info[0] : info).files.map((f) => f.path.replaceAll("\\", "/"));
+  assert.ok(files.includes("docs/project/task-packet.example.json"), "tarball missing docs/project/task-packet.example.json");
+  assert.ok(files.includes("GEMINI.md"), "tarball missing GEMINI.md");
+});

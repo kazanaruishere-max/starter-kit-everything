@@ -1,29 +1,46 @@
-# MVP vs Production Profiles
+# Init Profiles, Modes & Governance Policies
 
-`ske.config.json` is the declared SSOT (`profile: "mvp" | "production"`). `docs/project/agent-state.md` stays runtime state (`active_task`, `base_commit`, gates, next action). MVP is the default; promotion is explicit and human-approved.
+`ske.config.json` is the declared SSOT for `mode`, `profile`, `gates`, and budgets. `docs/project/agent-state.md` (template mode) or `.handoff/STATE.md` (starter mode) stays runtime state.
+
+## Artifact Modes (`--mode local | team`)
+
+| Mode | Purpose | Git Isolation |
+| :--- | :--- | :--- |
+| `local` (default) | Solo/hackathon use without polluting the team repo | Writes `# >>> SKE-MANAGED >>>` block to `.git/info/exclude`; never edits `.gitignore`. |
+| `team` | Shared repository governance for teams | Commits shareable starter files; adds only runtime state (`.ske/`, `.handoff/STATE.md`) to `.gitignore`. |
+
+## Init Profiles (`--profile hackathon | standard | robotics`)
+
+The deprecated `--preset` flag remains supported as a backward-compatible alias (`minimal` -> `hackathon`, `standard` -> `standard`, `robotics` -> `robotics`). Passing conflicting `--profile` and `--preset` values fails fast with exit code `2`.
+
+| Concern | `hackathon` (alias: `minimal`) | `standard` (default) | `robotics` |
+| :--- | :--- | :--- | :--- |
+| Starter files | `AGENTS.md`, `GEMINI.md`, `VERIFY.md`, `ske.config.json`, `.handoff/STATE.md`, `.handoff/DISCOVERY.md` | All `hackathon` files + `docs/project/task-packet-template.md` + `docs/project/task-packet.example.json` | All `standard` files |
+| `domainProfile` | `"default"` | `"default"` | `"robotics"` (`ROBOTICS_TIER_C/D_PATTERNS` active) |
+| `features.audit` / `features.e2e` | `false` (optional) | `true` | `true` |
+| `gates.protectedBranchPolicy` | `"warn"` (enforced as `"warn"` **only** in `--mode local`; `--mode team` still enforces `"block"`) | `"block"` | `"block"` |
+| Tier D (`.env*`, `.pem`, `.key`, secrets, robotics safety) | Always `BLOCKED` | Always `BLOCKED` | Always `BLOCKED` |
+
+> **Adapter Contract v1:** `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` are deterministically rendered from `templates/core-instructions.json` via `scripts/adapters/renderer.mjs` and verified by `ske check` / `ske sync`.
+
+## Template Lifecycle Profiles (`mvp` vs `production`)
+
+For full SKE template repositories, `ske.config.json` continues to support `profile: "mvp" | "production"`:
 
 | Concern | `mvp` (default) | `production` |
 | :--- | :--- | :--- |
 | Goal | One-sentence idea -> working MVP | Ship-ready, auditable system |
-| Gates | Build + smoke test + lint | All MVP gates **plus** the list below |
-| Stack | Preset defaults are fine | Stack-selection matrix + stack ADR (`docs/project/stack-selection.md`) |
-| Blueprints | Optional | Only the justified ones from `docs/blueprints/README.md` (K8s opt-in) |
-| ADR | Required for stack choice | ADR for **every** architectural decision |
-| Threat model | Recommended | Reviewed (`docs/project/threat-model.md`) |
-| Dependency audit | Optional | Required (`node scripts/ske.mjs audit .`) |
-| License check | Optional | Required (operator records findings) |
-| SBOM | Optional | Optional but recommended (`npm sbom --sbom-format=cyclonedx`) |
-| Test coverage | Not enforced | Threshold stated in `VERIFY.md` |
-| CI | Recommended | Required (`GATE-RELEASE`) |
-| Release checklist | Not required | Required + human sign-off |
-| `TBD-VERIFY` placeholders | Allowed | Forbidden (`ske-check` fails) |
+| Gates | Build + smoke test + lint | All MVP gates + stack ADR, threat model, audit, CI (`GATE-RELEASE`), release sign-off |
+| `TBD-VERIFY` placeholders | Allowed | Forbidden (`ske check` fails) |
 | Evidence per task | Required | Required |
 | Secret scan | Required in CI | Required in CI (pre-commit warns) |
 
-## Commands
-- MVP: `node scripts/ske.mjs check`, `node scripts/ske.mjs detect .`, then the project's detected test/lint commands.
-- Production: MVP commands + `node scripts/ske.mjs audit .` + `node scripts/ske.mjs secret-scan .` + CI green.
-- Promotion (`/promote`): fills `docs/project/stack-selection.md`, selects opt-in blueprints, emits task packets. No stack is pre-installed by SKE.
+## TaskPacket JSON Skeleton
 
-## Switching
-Edit `profile` in `ske.config.json` (or let `/promote` propose it). `/promote` never edits code; it produces gap-analysis task packets. A profile change is a Tier A decision recorded in `docs/project/decision-log.md`.
+Use `docs/project/task-packet.example.json` (valid `camelCase` against `docs/schemas/task-packet.schema.json`) as the starter contract for `ske guard --packet <path>`.
+
+## Commands
+- Hackathon / solo: `ske init --mode local --profile hackathon`
+- Team standard: `ske init --mode team --profile standard`
+- Robotics: `ske init --profile robotics`
+- Verification: `ske check`, `ske secret-scan .`, `ske guard --packet docs/project/task-packet.example.json`

@@ -11,9 +11,64 @@ import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
 
 export { SKE_PACKAGE_ROOT };
 
+export const VALID_PROFILES = Object.freeze(["hackathon", "standard", "robotics"]);
 export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
 export const VALID_MODES = Object.freeze(["local", "team"]);
 export const MANIFEST_REL = ".ske/state/managed-manifest.json";
+
+const PRESET_TO_PROFILE = Object.freeze({
+  minimal: "hackathon",
+  standard: "standard",
+  robotics: "robotics",
+});
+
+const PROFILE_TO_PRESET = Object.freeze({
+  hackathon: "minimal",
+  standard: "standard",
+  robotics: "robotics",
+});
+
+export const TASK_PACKET_EXAMPLE_REL = "docs/project/task-packet.example.json";
+
+export function resolveProfileAndPreset({ profile = null, preset = null } = {}) {
+  const hasProfile = profile !== null && profile !== undefined;
+  const hasPreset = preset !== null && preset !== undefined;
+
+  if (hasProfile && !VALID_PROFILES.includes(profile)) {
+    return {
+      ok: false,
+      conflict: false,
+      error: `Invalid profile '${profile}'. Valid profiles: ${VALID_PROFILES.join(", ")}.`,
+    };
+  }
+  if (hasPreset && !VALID_PRESETS.includes(preset)) {
+    return {
+      ok: false,
+      conflict: false,
+      error: `Invalid preset '${preset}'. Valid presets: ${VALID_PRESETS.join(", ")}.`,
+    };
+  }
+
+  if (hasProfile && hasPreset) {
+    const mappedProfile = PRESET_TO_PROFILE[preset];
+    if (mappedProfile !== profile) {
+      return {
+        ok: false,
+        conflict: true,
+        error: `Conflicting options: --profile '${profile}' conflicts with --preset '${preset}' (which maps to profile '${mappedProfile}'). Pass only --profile.`,
+      };
+    }
+    return { ok: true, profile, preset };
+  }
+
+  if (hasProfile) {
+    return { ok: true, profile, preset: PROFILE_TO_PRESET[profile] };
+  }
+  if (hasPreset) {
+    return { ok: true, profile: PRESET_TO_PROFILE[preset], preset };
+  }
+  return { ok: true, profile: "standard", preset: "standard" };
+}
 
 export const BASE_PROJECT_FILES = Object.freeze([
   "AGENTS.md",
@@ -48,14 +103,18 @@ export function getFileOwnership(rel) {
   return OPERATOR_OWNED_STARTER_FILES.includes(norm) ? "operator-owned" : "ske-managed";
 }
 
-export function getRequiredProjectFiles(preset) {
-  if (preset === "standard" || preset === "robotics") {
-    return [...BASE_PROJECT_FILES, "docs/project/task-packet-template.md"];
+export function getRequiredProjectFiles(presetOrProfile) {
+  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
+    return [
+      ...BASE_PROJECT_FILES,
+      "docs/project/task-packet-template.md",
+      TASK_PACKET_EXAMPLE_REL,
+    ];
   }
   return [...BASE_PROJECT_FILES];
 }
 
-export function computeExcludeEntries(preset, { includeClaudeMd = false } = {}) {
+export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false } = {}) {
   const entries = [
     "AGENTS.md",
     "GEMINI.md",
@@ -64,8 +123,9 @@ export function computeExcludeEntries(preset, { includeClaudeMd = false } = {}) 
     ".handoff/",
     ".ske/",
   ];
-  if (preset === "standard" || preset === "robotics") {
+  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
     entries.push("docs/project/task-packet-template.md");
+    entries.push(TASK_PACKET_EXAMPLE_REL);
   }
   if (includeClaudeMd) {
     entries.push("CLAUDE.md");
@@ -94,7 +154,7 @@ export function writeFileAtomic(dest, content) {
   }
 }
 
-function buildStarterState(preset) {
+function buildStarterState(preset, profile = "standard") {
   return [
     "# SKE State",
     "",
@@ -103,6 +163,7 @@ function buildStarterState(preset) {
     "- Updated: TBD",
     "- Project: TBD",
     "- Phase: Discovery",
+    `- Profile: ${profile}`,
     `- Preset: ${preset}`,
     "- Mode: active (`steered: false`) / `active_task: null`",
     "- Active task: none",
@@ -126,14 +187,14 @@ function buildStarterState(preset) {
   ].join("\n");
 }
 
-function buildStarterConfig(preset, mode = "local") {
-  const isStandardOrAbove = preset === "standard" || preset === "robotics";
-  const isRobotics = preset === "robotics";
+function buildStarterConfig(preset, mode = "local", profile = "standard") {
+  const isStandardOrAbove = profile === "standard" || profile === "robotics";
+  const isRobotics = profile === "robotics";
   return `${JSON.stringify(
     {
       version: 1,
       mode,
-      profile: "mvp",
+      profile,
       steered: false,
       preset,
       domainProfile: isRobotics ? "robotics" : "default",
@@ -161,6 +222,7 @@ function buildStarterConfig(preset, mode = "local") {
         tbdVerifyBlockedInProduction: true,
         secretScanRequired: true,
         ciRequiredInProduction: isStandardOrAbove,
+        protectedBranchPolicy: isStandardOrAbove ? "block" : "warn",
       },
       upgrade: {
         sourceRef: "upstream/main",
@@ -172,7 +234,7 @@ function buildStarterConfig(preset, mode = "local") {
   )}\n`;
 }
 
-function buildFilePlan(preset, skeRoot, mode = "local") {
+function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard") {
   const readTemplate = (rel) => {
     const full = join(skeRoot, rel);
     if (!existsSync(full)) {
@@ -189,16 +251,21 @@ function buildFilePlan(preset, skeRoot, mode = "local") {
     { rel: "AGENTS.md", content: agentsContent, templateRel: "AGENTS.md" },
     { rel: "GEMINI.md", content: geminiContent, templateRel: "GEMINI.md" },
     { rel: "VERIFY.md", content: readTemplate("VERIFY.md"), templateRel: "VERIFY.md" },
-    { rel: ".handoff/STATE.md", content: buildStarterState(preset), templateRel: null },
+    { rel: ".handoff/STATE.md", content: buildStarterState(preset, profile), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
-    { rel: "ske.config.json", content: buildStarterConfig(preset, mode), templateRel: null },
+    { rel: "ske.config.json", content: buildStarterConfig(preset, mode, profile), templateRel: null },
   ];
 
-  if (preset === "standard" || preset === "robotics") {
+  if (profile === "standard" || profile === "robotics") {
     plan.push({
       rel: "docs/project/task-packet-template.md",
       content: readTemplate("docs/project/task-packet-template.md"),
       templateRel: "docs/project/task-packet-template.md",
+    });
+    plan.push({
+      rel: TASK_PACKET_EXAMPLE_REL,
+      content: readTemplate(TASK_PACKET_EXAMPLE_REL),
+      templateRel: TASK_PACKET_EXAMPLE_REL,
     });
   }
 
@@ -221,18 +288,24 @@ function toPosix(p) {
 }
 
 export function initProject(targetDir = process.cwd(), options = {}) {
-  const preset = options.preset ?? "standard";
+  const resolvedProfilePreset = resolveProfileAndPreset({
+    profile: options.profile ?? null,
+    preset: options.preset ?? null,
+  });
   const mode = options.mode ?? "local";
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
   const cleanExclude = Boolean(options.cleanExclude);
   const skeRoot = options.skeRoot ? resolve(options.skeRoot) : SKE_PACKAGE_ROOT;
   const rawTarget = String(targetDir ?? "");
+  const fallbackProfile = options.profile ?? "standard";
+  const fallbackPreset = options.preset ?? "standard";
   if (!rawTarget.trim() || rawTarget.includes("\0")) {
     return {
       ok: false,
       error: "Invalid target directory path: must be a non-empty path without NUL characters.",
-      preset,
+      profile: fallbackProfile,
+      preset: fallbackPreset,
       mode,
       targetDir: rawTarget,
       dryRun,
@@ -250,7 +323,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: cleanRes.error,
-        preset,
+        profile: fallbackProfile,
+        preset: fallbackPreset,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -263,7 +337,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
     return {
       ok: true,
-      preset,
+      profile: fallbackProfile,
+      preset: fallbackPreset,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -278,11 +353,13 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     };
   }
 
-  if (!VALID_PRESETS.includes(preset)) {
+  if (!resolvedProfilePreset.ok) {
     return {
       ok: false,
-      error: `Invalid preset '${preset}'. Valid presets: ${VALID_PRESETS.join(", ")}.`,
-      preset,
+      conflict: resolvedProfilePreset.conflict,
+      error: resolvedProfilePreset.error,
+      profile: fallbackProfile,
+      preset: fallbackPreset,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -292,11 +369,13 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       warnings: [],
     };
   }
+  const { profile, preset } = resolvedProfilePreset;
 
   if (!VALID_MODES.includes(mode)) {
     return {
       ok: false,
       error: `Invalid mode '${mode}'. Valid modes: ${VALID_MODES.join(", ")}.`,
+      profile,
       preset,
       mode,
       targetDir: resolvedTarget,
@@ -312,6 +391,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     return {
       ok: false,
       error: `Refusing to initialize into '${resolvedTarget}': target must not be the SKE package root or a filesystem root.`,
+      profile,
       preset,
       mode,
       targetDir: resolvedTarget,
@@ -329,6 +409,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
         return {
           ok: false,
           error: `Target path '${resolvedTarget}' exists and is not a directory. Pass a directory path instead.`,
+          profile,
           preset,
           mode,
           targetDir: resolvedTarget,
@@ -343,6 +424,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: `Cannot access target directory '${resolvedTarget}': ${err.message}.`,
+        profile,
         preset,
         mode,
         targetDir: resolvedTarget,
@@ -355,7 +437,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
   }
 
-  const plan = buildFilePlan(preset, skeRoot, mode);
+  const plan = buildFilePlan(preset, skeRoot, mode, profile);
   const existingManifest = readExistingManifest(resolvedTarget);
   const created = [];
   const skipped = [];
@@ -487,6 +569,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       version: 1,
       skeVersion: readPackageVersion(skeRoot),
       mode,
+      profile,
       preset,
       generatedAt: new Date().toISOString(),
       files: manifestFiles,
@@ -497,6 +580,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
 
   return {
     ok: true,
+    profile,
     preset,
     mode,
     targetDir: resolvedTarget,
@@ -524,7 +608,7 @@ export function formatInitReport(result) {
     ].join("\n");
   }
   const lines = [
-    `init${modeLabel}: mode=${result.mode} preset=${result.preset} target=${result.targetDir}`,
+    `init${modeLabel}: mode=${result.mode} profile=${result.profile ?? result.preset} preset=${result.preset} target=${result.targetDir}`,
     `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
     `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
     `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,

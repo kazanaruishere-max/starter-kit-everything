@@ -15,6 +15,7 @@
     "templates/",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
+    "docs/project/task-packet.example.json",
     "docs/schemas/ske.config.schema.json",
     "docs/schemas/adapter-manifest.schema.json",
     "AGENTS.md",
