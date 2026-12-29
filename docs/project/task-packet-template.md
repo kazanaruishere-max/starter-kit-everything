@@ -1,6 +1,6 @@
 # Task Packet Template
 
-Canonical for `task-protocol`. One behavior per packet; requires `steered: true` and a real `base_commit` SHA. Fence body <= 40 lines (checked).
+Canonical for `task-protocol`. One behavior per packet; requires `steered: true` and a real `baseCommit` SHA (JSON `TaskPacket` uses `camelCase` per `docs/schemas/task-packet.schema.json`). Fence body <= 40 lines (checked).
 
 ```markdown
 # TASK-<ID>: <Title>
@@ -10,7 +10,7 @@ metadata:
   tier: A | B | C
   target_branch: feat/<slug>
   covers_req: [REQ-<DOM>-<NUM>]
-  base_commit: <real SHA, never "HEAD">
+  baseCommit: <real SHA, never "HEAD">
   builder_harness: claude-code | codex-cli | deepseek-harness | antigravity-cli | opencode | omp | generic
   status: READY | DRAFT | BLOCKED
 
@@ -41,7 +41,7 @@ metadata:
 
 ## 7. Acceptance Commands (guard -> secret-scan -> audit -> e2e, raw output attached)
 ```powershell
-git merge-base --is-ancestor <base_commit> HEAD
+git merge-base --is-ancestor <baseCommit> HEAD
 node scripts/ske.mjs guard --packet <packet.json>
 node scripts/ske.mjs secret-scan .
 node scripts/ske.mjs audit .

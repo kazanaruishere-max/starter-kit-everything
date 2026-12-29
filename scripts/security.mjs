@@ -2,7 +2,8 @@
 // High-signal regex rules with mandatory masking so raw secret values are never emitted.
 
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve, sep } from "node:path";
+import { isWithinRoot } from "./fs-safe.mjs";
 
 export const MAX_SCAN_FILE_BYTES = 512 * 1024;
 
@@ -97,11 +98,6 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
   }
 
   return findings;
-}
-
-function isWithinRoot(basePath, candidatePath) {
-  const rel = relative(basePath, candidatePath);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
 export function scanFilesForSecrets(root, files) {

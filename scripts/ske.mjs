@@ -4,10 +4,10 @@
 // Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, rmSync, rmdirSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, rmSync, rmdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
 import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
@@ -111,15 +111,7 @@ function sha256File(path) {
 }
 
 function listSkillDirs(root, relDir = SKILLS_ROOT) {
-  const base = join(root, relDir);
-  if (!existsSync(base)) return [];
-  const names = [];
-  for (const e of readdirSync(base, { withFileTypes: true })) {
-    if (e.name.startsWith(".")) continue;
-    if (e.isSymbolicLink()) throw new Error(`Symlink not allowed in managed skill path: ${relDir}/${e.name}`);
-    if (e.isDirectory()) names.push(e.name);
-  }
-  return names.sort();
+  return listSharedSkillDirs(root, relDir, { rejectSymlinks: true });
 }
 
 function dirFiles(root, relDir) {
@@ -590,36 +582,7 @@ function gitOut(args, cwd) {
 }
 
 function isPathSafeInRoot(root, rel) {
-  if (!rel || typeof rel !== "string" || rel.includes("\0") || isAbsolute(rel)) return false;
-  const resolvedRoot = resolve(root);
-  const full = resolve(resolvedRoot, rel);
-  const relFromRoot = relative(resolvedRoot, full);
-  if (!relFromRoot || relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) return false;
-  let realRoot = resolvedRoot;
-  try { realRoot = realpathSync(resolvedRoot); } catch { /* keep resolvedRoot */ }
-  let cur = full;
-  while (!existsSync(cur)) {
-    const parent = dirname(cur);
-    if (parent === cur) break;
-    cur = parent;
-  }
-  if (existsSync(cur)) {
-    try {
-      const realCur = realpathSync(cur);
-      const realRel = relative(realRoot, realCur);
-      if (realRel.startsWith("..") || isAbsolute(realRel)) return false;
-    } catch {
-      return false;
-    }
-  }
-  if (existsSync(full)) {
-    try {
-      if (lstatSync(full).isSymbolicLink()) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
+  return checkSafePathInRoot(root, rel, { allowAbsoluteInside: false, mustExist: false, rejectSymlink: true }).ok;
 }
 
 function getLocalDirtySet(root) {
@@ -869,120 +832,111 @@ function runProjectCheck(root, errs) {
   return { preset: VALID_PRESETS.includes(preset) ? preset : "standard" };
 }
 
-function runCheck(root, { mode = null } = {}) {
+function runCheck(root, { mode = null, asJson = false } = {}) {
+  const emit = (msg) => { if (!asJson) console.log(msg); };
   if (!existsSync(root)) {
-    console.error(`check ERROR: target directory does not exist: ${root}`);
-    console.error("Fix: pass an existing directory path (e.g. ske check ./my-project) or run 'ske init ./my-project' first.");
+    if (asJson) {
+      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target directory does not exist: ${root}`] }, null, 2));
+    } else {
+      console.error(`check ERROR: target directory does not exist: ${root}`);
+      console.error("Fix: pass an existing directory path (e.g. ske check ./my-project) or run 'ske init ./my-project' first.");
+    }
     return 2;
   }
   try {
     if (!statSync(root).isDirectory()) {
-      console.error(`check ERROR: target path is not a directory: ${root}`);
-      console.error("Fix: pass a directory path (e.g. ske check ./my-project).");
+      if (asJson) {
+        console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target path is not a directory: ${root}`] }, null, 2));
+      } else {
+        console.error(`check ERROR: target path is not a directory: ${root}`);
+        console.error("Fix: pass a directory path (e.g. ske check ./my-project).");
+      }
       return 2;
     }
   } catch (err) {
-    console.error(`check ERROR: cannot access '${root}': ${err.message}`);
+    if (asJson) {
+      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`cannot access '${root}': ${err.message}`] }, null, 2));
+    } else {
+      console.error(`check ERROR: cannot access '${root}': ${err.message}`);
+    }
     return 2;
   }
 
   const effectiveMode = mode || detectCheckMode(root);
   const errs = new Errors();
-  if (effectiveMode === "project") {
-    const { preset } = runProjectCheck(root, errs);
-    if (errs.list.length > 0) {
-      for (const e of errs.list) console.log(`ERROR: ${e}`);
-      console.log(`Fix: re-run 'ske init "${root}" --preset ${preset}' to restore missing starter files (existing files are preserved).`);
-      console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
-      return 1;
+  const origLog = console.log;
+  if (asJson) console.log = () => {};
+  try {
+    if (effectiveMode === "project") {
+      const { preset } = runProjectCheck(root, errs);
+      console.log = origLog;
+      if (errs.list.length > 0) {
+        if (asJson) {
+          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list }, null, 2));
+        } else {
+          for (const e of errs.list) console.log(`ERROR: ${e}`);
+          console.log(`Fix: re-run 'ske init "${root}" --preset ${preset}' to restore missing starter files (existing files are preserved).`);
+          console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
+        }
+        return 1;
+      }
+      if (asJson) {
+        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [] }, null, 2));
+      } else {
+        console.log(`SKE check OK: ${errs.count} checks passed`);
+      }
+      return 0;
     }
-    console.log(`SKE check OK: ${errs.count} checks passed`);
-    return 0;
-  }
 
-  console.log(`check: mode=template root=${root}`);
-  testRequired(root, errs);
-  testJson(root, errs);
-  testFrontmatter(root, errs);
-  testCanonicalSkills(root, errs);
-  testCapabilityRegistry(root, errs);
-  testGeneratedSkills(root, errs);
-  testInternalPaths(root, errs);
-  testI18n(root, errs);
-  testSteeredState(root, errs);
-  testBudget(root, errs);
-  testInvariantsMandate(root, errs);
-  testLineBudgets(root, errs);
-  testTemplateFence(root, errs);
-  testConfigSchema(root, errs);
-  testMcpTemplate(root, errs);
-  testEvidence(root, errs);
-  testHandoffClaims(root, errs);
-  testTbdVerify(root, errs);
+    emit(`check: mode=template root=${root}`);
+    testRequired(root, errs);
+    testJson(root, errs);
+    testFrontmatter(root, errs);
+    testCanonicalSkills(root, errs);
+    testCapabilityRegistry(root, errs);
+    testGeneratedSkills(root, errs);
+    testInternalPaths(root, errs);
+    testI18n(root, errs);
+    testSteeredState(root, errs);
+    testBudget(root, errs);
+    testInvariantsMandate(root, errs);
+    testLineBudgets(root, errs);
+    testTemplateFence(root, errs);
+    testConfigSchema(root, errs);
+    testMcpTemplate(root, errs);
+    testEvidence(root, errs);
+    testHandoffClaims(root, errs);
+    testTbdVerify(root, errs);
+  } finally {
+    console.log = origLog;
+  }
   if (errs.list.length > 0) {
-    for (const e of errs.list) console.log(`ERROR: ${e}`);
-    console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
+    if (asJson) {
+      console.log(JSON.stringify({ ok: false, mode: effectiveMode, root, checksPassed: errs.count, errors: errs.list }, null, 2));
+    } else {
+      for (const e of errs.list) console.log(`ERROR: ${e}`);
+      console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
+    }
     return 1;
   }
-  console.log(`SKE check OK: ${errs.count} checks passed`);
+  if (asJson) {
+    console.log(JSON.stringify({ ok: true, mode: effectiveMode, root, checksPassed: errs.count, errors: [] }, null, 2));
+  } else {
+    console.log(`SKE check OK: ${errs.count} checks passed`);
+  }
   return 0;
 }
 
 // ---- secret scanning & audit (T4) ---------------------------------------
 
-const SECRET_PATTERNS = [
-  ["aws-access-key", /\bAKIA[0-9A-Z]{16}\b/],
-  ["github-token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
-  ["private-key", /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
-  ["slack-token", /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
-  ["stripe-live-key", /\bsk_live_[A-Za-z0-9]{20,}\b/],
-  ["generic-assignment", /(?:api[_-]?key|secret|token|password|passwd|pwd)\s*[:=]\s*["'][^"'\s]{8,}["']/i],
-];
-
-function walkFiles(root, dir = root, out = []) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name)) continue;
-    const full = join(dir, e.name);
-    if (e.isDirectory()) walkFiles(root, full, out);
-    else if (e.isFile()) out.push(full);
-  }
-  return out;
-}
-
-function scanText(text, rel) {
-  const hits = [];
-  if (text.includes("\u0000")) return hits;
-  text.split(/\r?\n/).forEach((line, i) => {
-    for (const [rule, re] of SECRET_PATTERNS) {
-      if (re.test(line)) hits.push({ rel, line: i + 1, rule });
-    }
-  });
-  return hits;
+function walkFiles(root) {
+  return walkSharedFiles(root, { skipDirs: SKIP_DIRS });
 }
 
 function stagedFiles(root) {
   const r = spawnSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACM"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return null;
   return r.stdout.split(/\r?\n/).filter(Boolean);
-}
-
-function scanTargets(root, staged) {
-  const files = staged ? stagedFiles(root) : walkFiles(root).map((f) => toPosix(relative(root, f)));
-  if (files == null) { console.error("secret-scan: git failed (not a repo?)"); return null; }
-  const hits = [];
-  for (const rel of files) {
-    let text;
-    if (staged) {
-      const r = spawnSync("git", ["show", `:${rel}`], { cwd: root, encoding: "utf8" });
-      if (r.status !== 0) continue;
-      text = r.stdout;
-    } else {
-      if (!existsSync(join(root, rel))) continue;
-      text = readFileSync(join(root, rel), "utf8");
-    }
-    hits.push(...scanText(text, rel));
-  }
-  return hits;
 }
 
 function runSecretScan(root, { staged = false, files = null, asJson = false } = {}) {
@@ -1012,7 +966,12 @@ function runSecretScan(root, { staged = false, files = null, asJson = false } = 
 
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
   if (gl.status === 0) {
-    console.log(`gitleaks found; running full dir scan (${staged ? "staged mode still scans the tree" : "tree"})`);
+    if (staged) {
+      console.log("gitleaks found; running staged pre-commit scan");
+      const r = spawnSync("gitleaks", ["git", "--pre-commit", "--staged", "--redact", "--no-banner"], { cwd: root, stdio: "inherit" });
+      return r.status ?? 1;
+    }
+    console.log("gitleaks found; running full dir scan (tree)");
     const r = spawnSync("gitleaks", ["dir", "--no-banner", "--redact", "."], { cwd: root, stdio: "inherit" });
     return r.status ?? 1;
   }
@@ -1031,15 +990,23 @@ function runSecretScan(root, { staged = false, files = null, asJson = false } = 
 }
 
 async function runE2eCli(args, defaultRoot) {
-  const cmd = parseFlagValue(args, "--cmd");
-  const timeoutRaw = parseFlagValue(args, "--timeout");
-  const asJson = args.includes("--json");
-  const timeoutMs = timeoutRaw ? Number(timeoutRaw) : 120000;
-  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
-    console.error(`Invalid --timeout value '${timeoutRaw}': must be a positive integer (ms).`);
+  const cmdOpt = resolveOptionWithError(args, "--cmd");
+  if (cmdOpt.error) {
+    console.error(`e2e ERROR: ${cmdOpt.error} Example: --cmd "npm test"`);
     return 2;
   }
-  const result = await runE2e(defaultRoot, { cmd: cmd ?? undefined, timeoutMs });
+  const timeoutOpt = resolveOptionWithError(args, "--timeout");
+  if (timeoutOpt.error) {
+    console.error(`e2e ERROR: ${timeoutOpt.error} Example: --timeout 60000`);
+    return 2;
+  }
+  const asJson = args.includes("--json");
+  const timeoutMs = timeoutOpt.present ? Number(timeoutOpt.value) : 120000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    console.error(`Invalid --timeout value '${timeoutOpt.value}': must be a positive integer (ms).`);
+    return 2;
+  }
+  const result = await runE2e(defaultRoot, { cmd: cmdOpt.present ? cmdOpt.value : undefined, timeoutMs });
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1049,10 +1016,14 @@ async function runE2eCli(args, defaultRoot) {
 }
 
 function runAudit(args, defaultRoot) {
-  const domainProfile = parseFlagValue(args, "--domain");
+  const domainOpt = resolveOptionWithError(args, "--domain");
+  if (domainOpt.error) {
+    console.error(`audit ERROR: ${domainOpt.error} Example: --domain robotics`);
+    return 2;
+  }
   const asJson = args.includes("--json");
   const strict = args.includes("--strict");
-  const result = auditProject(defaultRoot, { domainProfile });
+  const result = auditProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1241,6 +1212,10 @@ const HELP_TEXT = {
   main: [
     "Usage: ske <command> [options]",
     "",
+    "Options:",
+    "  --version, -v  Print SKE tooling version from package.json",
+    "  --help, -h     Show help text",
+    "",
     "Commands:",
     "  init          Initialize SKE starter files in a target project",
     "  check         Validate a full SKE template repo or initialized project",
@@ -1269,14 +1244,14 @@ const HELP_TEXT = {
     "Run 'ske <command> --help' for command-specific options.",
   ].join("\n"),
   check: [
-    "Usage: ske check [root] [--root <dir>] [--mode <template|project>]",
+    "Usage: ske check [root] [--root <dir>] [--mode <template|project>] [--json]",
     "",
     "Auto-detects 'project' mode for initialized repos and 'template' mode for the full SKE repo.",
     "",
     "Examples:",
     "  ske check",
     "  ske check ./my-app",
-    "  ske check --root ./my-app --mode project",
+    "  ske check --root ./my-app --mode project --json",
   ].join("\n"),
   init: [
     "Usage: ske init [targetDir] [--preset <minimal|standard|robotics>] [--dry-run] [--force] [--json]",
@@ -1369,10 +1344,11 @@ const HELP_TEXT = {
     "  ske sync --dry-run",
   ].join("\n"),
   hooks: [
-    "Usage: ske hooks [--install]",
+    "Usage: ske hooks [root] [--root <dir>] [--install]",
     "",
     "Examples:",
     "  ske hooks --install",
+    "  ske hooks --root ./my-app --install",
   ].join("\n"),
   upgrade: [
     "Usage: ske upgrade [root] [--root <dir>] [--apply] [--force]",
@@ -1480,25 +1456,29 @@ function runScan(args, defaultRoot) {
 }
 
 function runContext(args, defaultRoot) {
-  const task = parseFlagValue(args, "--task");
-  if (!task) {
-    console.error('Usage: ske.mjs context --task "<query>" [root] [--budget <tokens>] [--json]');
+  const rootRes = extractRootArg(args, defaultRoot, ["--task", "--budget"]);
+  if (!rootRes.ok) {
+    console.error(`context ERROR: ${rootRes.error}`);
     return 2;
   }
-  const budgetRaw = parseFlagValue(args, "--budget");
-  const budgetTokens = budgetRaw ? Number(budgetRaw) : 2000;
+  const taskOpt = resolveOptionWithError(args, "--task");
+  if (!taskOpt.present || taskOpt.error) {
+    const msg = taskOpt.error || 'missing required flag --task "<query>".';
+    console.error(`context ERROR: ${msg}`);
+    console.error('Usage: ske context --task "<query>" [root] [--root <dir>] [--budget <tokens>] [--json]');
+    return 2;
+  }
+  const budgetOpt = resolveOptionWithError(args, "--budget");
+  if (budgetOpt.error) {
+    console.error(`context ERROR: ${budgetOpt.error} Example: --budget 1500`);
+    return 2;
+  }
+  const budgetTokens = budgetOpt.present ? Number(budgetOpt.value) : 2000;
   if (!Number.isInteger(budgetTokens) || budgetTokens <= 0) {
-    console.error(`Invalid --budget value '${budgetRaw}': must be a positive integer.`);
+    console.error(`Invalid --budget value '${budgetOpt.value}': must be a positive integer.`);
     return 2;
   }
-  const consumed = new Set();
-  for (const flag of ["--task", "--budget"]) {
-    const i = args.indexOf(flag);
-    if (i !== -1) { consumed.add(i); consumed.add(i + 1); }
-  }
-  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
-  const root = positional ? resolve(positional) : defaultRoot;
-  const result = retrieveContext(root, { task, budgetTokens });
+  const result = retrieveContext(rootRes.root, { task: taskOpt.value, budgetTokens });
   if (!result.ok) {
     console.error(`context: ${result.error}`);
     return 1;
@@ -1545,11 +1525,25 @@ function runGuard(args, defaultRoot) {
     return 2;
   }
   const packetPath = packetOpt.value;
-  const baseCommit = parseFlagValue(args, "--base");
-  const domainProfile = parseFlagValue(args, "--domain");
+  const baseOpt = resolveOptionWithError(args, "--base");
+  if (baseOpt.error) {
+    console.error(`guard ERROR: ${baseOpt.error} Example: --base HEAD~1`);
+    return 2;
+  }
+  const domainOpt = resolveOptionWithError(args, "--domain");
+  if (domainOpt.error) {
+    console.error(`guard ERROR: ${domainOpt.error} Example: --domain robotics`);
+    return 2;
+  }
   const approveTierC = args.includes("--approve-tier-c");
   const allowProtectedBranch = args.includes("--allow-protected-branch");
-  const result = evaluateGuard(rootRes.root, { packetPath, baseCommit, approveTierC, allowProtectedBranch, domainProfile });
+  const result = evaluateGuard(rootRes.root, {
+    packetPath,
+    baseCommit: baseOpt.present ? baseOpt.value : null,
+    approveTierC,
+    allowProtectedBranch,
+    domainProfile: domainOpt.present ? domainOpt.value : null,
+  });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1559,12 +1553,20 @@ function runGuard(args, defaultRoot) {
 }
 
 function runImpact(args, defaultRoot) {
-  const filesRaw = parseFlagValue(args, "--files");
-  const baseCommit = parseFlagValue(args, "--base");
-  const files = filesRaw
-    ? filesRaw.split(",").map((s) => s.trim()).filter(Boolean)
+  const filesOpt = resolveOptionWithError(args, "--files");
+  if (filesOpt.error) {
+    console.error(`impact ERROR: ${filesOpt.error} Example: --files scripts/ske.mjs`);
+    return 2;
+  }
+  const baseOpt = resolveOptionWithError(args, "--base");
+  if (baseOpt.error) {
+    console.error(`impact ERROR: ${baseOpt.error} Example: --base HEAD~1`);
+    return 2;
+  }
+  const files = filesOpt.present
+    ? filesOpt.value.split(",").map((s) => s.trim()).filter(Boolean)
     : undefined;
-  const result = analyzeImpact(defaultRoot, { files, baseCommit });
+  const result = analyzeImpact(defaultRoot, { files, baseCommit: baseOpt.present ? baseOpt.value : null });
   if (!result.ok) {
     if (args.includes("--json")) {
       console.log(JSON.stringify(result, null, 2));
@@ -1620,7 +1622,16 @@ function runReleasePrep(args, defaultRoot) {
     console.error("Example: ske release-prep --tag v0.1.0-beta.1");
     return 2;
   }
-  const sinceVal = parseFlagValue(args, "--since");
+  const rawSince = parseFlagValue(args, "--since");
+  if (rawSince && rawSince.startsWith("-")) {
+    console.error(`release-prep ERROR: invalid --since '${rawSince}': ref must not start with '-' (option injection rejected).`);
+    return 2;
+  }
+  const sinceOpt = resolveOptionWithError(args, "--since");
+  if (sinceOpt.error) {
+    console.error(`release-prep ERROR: ${sinceOpt.error} Example: --since v0.1.0-beta.1`);
+    return 2;
+  }
   const outOpt = resolveOptionWithError(args, "--out");
   if (outOpt.error) {
     console.error(`release-prep ERROR: ${outOpt.error} Example: --out docs/releases/v0.1.0-beta.1.md`);
@@ -1628,7 +1639,7 @@ function runReleasePrep(args, defaultRoot) {
   }
   const result = prepareRelease(rootRes.root, {
     tag: tagOpt.value,
-    since: sinceVal,
+    since: sinceOpt.present ? sinceOpt.value : null,
     write: args.includes("--write"),
     out: outOpt.value,
     force: args.includes("--force"),
@@ -1646,8 +1657,12 @@ function runReleasePrep(args, defaultRoot) {
 }
 
 function runAdopt(args, defaultRoot) {
-  const domainProfile = parseFlagValue(args, "--domain");
-  const result = adoptProject(defaultRoot, { domainProfile });
+  const domainOpt = resolveOptionWithError(args, "--domain");
+  if (domainOpt.error) {
+    console.error(`adopt ERROR: ${domainOpt.error} Example: --domain robotics`);
+    return 2;
+  }
+  const result = adoptProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -1664,6 +1679,10 @@ function main(argv) {
     failFriendly(`SKE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`);
     return 2;
   }
+  if (cmd === "--version" || cmd === "-v") {
+    console.log(readPackageVersion(SKE_PACKAGE_ROOT));
+    return 0;
+  }
   if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") {
     console.log(HELP_TEXT.main);
     return cmd ? 0 : 2;
@@ -1672,8 +1691,7 @@ function main(argv) {
     console.log(HELP_TEXT[cmd]);
     return 0;
   }
-  const scriptDir = dirname(fileURLToPath(import.meta.url));
-  const repoRoot = resolve(scriptDir, "..");
+  const cwdRoot = process.cwd();
   if (cmd === "check") {
     const modeOpt = resolveOptionWithError(rest, "--mode");
     if (modeOpt.error) {
@@ -1685,15 +1703,15 @@ function main(argv) {
       console.error("Example: ske check ./my-app --mode project");
       return 2;
     }
-    const rootRes = extractRootArg(rest, repoRoot, ["--mode"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--mode"]);
     if (!rootRes.ok) {
       console.error(`check ERROR: ${rootRes.error}`);
       return 2;
     }
-    return runCheck(rootRes.root, { mode: modeOpt.value });
+    return runCheck(rootRes.root, { mode: modeOpt.value, asJson: rest.includes("--json") });
   }
   if (cmd === "sync") {
-    const rootRes = extractRootArg(rest, repoRoot);
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`sync ERROR: ${rootRes.error}`); return 2; }
     return runSync(rootRes.root, { dryRun: rest.includes("--dry-run"), force: rest.includes("--force") });
   }
@@ -1701,38 +1719,38 @@ function main(argv) {
     return runInit(rest);
   }
   if (cmd === "detect") {
-    const rootRes = extractRootArg(rest, repoRoot);
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`detect ERROR: ${rootRes.error}`); return 2; }
     return runDetect(rootRes.root);
   }
   if (cmd === "scan") {
-    const rootRes = extractRootArg(rest, repoRoot);
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`scan ERROR: ${rootRes.error}`); return 2; }
     return runScan(rest, rootRes.root);
   }
   if (cmd === "context") {
-    return runContext(rest, repoRoot);
+    return runContext(rest, cwdRoot);
   }
   if (cmd === "capabilities") {
-    const rootRes = extractRootArg(rest, repoRoot);
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`capabilities ERROR: ${rootRes.error}`); return 2; }
     return runCapabilities(rest, rootRes.root);
   }
   if (cmd === "guard") {
-    return runGuard(rest, process.cwd());
+    return runGuard(rest, cwdRoot);
   }
   if (cmd === "impact") {
-    const rootRes = extractRootArg(rest, process.cwd(), ["--files", "--base"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--files", "--base"]);
     if (!rootRes.ok) { console.error(`impact ERROR: ${rootRes.error}`); return 2; }
     return runImpact(rest, rootRes.root);
   }
   if (cmd === "adopt") {
-    const rootRes = extractRootArg(rest, process.cwd(), ["--domain"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--domain"]);
     if (!rootRes.ok) { console.error(`adopt ERROR: ${rootRes.error}`); return 2; }
     return runAdopt(rest, rootRes.root);
   }
   if (cmd === "preflight") {
-    return runPreflight(rest, process.cwd());
+    return runPreflight(rest, cwdRoot);
   }
   if (cmd === "secret-scan") {
     const filesOpt = resolveOptionWithError(rest, "--files");
@@ -1740,7 +1758,7 @@ function main(argv) {
       console.error(`secret-scan ERROR: ${filesOpt.error} Example: --files src/a.js,src/b.js`);
       return 2;
     }
-    const rootRes = extractRootArg(rest, repoRoot, ["--files"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--files"]);
     if (!rootRes.ok) {
       console.error(`secret-scan ERROR: ${rootRes.error}`);
       return 2;
@@ -1753,12 +1771,12 @@ function main(argv) {
     });
   }
   if (cmd === "audit") {
-    const rootRes = extractRootArg(rest, repoRoot, ["--domain"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--domain"]);
     if (!rootRes.ok) { console.error(`audit ERROR: ${rootRes.error}`); return 2; }
     return runAudit(rest, rootRes.root);
   }
   if (cmd === "e2e") {
-    const rootRes = extractRootArg(rest, repoRoot, ["--cmd", "--timeout"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--cmd", "--timeout"]);
     if (!rootRes.ok) { console.error(`e2e ERROR: ${rootRes.error}`); return 2; }
     runE2eCli(rest, rootRes.root)
       .then((code) => process.exit(code))
@@ -1769,18 +1787,20 @@ function main(argv) {
     return undefined;
   }
   if (cmd === "hooks") {
-    return runHooks(repoRoot, rest.includes("--install"));
+    const rootRes = extractRootArg(rest, cwdRoot);
+    if (!rootRes.ok) { console.error(`hooks ERROR: ${rootRes.error}`); return 2; }
+    return runHooks(rootRes.root, rest.includes("--install"));
   }
   if (cmd === "upgrade") {
-    const rootRes = extractRootArg(rest, repoRoot);
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`upgrade ERROR: ${rootRes.error}`); return 2; }
     return runUpgrade(rootRes.root, !rest.includes("--apply"), { force: rest.includes("--force") });
   }
   if (cmd === "release-prep") {
-    return runReleasePrep(rest, process.cwd());
+    return runReleasePrep(rest, cwdRoot);
   }
   if (cmd === "mcp") {
-    const rootRes = extractRootArg(rest, process.cwd());
+    const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`mcp ERROR: ${rootRes.error}`); return 2; }
     startMcpServer(rootRes.root);
     return undefined;

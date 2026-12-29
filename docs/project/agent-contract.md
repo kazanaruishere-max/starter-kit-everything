@@ -171,10 +171,10 @@ next_action: "Concrete next step"
 
 ## 10. Template Integrity
 
-1. `pwsh -NoProfile -File scripts/ske-check.ps1` validates required files, JSON manifests, skill frontmatter, internal path references, `TBD-PRESET` markers, and template state.
+1. `node scripts/ske.mjs check` (or `ske check`) validates required files, JSON manifests, skill frontmatter, internal path references, `TBD-PRESET` markers, and template state.
 2. It MUST exit 0 after any change to template-level files (enforced as a template-level check in `VERIFY.md`).
 3. `TBD-PRESET` placeholders are legal while `steered: false`; any remaining placeholder in `VERIFY.md` or `docs/project/invariant-cheatsheet.md` when `steered: true` is a failure.
-4. `scripts/ske-check.ps1` is read-only: it never edits files, never touches the network, and never kills processes.
+4. `node scripts/ske.mjs check` is read-only: it never edits files, never touches the network, and never kills processes.
 
 ---
 
@@ -184,6 +184,6 @@ next_action: "Concrete next step"
 required files · JSON manifests · skill/agent frontmatter · canonical skill root (ADR-007) + generated-copy hash/manifest validation, duplicate `SKILL.md` and symlink rejection · internal path references · i18n headers · `steered`/`TBD-PRESET` legality · always-loaded token budget and line caps (AGENTS/adapter/STATE) · `latest.md`/`STATE.md` line caps · task-packet fence length · `INVARIANTS-BEFORE-BUILDER` mandate · evidence file for every done task · Claims→Evidence table in handoff · `TBD-VERIFY` in production profile.
 
 **Advisory (agent obedience; mandatory but not script-checkable):**
-scope lock (`allowed_paths`) · merge ban · envelope format · tier classification · honest raw output · no secrets in prose · exact command selection per stack · permission-mapping semantics · harness doc re-verification before adapter changes · “never trust builder summary” in review.
+scope lock (`allowedPaths`) · merge ban · envelope format · tier classification · honest raw output · no secrets in prose · exact command selection per stack · permission-mapping semantics · harness doc re-verification before adapter changes · “never trust builder summary” in review.
 
 Advisory rules are still binding for agents; they are listed so nobody assumes a script enforces them.

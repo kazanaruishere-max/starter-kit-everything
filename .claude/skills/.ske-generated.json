@@ -16,23 +16,23 @@
     },
     "mvp/SKILL.md": {
       "source": ".agents/skills/mvp/SKILL.md",
-      "sha256": "5dc394e19ca969868b74f54d8a29ac0f4d0a09c931872fe4956f6fd5445879b6"
+      "sha256": "1b3077b1dbb11251495adbfba0edb85d45edda8667b8cdd924d487089896fc9b"
     },
     "promote/SKILL.md": {
       "source": ".agents/skills/promote/SKILL.md",
-      "sha256": "e4b07b5fa2a36f849b5af993975a400345a9851ff0c3ac286cef1ba98d26cdbb"
+      "sha256": "96a2e1e6b3ceef51779403f2e20eb83a075bf8307bce9aae888921bd4efc5c80"
     },
     "steer/SKILL.md": {
       "source": ".agents/skills/steer/SKILL.md",
-      "sha256": "6869cededb49fb88c2d46a80b1a8e16990cebca31f56d475831e29030fbce163"
+      "sha256": "02f5bc14e457af343d410aa15c6049245bd7c27bc7b0101955f46d2ca986682d"
     },
     "task-protocol/SKILL.md": {
       "source": ".agents/skills/task-protocol/SKILL.md",
-      "sha256": "dfad5f7a0cabb7150075988edb400449fbad5a629c4013fdf9e548cef63b18c3"
+      "sha256": "56b776fb10ddf9d7480f5eb97b923f7bbd76140b7897ce4cef4a1bf9ddd4c170"
     },
     "verify/SKILL.md": {
       "source": ".agents/skills/verify/SKILL.md",
-      "sha256": "1cbab92ac06cc47d341f857527f7f96624bce3d0859ecd42385dcf369e3945f7"
+      "sha256": "84bd6aafc62dc3553c1c37fae19837f9826466704bd43f3b674da395af230e2e"
     }
   }
 }

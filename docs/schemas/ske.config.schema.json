@@ -8,9 +8,30 @@
   "required": ["version", "profile", "steered", "preset", "language", "budget", "gates", "upgrade"],
   "properties": {
     "version": { "const": 1 },
-    "profile": { "enum": ["mvp", "production"] },
+    "profile": {
+      "enum": ["mvp", "production", "minimal", "standard", "robotics"],
+      "description": "Governance/init profile (separate from stackPreset under docs/presets/*.md)."
+    },
     "steered": { "type": "boolean" },
-    "preset": { "type": "string", "minLength": 1 },
+    "preset": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Legacy field: stack preset slug (docs/presets/<slug>.md) in template mode, or init preset in v0.1 starter projects. Prefer stackPreset + profile in v0.2."
+    },
+    "stackPreset": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional stack preset slug referencing docs/presets/<slug>.md (decoupled from init profile)."
+    },
+    "domainProfile": {
+      "enum": ["default", "robotics"],
+      "description": "Optional domain pack selector used by starter init configs."
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": { "type": "boolean" },
+      "description": "Optional feature flags written by starter init configs."
+    },
     "language": {
       "type": "object",
       "additionalProperties": false,

@@ -1,6 +1,6 @@
 # Beta Test Kit (A1) — Test SKE Like a New User
 
-SKE is in **alpha/dogfood**: template, validator, and docs are strong and CI-green, but the core loop has not yet been proven end-to-end by an agent in a real project (see "Known limitations" in `docs/releases/v1.0.0.md`). This kit turns community testing into that proof.
+SKE is in **beta pre-release (`v0.1.0-beta.1`)**: template, validator, and cross-OS CI are green, and the core loop is ready for broader real-project testing (see "Known Limitations" in `docs/releases/v0.1.0-beta.1.md`). This kit turns community testing into that proof.
 
 ## The test (30–60 minutes)
 
@@ -31,16 +31,16 @@ Clone/copy the template into a throwaway directory so the run cannot pollute you
 
 ```powershell
 # PowerShell (Windows)
-git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ste-beta-sandbox
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ske-beta-sandbox
 # or: "Use this template" on GitHub, then open the copy in your agent CLI
 ```
 
 ```bash
 # bash (macOS/Linux)
-git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ste-beta-sandbox
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ske-beta-sandbox
 ```
 
-If you copy without `.git`, initialize one (`git init` + an initial commit) — task packets need a real `base_commit`.
+If you copy without `.git`, initialize one (`git init` + an initial commit) — task packets need a real `baseCommit`.
 
 **Claude Code first run:** accept the workspace **trust dialog** interactively once. Until then Claude Code ignores `.claude/settings.json` permission allows (observed in A1-F2). If the sandbox was copied without `.git`, `git init` first (A1-F3). Report if either trips you up.
 
@@ -64,7 +64,7 @@ You may also attach your completed end-to-end run as a PR against the sandbox (s
 ## How maintainers use reports
 
 - Triage: each report becomes an A1 friction entry; fixes land only *after* runs, prioritized by (blocker → confusion → polish).
-- Gate: **3 independent PASS/PARTIAL runs across ≥2 harnesses** (including at least one non-OpenCode) unlock the `v1.0.0-beta.1` tag/release. Until then SKE stays alpha — no final `v1.0.0` tag.
+- Gate: **3 independent PASS/PARTIAL runs across ≥2 harnesses** (including at least one non-OpenCode) inform promotion beyond `v0.1.0-beta.1` toward `v1.0.0`. Until then SKE stays pre-release — no final `v1.0.0` tag.
 - Existing-repo users: "adopt mode" is tracked as backlog (v1.1.0); if you tried SKE on an existing repo, say so in the report — that scenario is unproven today.
 
 ## First-run friction we already know (calibration)
@@ -73,6 +73,6 @@ From the maintainer's own blocked A1 attempt (so you can spot more of the same):
 
 - **Credit/billing**: `claude --print` can fail with `Credit balance is too low` before writing anything.
 - **Untrusted workspace**: Claude Code ignores `.claude/settings.json` permission allows until the trust dialog is accepted once interactively — not documented in the quickstart yet.
-- **No-git copies**: task packets need a real `base_commit`; a bare file copy must be `git init`-ed first.
+- **No-git copies**: task packets need a real `baseCommit`; a bare file copy must be `git init`-ed first.
 
 See `.handoff/research/A1-friction-log.md` for the living log.

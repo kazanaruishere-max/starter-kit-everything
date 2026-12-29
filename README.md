@@ -31,7 +31,7 @@
 
 </div>
 
-> **Pre-release notice:** `package.json` is currently `"private": true` (`version: 0.1.0`), and no release tag has been published yet. Use SKE from a local clone or local tarball (`npm pack`).
+> **Pre-release notice:** `package.json` is currently `"private": true` (`version: 0.1.0`). The pre-release git tag `v0.1.0-beta.1` exists on this repository (not published to npm yet). Use SKE from a local clone or local tarball (`npm pack`).
 
 ---
 
@@ -134,13 +134,13 @@ These describe target workflows, not a guarantee that every production environme
 - **Module system:** Pure ESM (`"type": "module"`)
 - **Dependencies:** Zero runtime and zero dev dependencies
 
-OS CI status below reflects the latest `main` workflow run ([`52354396665`](https://github.com/kazanaruishere-max/starter-kit-everything/actions/runs/52354396665), commit `06e5512`):
+OS CI status below reflects the `v0.1.0-beta.1` baseline workflow run ([`52436099445`](https://github.com/kazanaruishere-max/starter-kit-everything/actions/runs/52436099445), commit `20bc02c`, documented in [`docs/releases/v0.1.0-beta.1.md`](docs/releases/v0.1.0-beta.1.md)):
 
 | OS | `ske-check` | `fresh-install-smoke` | `example-cli-todo` | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **Linux / Ubuntu** (`ubuntu-latest`) | Pass | Pass | Pass | `Verified CI` |
 | **Windows** (`windows-latest`) | Pass | Pass | Pass | `Verified CI` |
-| **macOS** (`macos-latest`) | Runner not acquired (15m capacity timeout) | Runner not acquired (15m capacity timeout) | Pass | `Pending final CI confirmation` |
+| **macOS** (`macos-latest`) | Pass | Pass | Pass (rerun) | `Verified CI` |
 
 ---
 
@@ -248,8 +248,8 @@ Real fresh-context LLM benchmark runs (Group A vs Group C) are currently **`UNVE
 
 | Stage | Focus | Status |
 | :--- | :--- | :--- |
-| **`v0.1.0-beta.1`** | Beta documentation, cross-OS CI stability (including macOS runner confirmation), Wave 5B real-agent benchmark execution, and manual live harness checks. | In preparation (tag not yet published) |
-| **`v0.2+`** | Live verification across additional harnesses, expanded language adapter accuracy, and optional verified adapters where harnesses do not read `AGENTS.md`. | `Planned` |
+| **`v0.1.0-beta.1`** | Beta documentation, cross-OS CI verification (`ubuntu`/`windows`/`macos`), and pre-release notes. | Tagged (`v0.1.0-beta.1`, private) |
+| **`v0.2.0`** | Audit cleanup, `--mode local \| team`, `GEMINI.md` / Adapter Contract v1, Two-Way Brainstorming, and `--profile hackathon`. | `In progress` |
 | **`v1.0.0`** | Stable CLI/schema contracts, verified real-agent benchmarks, and maintainer-approved public release workflow. | `Planned` |
 
 Detailed status per feature: [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md).

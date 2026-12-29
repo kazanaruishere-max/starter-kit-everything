@@ -7,6 +7,7 @@
 //   - Strict token budget enforcement with provenance attached
 
 import { posix } from "node:path";
+import { resolveImportTarget } from "./impact.mjs";
 import { readSnapshot } from "./store.mjs";
 
 const DEFAULT_BUDGET_TOKENS = 2000;
@@ -133,21 +134,6 @@ function scoreFact(fact, { terms, bigrams, phrase }) {
   return Math.round(score * 100) / 100;
 }
 
-function resolveRelativeImport(fromFile, importTarget, knownFiles) {
-  if (!importTarget.startsWith(".")) return null;
-  const dir = posix.dirname(fromFile);
-  const raw = posix.normalize(posix.join(dir, importTarget));
-  const candidates = [
-    raw,
-    `${raw}.js`, `${raw}.mjs`, `${raw}.cjs`, `${raw}.ts`, `${raw}.mts`, `${raw}.py`,
-    `${raw}/index.js`, `${raw}/index.mjs`, `${raw}/index.ts`,
-  ];
-  for (const c of candidates) {
-    if (knownFiles.has(c)) return c;
-  }
-  return null;
-}
-
 function findNearestManifest(relFile, manifestFiles) {
   let dir = posix.dirname(relFile);
   while (true) {
@@ -190,7 +176,7 @@ function collectOneHopFacts(directItems, allFacts, knownFiles) {
   for (const f of allFacts) {
     if (f.type !== "import" || !f.value?.from || !f.value?.to) continue;
     const from = f.value.from;
-    const resolvedTo = resolveRelativeImport(from, f.value.to, knownFiles);
+    const resolvedTo = resolveImportTarget(from, f.value.to, knownFiles);
     if (seenSeed.has(from)) {
       if (!directIds.has(f.id)) relatedIds.add(f.id);
       if (resolvedTo && !seenSeed.has(resolvedTo)) relatedFiles.add(resolvedTo);

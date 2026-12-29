@@ -2,9 +2,10 @@
 // Zero runtime dependencies (Node >= 18, ESM).
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { extname, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { isWithinRoot, walkFiles } from "../fs-safe.mjs";
 
 export const SKIP_DIRS = new Set([
   ".git",
@@ -137,14 +138,8 @@ export function getGitMeta(root) {
   return { isRepo: true, commit, branch };
 }
 
-function walkFallback(root, dir = root, out = []) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name)) continue;
-    const full = join(dir, e.name);
-    if (e.isDirectory()) walkFallback(root, full, out);
-    else if (e.isFile()) out.push(toPosix(relative(root, full)));
-  }
-  return out;
+function walkFallback(root) {
+  return walkFiles(root, { skipDirs: SKIP_DIRS, asRelative: true });
 }
 
 export function listRepoFiles(root, { isRepo }) {
@@ -171,14 +166,12 @@ export function listRepoFiles(root, { isRepo }) {
   for (const rel of raw) {
     if (seen.has(rel) || isIgnoredPath(rel)) continue;
     const full = resolve(resolvedRoot, rel);
-    const relFromRoot = relative(resolvedRoot, full);
-    if (!relFromRoot || relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) continue;
+    if (!isWithinRoot(resolvedRoot, full)) continue;
     if (!existsSync(full)) continue;
     try {
       const lstat = lstatSync(full);
       if (lstat.isSymbolicLink() || !lstat.isFile()) continue;
-      const realRel = relative(realRoot, realpathSync(full));
-      if (!realRel || realRel.startsWith("..") || isAbsolute(realRel)) continue;
+      if (!isWithinRoot(realRoot, realpathSync(full))) continue;
     } catch {
       continue;
     }

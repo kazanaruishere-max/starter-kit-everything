@@ -1,10 +1,11 @@
 #!/usr/bin/env pwsh
 # Thin wrapper — all logic lives in scripts/ske.mjs (Node core, zero deps).
-# Usage: pwsh -File scripts/ske-init.ps1 <target-dir> [-Force]
+# Usage: pwsh -File scripts/ske-init.ps1 <target-dir> [-Force] [--preset <name>] [--dry-run] [--json]
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$Target,
-  [switch]$Force
+  [Parameter(Mandatory = $true, Position = 0)][string]$Target,
+  [switch]$Force,
+  [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,5 +22,6 @@ if ([int]($ver.Split('.')[0]) -lt 18) {
 }
 $argsList = @('init', $Target)
 if ($Force) { $argsList += '--force' }
+if ($Rest.Count -gt 0) { $argsList += $Rest }
 & node $core @argsList
 exit $LASTEXITCODE

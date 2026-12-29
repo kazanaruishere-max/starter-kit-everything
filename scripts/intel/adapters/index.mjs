@@ -30,6 +30,10 @@ export function getAdapterForFile(relPath) {
   return ADAPTER_BY_EXT.get(ext) ?? genericAdapter;
 }
 
+/**
+ * Public adapter helper: selects the language adapter for `relPath` and runs extraction.
+ * Kept exported as part of the adapter contract for tests and future P1 extensions.
+ */
 export function extractWithAdapter(content, relPath) {
   const adapter = getAdapterForFile(relPath);
   return {

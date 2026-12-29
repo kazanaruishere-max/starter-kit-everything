@@ -2,12 +2,11 @@
 // Resolves template sources relative to import.meta.url so it works when invoked
 // from any working directory or via `npx`/global `bin`.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, parse, resolve, sep } from "node:path";
+import { checkSafePathInRoot, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 
-const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-export const SKE_PACKAGE_ROOT = resolve(MODULE_DIR, "..");
+export { SKE_PACKAGE_ROOT };
 
 export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
 
@@ -133,50 +132,6 @@ function toPosix(p) {
   return p.split(sep).join("/");
 }
 
-function isInsideDir(baseDir, candidate) {
-  const rel = relative(baseDir, candidate);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-}
-
-function nearestExistingDir(path) {
-  let cur = path;
-  while (!existsSync(cur)) {
-    const parent = dirname(cur);
-    if (parent === cur) break;
-    cur = parent;
-  }
-  return cur;
-}
-
-function escapesViaSymlink(targetRoot, destPath) {
-  if (!existsSync(targetRoot)) {
-    // When targetRoot does not exist yet, verify the nearest existing ancestor
-    // of destPath does not escape the nearest existing ancestor of targetRoot.
-    const rootAncestor = nearestExistingDir(targetRoot);
-    const destAncestor = nearestExistingDir(destPath);
-    if (!existsSync(rootAncestor) || !existsSync(destAncestor)) return false;
-    const realRootAncestor = realpathSync(rootAncestor);
-    const realDestAncestor = realpathSync(destAncestor);
-    return realDestAncestor !== realRootAncestor && !isInsideDir(realRootAncestor, realDestAncestor);
-  }
-  const realRoot = realpathSync(targetRoot);
-  const cur = nearestExistingDir(destPath);
-  if (!existsSync(cur)) return false;
-  const realCur = realpathSync(cur);
-  if (realCur !== realRoot && !isInsideDir(realRoot, realCur)) return true;
-  if (existsSync(destPath)) {
-    try {
-      if (lstatSync(destPath).isSymbolicLink()) {
-        const realDest = realpathSync(destPath);
-        if (!isInsideDir(realRoot, realDest)) return true;
-      }
-    } catch {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function initProject(targetDir = process.cwd(), options = {}) {
   const preset = options.preset ?? "standard";
   const dryRun = Boolean(options.dryRun);
@@ -259,7 +214,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   for (const item of plan) {
     const dest = join(resolvedTarget, ...item.rel.split("/"));
     const rel = toPosix(item.rel);
-    if (escapesViaSymlink(resolvedTarget, dest)) {
+    const safety = checkSafePathInRoot(resolvedTarget, rel);
+    if (!safety.ok) {
       return {
         ok: false,
         error: `Refusing to write '${rel}': path resolves via symlink outside target '${resolvedTarget}'.`,

@@ -2,8 +2,9 @@
 // Validates docs/registry/capabilities.json against docs/schemas/capability.schema.json contract
 // and checks 1:1 coverage with canonical skills in .agents/skills/.
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { listSkillDirs } from "./fs-safe.mjs";
 
 export const SKILLS_ROOT = ".agents/skills";
 export const REGISTRY_PATH = "docs/registry/capabilities.json";
@@ -124,16 +125,7 @@ export function validateCapability(entry) {
 }
 
 export function listCanonicalSkills(root) {
-  const base = join(root, SKILLS_ROOT);
-  if (!existsSync(base)) return [];
-  const names = [];
-  for (const e of readdirSync(base, { withFileTypes: true })) {
-    if (e.name.startsWith(".")) continue;
-    if (e.isDirectory() && existsSync(join(base, e.name, "SKILL.md"))) {
-      names.push(e.name);
-    }
-  }
-  return names.sort();
+  return listSkillDirs(root, SKILLS_ROOT, { requireSkillMd: true });
 }
 
 export function loadRegistry(root) {
