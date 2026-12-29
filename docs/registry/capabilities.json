@@ -156,7 +156,7 @@
         "docs/project/invariant-cheatsheet.md"
       ],
       "outputs": [
-        "self-contained task packet with allowed_paths and acceptance_commands"
+        "self-contained task packet with allowedPaths and verificationCommands"
       ],
       "permissions": {
         "filesystem": "read",

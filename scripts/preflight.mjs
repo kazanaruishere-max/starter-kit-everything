@@ -3,6 +3,7 @@
 
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isWithinRoot } from "./fs-safe.mjs";
 
 const DEFAULT_DISCOVERY_REL = ".handoff/DISCOVERY.md";
 const TEMPLATE_HINT = "docs/project/discovery-template.md";
@@ -140,11 +141,6 @@ function classifyItem(item) {
   return { blocking: false, usesDefault: false, reason: null };
 }
 
-function isWithinRoot(basePath, candidatePath) {
-  const rel = relative(basePath, candidatePath);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-}
-
 export function evaluatePreflight(root, { file = null, strict = false } = {}) {
   const resolvedRoot = resolve(root);
   const targetPath = file
@@ -218,9 +214,9 @@ export function evaluatePreflight(root, { file = null, strict = false } = {}) {
 
   if (!statSync(targetPath).isFile()) {
     return {
-      status: "MISSING",
-      ok: !strict,
-      exitCode: strict ? 1 : 0,
+      status: "BLOCKED",
+      ok: false,
+      exitCode: 1,
       strict,
       file: relPath,
       template: TEMPLATE_HINT,
@@ -228,7 +224,7 @@ export function evaluatePreflight(root, { file = null, strict = false } = {}) {
       blockingItems: [],
       defaultItems: [],
       warnings: [
-        `Discovery file not found at '${relPath}'. Copy '${TEMPLATE_HINT}' to '${DEFAULT_DISCOVERY_REL}' and fill in HIGH-impact decisions.`,
+        `Discovery path '${relPath}' is not a regular file (expected a Markdown file).`,
       ],
       items: [],
     };

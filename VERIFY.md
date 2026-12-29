@@ -84,7 +84,7 @@ Every `.handoff/evidence/<task-id>.md` report must include:
 ## Production Profile Additions (`ske.config.json` -> `profile: "production"`)
 
 ```powershell
-node scripts/ske.mjs audit .          # dependency/license/log-secret audit
+node scripts/ske.mjs audit .          # orphan candidates, hardcoded traps, and native tool hints (read-only)
 node scripts/ske.mjs secret-scan .    # gitleaks when installed, else Node regex fallback
 # SBOM (optional, zero-dep): npm sbom --sbom-format=cyclonedx > sbom.json
 ```

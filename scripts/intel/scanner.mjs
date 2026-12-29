@@ -255,7 +255,7 @@ export function scanFile(root, relPosix, meta) {
       }));
     }
 
-    const { imports, exports, internalFunctions } = adapter.extract(text, relPosix);
+    const { imports, systemImports = [], exports, internalFunctions } = adapter.extract(text, relPosix);
     for (const target of imports) {
       facts.push(createFact({
         type: "import",
@@ -266,11 +266,16 @@ export function scanFile(root, relPosix, meta) {
       }));
     }
 
-    if (exports.length > 0) {
+    if (exports.length > 0 || systemImports.length > 0) {
       facts.push(createFact({
         type: "module",
         subject: relPosix,
-        value: { path: relPosix, language: lang, exports },
+        value: {
+          path: relPosix,
+          language: lang,
+          exports,
+          ...(systemImports.length > 0 ? { systemImports } : {}),
+        },
         provenance: makeProv(relPosix, meta),
         confidence: "verified",
       }));

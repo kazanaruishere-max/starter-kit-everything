@@ -19,7 +19,7 @@ Convert a one-sentence idea into an executable MVP plan that respects the strict
 2. **Feature cap:** pick at most 5 features that make the MVP usable. Anything else goes to `Deferred`.
 3. **Deferred list:** every rejected/other idea, one line each, with the reason (`later`, `needs-decision`, `out-of-scope`).
 4. **Requirements:** assign `REQ-MVP-001..` IDs (plus keep `REQ-ARCH-001`, `REQ-SEC-001`) and add them to `docs/project/requirements.md`.
-5. **Task packets:** write ordered packets `TASK-M<M>-001..` (template: `docs/project/task-packet-template.md`) in `.handoff/tasks/`, each with `allowed_paths`, acceptance commands, and dependency order. Register in `TASK-INDEX.md`.
+5. **Task packets:** write ordered packets `TASK-M<M>-001..` (template: `docs/project/task-packet-template.md`) in `.handoff/tasks/`, each with `allowedPaths`, `verificationCommands`, and dependency order (`camelCase` in JSON per `docs/schemas/task-packet.schema.json`). Register in `TASK-INDEX.md`.
 6. **Definition of done (executable):** list exact commands (from `node scripts/ske.mjs detect .`, plus the preset's) that must exit 0, and the smoke path.
 7. **Plan register:** add `PLAN-MVP-<slug>` to `.handoff/plans/PLAN-REGISTER.md`; ADR only if the stack choice is not already recorded.
 8. **Report:** standard envelope. Do NOT implement code in this step; next action = build `TASK-M*-001`.

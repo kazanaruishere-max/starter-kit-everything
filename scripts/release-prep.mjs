@@ -3,9 +3,10 @@
 // Read-only by default (prints to stdout); `--write` or `--out` writes atomically inside root.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertSafeFileInRoot, walkFiles } from "./fs-safe.mjs";
 import { writeFileAtomic } from "./init.mjs";
 import { auditProject } from "./intel/audit.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
@@ -92,62 +93,16 @@ export function sanitizeMarkdownText(input, maxLen = 200) {
   return s;
 }
 
-function toPosix(p) {
-  return String(p).split(sep).join("/").replace(/\\/g, "/");
-}
-
-function isInsideRoot(baseDir, candidate) {
-  const rel = relative(baseDir, candidate);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-}
-
-function nearestExistingDir(targetPath) {
-  let cur = targetPath;
-  while (!existsSync(cur)) {
-    const parent = dirname(cur);
-    if (parent === cur) break;
-    cur = parent;
-  }
-  return cur;
-}
-
 function checkOutputPathSafety(resolvedRoot, relOut) {
-  const raw = String(relOut ?? "").trim();
-  if (!raw || raw.includes("\0")) {
-    return { ok: false, error: "output path must be a non-empty relative path without NUL characters." };
+  const res = assertSafeFileInRoot(resolvedRoot, relOut, {
+    allowAbsoluteInside: false,
+    mustExist: false,
+    rejectSymlink: true,
+  });
+  if (!res.ok) {
+    return { ok: false, error: res.error };
   }
-  if (isAbsolute(raw) || /^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith("//")) {
-    return { ok: false, error: `refusing to write absolute path '${raw}'; pass a path relative to root.` };
-  }
-  const normalized = toPosix(raw);
-  if (normalized.split("/").includes("..")) {
-    return { ok: false, error: `refusing to write traversal path '${raw}' outside repository root.` };
-  }
-  const dest = resolve(resolvedRoot, raw);
-  if (!isInsideRoot(resolvedRoot, dest)) {
-    return { ok: false, error: `output path '${raw}' escapes repository root.` };
-  }
-  const realRoot = realpathSync(resolvedRoot);
-  const existingAncestor = nearestExistingDir(dest);
-  if (existsSync(existingAncestor)) {
-    const realAncestor = realpathSync(existingAncestor);
-    if (realAncestor !== realRoot && !isInsideRoot(realRoot, realAncestor)) {
-      return { ok: false, error: `output path '${raw}' resolves via symlink outside repository root.` };
-    }
-  }
-  if (existsSync(dest)) {
-    try {
-      if (lstatSync(dest).isSymbolicLink()) {
-        return { ok: false, error: `refusing to write through symlink '${raw}'.` };
-      }
-      if (lstatSync(dest).isDirectory()) {
-        return { ok: false, error: `output path '${raw}' is a directory.` };
-      }
-    } catch {
-      return { ok: false, error: `cannot inspect output path '${raw}'.` };
-    }
-  }
-  return { ok: true, dest, rel: toPosix(relative(resolvedRoot, dest)) };
+  return { ok: true, dest: res.fullPath, rel: res.relPath };
 }
 
 function runGitSafe(args, cwd) {
@@ -252,21 +207,8 @@ function collectGitInfo(root, sinceRef) {
   };
 }
 
-function walkRepoFiles(root, dir = root, out = []) {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return out;
-  }
-  for (const e of entries) {
-    if (SKIP_DIRS.has(e.name)) continue;
-    const full = join(dir, e.name);
-    if (e.isSymbolicLink()) continue;
-    if (e.isDirectory()) walkRepoFiles(root, full, out);
-    else if (e.isFile()) out.push(toPosix(relative(root, full)));
-  }
-  return out;
+function walkRepoFiles(root) {
+  return walkFiles(root, { skipDirs: SKIP_DIRS, asRelative: true, ignoreErrors: true });
 }
 
 function collectSecretScanEvidence(root) {
@@ -369,21 +311,27 @@ function collectAuditEvidence(root) {
 
 function collectCheckEvidence(root) {
   try {
-    const out = execFileSync(process.execPath, [SKE_CLI_PATH, "check", root], {
+    const out = execFileSync(process.execPath, [SKE_CLI_PATH, "check", root, "--json"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const modeMatch = out.match(/check:\s*mode=(template|project)/);
+    const parsed = JSON.parse(out);
     return {
-      status: "PASS",
-      mode: modeMatch ? modeMatch[1] : "unknown",
+      status: parsed?.ok ? "PASS" : "FAILED",
+      mode: typeof parsed?.mode === "string" ? parsed.mode : "unknown",
     };
   } catch (err) {
     const stdout = err?.stdout ? String(err.stdout) : "";
-    const modeMatch = stdout.match(/check:\s*mode=(template|project)/);
+    let mode = "unknown";
+    try {
+      const parsed = JSON.parse(stdout);
+      if (typeof parsed?.mode === "string") mode = parsed.mode;
+    } catch {
+      // Keep mode unknown when JSON output is unavailable.
+    }
     return {
       status: "FAILED",
-      mode: modeMatch ? modeMatch[1] : "unknown",
+      mode,
     };
   }
 }

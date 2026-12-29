@@ -27,7 +27,7 @@ Assess a working MVP against the `production` profile and emit task packets for 
    - rollback plan (deploy/revert steps)
    - docs (README/runbook/API)
    - release checklist (version, changelog, sign-off)
-5. **Task packets:** one gap per packet (`TASK-PROD-*`) with `allowed_paths`, acceptance commands, and profile gate reference. Register them.
+5. **Task packets:** one gap per packet (`TASK-PROD-*`) with `allowedPaths`, `verificationCommands`, and profile gate reference. Register them.
 6. **Proposal:** update `ske.config.json` `profile` only after the operator approves (record in `decision-log.md`). The skill itself does not flip the profile.
 7. **Report:** envelope with gap table (`REQ-PROD-*` rows added to requirements) and `next_action`.
 
@@ -42,5 +42,5 @@ Next: TASK-PROD-...
 
 ## 5. Hard Stops
 - No MVP evidence -> `BLOCKED`.
-- Gap needs a file outside a packet's `allowed_paths` -> split the packet, never widen silently.
+- Gap needs a file outside a packet's `allowedPaths` -> split the packet, never widen silently.
 - Profile switch without operator approval -> `NEEDS_DECISION`.

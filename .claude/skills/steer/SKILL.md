@@ -44,7 +44,7 @@ Update only these files plus the steer log:
 5. `docs/project/requirements.md` — initial `REQ-*` set from success criteria; keep `REQ-ARCH-001` / `REQ-SEC-001`; mark out-of-scope items `REJECTED`.
 6. `docs/project/code-ownership.md` — seed rows for planned modules, or state `no source files yet`.
 7. `docs/adr/ADR-<NNN>-stack-<slug>.md` — next free number; record stack choice, preset used, rejected alternatives. On re-steer, add a new ADR that supersedes the prior stack ADR; never rewrite accepted ADRs.
-8. `ske.config.json` + `docs/project/agent-state.md` - set config `steered: true`, `preset`, `profile`; mirror `project`, `phase`, `next_action` in state. Set `base_commit` to a real SHA only when authorizing a task.
+8. `ske.config.json` + `docs/project/agent-state.md` - set config `steered: true`, `preset`, `profile`; mirror `project`, `phase`, `next_action` in state. Set `baseCommit` to a real SHA only when authorizing a task.
 9. `.handoff/steering/STEER-<YYYYMMDD>-<slug>.md` - log per Step 4.
 10. `docs/project/decision-log.md` - add one row for this steer.
 

@@ -2,9 +2,10 @@
 // Validates TaskPacket JSON contracts and enforces allowedPaths/forbiddenPaths/riskTier
 // against actual git diff + untracked files. No LLM calls.
 
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
+import { assertSafeFileInRoot, isWithinRoot } from "./fs-safe.mjs";
 import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
 
@@ -141,8 +142,7 @@ function isSymlinkEscapingRoot(rootDir, realRoot, relFile) {
   if (!st.isSymbolicLink()) return false;
   try {
     const targetReal = realpathSync(full);
-    const rel = relative(realRoot, targetReal);
-    return !rel || rel.startsWith("..") || isAbsolute(rel);
+    return !isWithinRoot(realRoot, targetReal);
   } catch {
     // Dangling or unreadable symlink cannot be safely verified inside root.
     return true;
@@ -313,9 +313,37 @@ export function evaluateGuard(
   if (!packetPath) {
     return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: ["missing --packet <path-to-packet.json>"], violations: [], changedFiles: [], secretFindings: [] };
   }
-  const fullPacketPath = resolve(root, packetPath);
-  if (!existsSync(fullPacketPath)) {
-    return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`task packet not found: ${packetPath}`], violations: [], changedFiles: [], secretFindings: [] };
+  const rawPacket = String(packetPath ?? "");
+  if (!rawPacket.trim() || rawPacket.includes("\0")) {
+    return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`invalid task packet path '${packetPath}': must be a non-empty path without NUL characters.`], violations: [], changedFiles: [], secretFindings: [] };
+  }
+  const fullPacketPath = resolve(root, rawPacket);
+  if (!isAbsolute(rawPacket)) {
+    const packetSafety = assertSafeFileInRoot(root, rawPacket, {
+      allowAbsoluteInside: false,
+      mustExist: true,
+      rejectSymlink: true,
+    });
+    if (!packetSafety.ok) {
+      const errMsg = packetSafety.reason === "missing"
+        ? `task packet not found: ${packetPath}`
+        : `invalid task packet path '${packetPath}': ${packetSafety.error}`;
+      return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [errMsg], violations: [], changedFiles: [], secretFindings: [] };
+    }
+  } else {
+    if (!existsSync(fullPacketPath)) {
+      return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`task packet not found: ${packetPath}`], violations: [], changedFiles: [], secretFindings: [] };
+    }
+    try {
+      if (lstatSync(fullPacketPath).isSymbolicLink()) {
+        return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`invalid task packet path '${packetPath}': symlink is not allowed.`], violations: [], changedFiles: [], secretFindings: [] };
+      }
+      if (!statSync(fullPacketPath).isFile()) {
+        return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`invalid task packet path '${packetPath}': must be a regular file.`], violations: [], changedFiles: [], secretFindings: [] };
+      }
+    } catch {
+      return { ok: false, status: "BLOCKED", currentBranch: null, remediation: null, errors: [`cannot inspect task packet path '${packetPath}'.`], violations: [], changedFiles: [], secretFindings: [] };
+    }
   }
   let packet;
   try {

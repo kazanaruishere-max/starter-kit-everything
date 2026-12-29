@@ -2,7 +2,8 @@
 // Protocol: JSON-RPC 2.0 newline-delimited messages over stdin/stdout.
 // All diagnostic logs go to stderr only — stdout is strictly reserved for JSON-RPC messages.
 
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
+import { assertSafeFileInRoot, readPackageVersion } from "./fs-safe.mjs";
 import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
@@ -13,7 +14,7 @@ import { evaluateGuard } from "./governance.mjs";
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const SERVER_INFO = Object.freeze({
   name: "ske-mcp",
-  version: "0.1.0",
+  version: readPackageVersion(),
 });
 
 export const JSON_RPC_ERRORS = Object.freeze({
@@ -44,12 +45,15 @@ function assertAllowedKeys(args, allowedKeys, toolName) {
 }
 
 function assertInsideRoot(root, relOrAbsPath, fieldName, toolName) {
-  const full = resolve(root, relOrAbsPath);
-  const rel = relative(root, full);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+  const safety = assertSafeFileInRoot(root, relOrAbsPath, {
+    allowAbsoluteInside: true,
+    mustExist: false,
+    rejectSymlink: true,
+  });
+  if (!safety.ok) {
     throw rpcError(
       JSON_RPC_ERRORS.INVALID_PARAMS,
-      `Invalid arguments for '${toolName}': '${fieldName}' must stay within repository root`,
+      `Invalid arguments for '${toolName}': '${fieldName}' ${safety.error}`,
     );
   }
 }
@@ -155,7 +159,13 @@ export const TOOL_DEFINITIONS = Object.freeze([
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: {},
+      properties: {
+        domainProfile: {
+          type: "string",
+          minLength: 1,
+          description: "Optional domain profile override (e.g. 'robotics').",
+        },
+      },
     },
   },
   {
@@ -175,6 +185,11 @@ export const TOOL_DEFINITIONS = Object.freeze([
           type: "string",
           minLength: 1,
           description: "Optional git commit SHA/ref overriding packet.baseCommit.",
+        },
+        domainProfile: {
+          type: "string",
+          minLength: 1,
+          description: "Optional domain profile override (e.g. 'robotics').",
         },
       },
     },
@@ -264,15 +279,23 @@ const TOOL_HANDLERS = {
   },
 
   ske_adopt(root, args) {
-    assertAllowedKeys(args, new Set([]), "ske_adopt");
-    const result = adoptProject(root);
+    assertAllowedKeys(args, new Set(["domainProfile"]), "ske_adopt");
+    if (args.domainProfile !== undefined && !isNonEmptyString(args.domainProfile)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_adopt': 'domainProfile' must be a non-empty string",
+      );
+    }
+    const result = adoptProject(root, {
+      ...(args.domainProfile !== undefined ? { domainProfile: args.domainProfile } : {}),
+    });
     return toToolResult(result, {
       text: `${formatAdoptReport(result)}\n\n${JSON.stringify(result, null, 2)}`,
     });
   },
 
   ske_guard_check(root, args) {
-    assertAllowedKeys(args, new Set(["packetPath", "baseCommit"]), "ske_guard_check");
+    assertAllowedKeys(args, new Set(["packetPath", "baseCommit", "domainProfile"]), "ske_guard_check");
     if (!isNonEmptyString(args.packetPath)) {
       throw rpcError(
         JSON_RPC_ERRORS.INVALID_PARAMS,
@@ -286,10 +309,17 @@ const TOOL_HANDLERS = {
         "Invalid arguments for 'ske_guard_check': 'baseCommit' must be a non-empty string",
       );
     }
+    if (args.domainProfile !== undefined && !isNonEmptyString(args.domainProfile)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_guard_check': 'domainProfile' must be a non-empty string",
+      );
+    }
     // Always enforce approveTierC: false and allowProtectedBranch: false so agents cannot bypass gates.
     const result = evaluateGuard(root, {
       packetPath: args.packetPath,
       ...(args.baseCommit !== undefined ? { baseCommit: args.baseCommit } : {}),
+      ...(args.domainProfile !== undefined ? { domainProfile: args.domainProfile } : {}),
       approveTierC: false,
       allowProtectedBranch: false,
     });
