@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +56,7 @@ test("BUG-01 & BUG-12: check, scan, audit default to process.cwd() and check sup
     const checkJson = JSON.parse(checkRes.stdout);
     assert.equal(checkJson.ok, true);
     assert.equal(checkJson.mode, "project");
-    assert.equal(resolve(checkJson.root), resolve(proj));
+    assert.equal(realpathSync(checkJson.root), realpathSync(proj));
 
     const scanRes = runSke(["scan", "--json"], proj);
     assert.equal(scanRes.status, 0, scanRes.stderr || scanRes.stdout);
@@ -66,7 +66,7 @@ test("BUG-01 & BUG-12: check, scan, audit default to process.cwd() and check sup
     const auditRes = runSke(["audit", "--json"], proj);
     assert.equal(auditRes.status, 0, auditRes.stderr || auditRes.stdout);
     const auditJson = JSON.parse(auditRes.stdout);
-    assert.equal(resolve(auditJson.root), resolve(proj));
+    assert.equal(realpathSync(auditJson.root), realpathSync(proj));
   } finally {
     rmSync(proj, { recursive: true, force: true });
   }
