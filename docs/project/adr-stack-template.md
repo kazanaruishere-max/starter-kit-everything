@@ -27,4 +27,5 @@ Record the chosen stack, framework, package manager, and test/build tooling.
 
 - **Positive:** TBD
 - **Trade-offs / Risks:** TBD
+- **Architecture diagram:** For `standard` / multi-module projects, add a factual Mermaid context or flow diagram from `docs/project/diagram-template.md` here or under `docs/architecture/`.
 - **Verification commands:** Record the main check/build/test commands in `VERIFY.md`.

@@ -38,16 +38,25 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("all 5 project-profile manifests, templates, provenance, and CI templates are valid", () => {
+test("all 8 project-profile manifests, templates, provenance, and CI templates are valid", () => {
   const validation = validateProjectProfileCatalog(REPO_ROOT);
   assert.equal(validation.ok, true, validation.errors.join("\n"));
-  assert.equal(validation.count, 5);
+  assert.equal(validation.count, 8);
 
   const cat = loadProjectProfileCatalog(REPO_ROOT);
   assert.equal(cat.ok, true);
   assert.deepEqual(
     cat.profiles.map((p) => p.id).sort(),
-    ["auth-better-auth", "custom-domain", "deploy-github-pages", "deploy-netlify", "deploy-vercel"],
+    [
+      "auth-better-auth",
+      "backend-api",
+      "custom-domain",
+      "deploy-github-pages",
+      "deploy-netlify",
+      "deploy-vercel",
+      "mobile-app",
+      "web-app",
+    ],
   );
   for (const p of cat.profiles) {
     assert.equal(p.verificationStatus, "first-party-curated");
@@ -74,9 +83,9 @@ test("ske list --kind project-profile and add/remove work in local and team mode
     const listRes = runSke(["list", localDir, "--kind", "project-profile", "--json"], localDir);
     assert.equal(listRes.status, 0, listRes.stderr);
     const listJson = JSON.parse(listRes.stdout);
-    assert.equal(listJson.total, 5);
+    assert.equal(listJson.total, 8);
     assert.equal(listJson.packs.length, 0);
-    assert.equal(listJson.profiles.length, 5);
+    assert.equal(listJson.profiles.length, 8);
 
     const badKind = runSke(["list", localDir, "--kind", "bogus"], localDir);
     assert.equal(badKind.status, 2);
