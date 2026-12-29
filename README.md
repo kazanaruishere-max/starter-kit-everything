@@ -5,235 +5,273 @@
 <h1>Starter Kit Everything (SKE)</h1>
 
 <p>
-  <strong>Harness-neutral, deterministic agent workflow tooling with zero runtime dependencies (ESM).</strong><br />
-  Keep AI coding agents scoped, verifiable, and human-controlled across any CLI: OpenCode, Claude Code, Codex CLI, Antigravity, omp, or generic.
+  <strong>The Engineering Foundation for AI-Assisted Software Development.</strong><br />
+  A local-first engineering foundation that helps developers and AI agents understand, plan, and work on software projects with structured workflows, explicit constraints, and verifiable outcomes.
 </p>
 
-[English](README.md) · [Bahasa Indonesia](docs/i18n/id/README.md) · [简体中文](docs/i18n/zh-CN/README.md) · [العربية](docs/i18n/ar/README.md)
+<p><em>Understand any codebase. Build with structure. Execute with control. Verify every change.</em></p>
 
-[![Node.js](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
-[![Dependencies](https://img.shields.io/badge/dependencies-0%20runtime-brightgreen)](package.json)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![CI](https://img.shields.io/badge/CI-ubuntu%20%C2%B7%20macOS%20%C2%B7%20windows-green)](https://github.com/kazanaruishere-max/starter-kit-everything/actions)
+<p>
+  <a href="README.md">English</a> ·
+  <a href="docs/i18n/zh-CN/README.md">简体中文</a> ·
+  <a href="docs/i18n/id/README.md">Bahasa Indonesia</a> ·
+  <a href="docs/i18n/ja/README.md">日本語</a> ·
+  <a href="docs/i18n/es/README.md">Español</a> ·
+  <a href="docs/i18n/fr/README.md">Français</a> ·
+  <a href="docs/i18n/hi/README.md">हिन्दी</a> ·
+  <a href="docs/i18n/ru/README.md">Русский</a> ·
+  <a href="docs/i18n/pt/README.md">Português</a>
+</p>
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
+[![ESM | Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
+[![Local-First](https://img.shields.io/badge/architecture-local--first-informational)](docs/project/architecture.md)
+[![Status: Beta Prep](https://img.shields.io/badge/status-beta%20prep%20(private)-yellow)](package.json)
 
 </div>
 
-> **Release status:** pre-publish open-source tooling (`"private": true` in `package.json`). Use from a local clone today; npm registry publishing is performed manually by the maintainer later.
+> **Pre-release notice:** `package.json` is currently `"private": true` (`version: 0.1.0`), and no release tag has been published yet. Use SKE from a local clone or local tarball (`npm pack`).
 
 ---
 
-## 30-Second Quickstart
+## The Problem — Why SKE Exists
 
-Clone this repository, then run the selective installer (`scripts/init.mjs`) into your target project directory:
+AI coding agents can write code quickly, but software projects still break down when the surrounding engineering structure is missing:
+
+1. **Fragmented project context** — Decisions, architecture boundaries, and conventions are scattered across chats, issues, and ad-hoc notes.
+2. **Unstructured planning** — Work starts directly from prompts without clear scope, non-goals, or blocking questions resolved upfront.
+3. **Inconsistent execution** — Different harnesses and sessions follow different workflows, producing uneven results across the same repository.
+4. **Weak engineering boundaries** — Without explicit allowed paths and risk tiers, agents may modify unrelated files or sensitive surfaces unintentionally.
+5. **Unverified outcomes** — Natural-language summaries ("tests pass") replace deterministic checks, exit codes, and inspectable evidence.
+6. **Development continuity** — Context is lost between sessions, making handoffs between humans and agents brittle.
+
+> **The problem isn't simply that AI agents need more skills. They need a reliable engineering foundation to work within.**
+
+---
+
+## What Is SKE?
+
+**Starter Kit Everything (SKE)** is a local-first, harness-neutral engineering foundation for AI-assisted software development. It organizes repository context, planning artifacts, scope constraints, and deterministic verification gates in plain files inside your project.
+
+SKE is **not** a replacement for autonomous AI coding agents. It provides the project-level structure, guardrails, and verification tools that developers and AI agents work within.
+
+| Principle | Meaning |
+| :--- | :--- |
+| **Local-first** | Core workflows run locally using plain Markdown/JSON files and Node.js built-ins. No hosted backend or vector database is required. |
+| **Harness-neutral** | `AGENTS.md`, `docs/`, and `.agents/skills/` act as the neutral core so teams can switch or mix AI coding CLIs without rewriting project rules. |
+| **Contract-driven** | Changes are bounded by explicit discovery decisions (`.handoff/DISCOVERY.md`), task packets (`allowedPaths`, `riskTier`), and repository rules. |
+| **Verification-oriented** | Acceptance relies on deterministic commands, exit codes, and recorded evidence rather than unverified agent claims. |
+
+---
+
+## Why an Engineering Foundation Matters & Complementary Ecosystem
+
+> **Better agents and better skills do not eliminate the need for better engineering foundations.**
+
+Different tools solve different layers of AI-assisted development. SKE is designed to be **complementary**, not a replacement for agent frameworks, skill libraries, or coding harnesses:
+
+| Layer | Examples | Role |
+| :--- | :--- | :--- |
+| **Workflow & Agent Toolkits** | [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC), Superpowers | Optimize how an agent works: reusable workflows, skills, conventions, and developer productivity patterns. |
+| **Agent Skills** | `.agents/skills/*/SKILL.md` | Package repeatable procedures and domain guidance that agents follow. |
+| **MCP (Model Context Protocol)** | External or local MCP servers | Connect agents to external tools, documentation, or local deterministic utilities (SKE ships an opt-in local stdio MCP server in `scripts/mcp-server.mjs`). |
+| **AI Coding Harness** | OpenCode, Claude Code, Codex CLI, Antigravity, omp | Executes prompts, reads context, edits files, and runs commands inside the developer's environment. |
+| **Project-Level Engineering Foundation** | **SKE** | Defines project-level source of truth, discovery gates, scope-locked task contracts, risk tiers, and deterministic verification checks inside the repository. |
+
+---
+
+## Core Capabilities
+
+Status labels match the actual repository state documented in [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md):
+
+| Subsystem | What It Provides | Status |
+| :--- | :--- | :--- |
+| **Project Intelligence** | Deterministic regex-based indexing (`scan`), budgeted retrieval (`context`), reverse-dependency impact (`impact`), and brownfield inspection (`adopt`) stored locally in `.ske/`. Language adapters cover JS/TS, Python, Go, Rust, C/C++, and generic files (not full AST parsers). | `Implemented` (partial for multi-language adapters & robotics pack) |
+| **Context Engineering** | Canonical neutral entrypoint (`AGENTS.md`), budgeted core files, `.handoff/STATE.md` cross-session state, and `.agents/skills/` as canonical skill home synced via `ske sync`. | `Implemented` |
+| **Planning & Contracts** | Pre-flight discovery gate (`.handoff/DISCOVERY.md` via `ske preflight`), task packet schema (`docs/schemas/task-packet.schema.json`), and draft-only release notes (`ske release-prep`). | `Implemented` |
+| **Governance & Safety** | Scope enforcement, protected branch checks, risk tiers `A`/`B`/`C`/`D` (`ske guard`), secret scanning (`ske secret-scan`), and prompt-injection hardening on CLI parsers. | `Implemented` |
+| **Execution Control** | Selective starter installer (`ske init`), `ske sync`/`ske upgrade` safety checks, isolated git worktree test runner (`ske e2e`), and local stdio MCP server (`ske mcp`, 6 tools). | `Implemented` |
+| **Verification & Evidence** | Template/project validator (`ske check`), static hygiene audit (`ske audit` — partial, regex-based candidates), cross-harness conformance suite, and real-agent benchmark protocol (`docs/benchmarks/wave5b-protocol.md`). | `Implemented` (audit partial; real LLM benchmark `Unverified`; public npm release `Planned`) |
+
+> Note: Feature-level classifications include `Implemented`, `Experimental`, `Unverified`, and `Planned` (see [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) for the exact per-feature table and honest limitations).
+
+---
+
+## How SKE Works
+
+```mermaid
+flowchart LR
+    A["Project Understanding<br/>(scan, context, DISCOVERY.md)"] --> B["Planning & Task Contract<br/>(preflight, TaskPacket)"]
+    B --> C["Controlled Execution<br/>(AI Agent inside Harness)"]
+    C --> D["Deterministic Verification & Evidence<br/>(guard, secret-scan, audit, e2e)"]
+    D --> E["Human Decision<br/>(Review, Merge, or Iterate)"]
+```
+
+- **AI agents** still perform the reasoning, exploration, and code authoring inside your chosen harness.
+- **SKE** provides the structured project state, task boundaries, and deterministic CLI gates around that work.
+- **Humans** retain final approval over discovery decisions, pull requests, merges, and releases. SKE does not claim full autonomous delivery.
+
+---
+
+## Project Lifecycle (Target Workflows)
+
+SKE is **designed for** the following target workflows:
+
+| Stage | Target Workflow | Key SKE Artifacts / Commands |
+| :--- | :--- | :--- |
+| **Greenfield** | Turn a new idea into a structured starter repository before coding begins. | `ske init --preset minimal\|standard\|robotics`, `.handoff/DISCOVERY.md`, `ske preflight` |
+| **MVP to Production** | Add stricter contracts, secret scanning, audits, isolated E2E checks, and draft release preparation as a prototype matures. | `TaskPacket`, `ske guard`, `ske secret-scan`, `ske audit`, `ske e2e`, `ske release-prep` |
+| **Brownfield / Existing Production** | Adopt structured indexing and readiness checks incrementally inside an existing codebase. | `ske adopt`, `ske scan`, `ske context`, `ske impact` |
+
+These describe target workflows, not a guarantee that every production environment is covered out of the box.
+
+---
+
+## Platform & Runtime Compatibility
+
+- **Runtime:** Node.js `>= 18`
+- **Module system:** Pure ESM (`"type": "module"`)
+- **Dependencies:** Zero runtime and zero dev dependencies
+
+OS CI status below reflects the latest `main` workflow run ([`52354396665`](https://github.com/kazanaruishere-max/starter-kit-everything/actions/runs/52354396665), commit `06e5512`):
+
+| OS | `ske-check` | `fresh-install-smoke` | `example-cli-todo` | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Linux / Ubuntu** (`ubuntu-latest`) | Pass | Pass | Pass | `Verified CI` |
+| **Windows** (`windows-latest`) | Pass | Pass | Pass | `Verified CI` |
+| **macOS** (`macos-latest`) | Runner not acquired (15m capacity timeout) | Runner not acquired (15m capacity timeout) | Pass | `Pending final CI confirmation` |
+
+---
+
+## AI Harness Compatibility
+
+Based on [`tests/harness-conformance.test.mjs`](tests/harness-conformance.test.mjs), [`docs/harnesses.md`](docs/harnesses.md), and [`docs/harnesses/capability-matrix.md`](docs/harnesses/capability-matrix.md):
+
+| Harness | Entry File | Compatibility Status |
+| :--- | :--- | :--- |
+| **OpenCode** | `AGENTS.md` + `opencode.json` | `Structural conformance` |
+| **Claude Code** | `CLAUDE.md` -> `AGENTS.md` | `Structural conformance` |
+| **Codex CLI** | `AGENTS.md` | `Structural conformance` |
+| **omp** | `AGENTS.md` / `CLAUDE.md` | `Structural conformance` |
+| **Antigravity** | `AGENTS.md` / `GEMINI.md` | `Limited live-tested (6/6 MCP tools)` |
+| **Generic** | `AGENTS.md` | `Fallback conformance` |
+
+> **Important:** *Structural conformance does not imply complete live runtime compatibility or native permission enforcement.* Live MCP client testing has only been recorded on Antigravity CLI (`ske-mcp_ske`, 6/6 tools; `approveTierC: true` rejected). See [`docs/benchmarks/e2e-validation-plan.md`](docs/benchmarks/e2e-validation-plan.md).
+
+---
+
+## Quick Start & First-Run Experience
+
+### Prerequisites
+
+- **Node.js >= 18**
+- **git**
+- Optional: **gitleaks** (recommended for broader secret-scanning coverage; otherwise `ske secret-scan` falls back to built-in Node regex rules)
+
+### Local Installation / Usage (`"private": true`)
+
+Because `package.json` is currently `"private": true`, SKE is **not** published as a public npm package yet. Use it from a local clone or a local tarball created with `npm pack`:
 
 ```bash
 git clone https://github.com/kazanaruishere-max/starter-kit-everything.git
 cd starter-kit-everything
 
-# Choose one preset: minimal | standard (default) | robotics
+# Optional: create a local tarball to inspect or install locally
+npm pack --dry-run
+```
+
+### Core CLI Workflow
+
+```bash
+# 1. Initialize starter files in a target project (presets: minimal | standard | robotics)
 node scripts/ske.mjs init ../my-app --preset standard
 
-# Preview without writing files
-node scripts/ske.mjs init ../my-app --preset minimal --dry-run --json
+# 2. Validate repository structure (auto-detects mode=project or mode=template)
+node scripts/ske.mjs check ../my-app
+
+# 3. Check pre-flight discovery gate
+node scripts/ske.mjs preflight --root ../my-app
+
+# 4. Enforce TaskPacket scope, branch protection, and risk tiers (camelCase schema)
+node scripts/ske.mjs guard --packet ./task-packet.json --root ../my-app
+
+# 5. Scan for secrets and run read-only hygiene audit
+node scripts/ske.mjs secret-scan --root ../my-app
+node scripts/ske.mjs audit --root ../my-app
+
+# 6. Draft-only, read-only-by-default release notes generator
+node scripts/ske.mjs release-prep --tag v0.1.0-beta.1
 ```
 
-> `ske` is not published to npm yet, so invoke it via `node scripts/ske.mjs` from a local clone. `bin.ske` (`./scripts/ske.mjs`) and the `package.json` `"files"` whitelist are ready for local linking or future publishing.
-
-Flags supported by `ske init`:
-
-- `[targetDir]` — target directory (default: current working directory)
-- `--preset <minimal|standard|robotics>` — starter profile (default: `standard`; invalid preset exits `1`)
-- `--dry-run` — print planned files without writing to disk
-- `--force` — overwrite existing files (default is non-destructive: existing files are skipped)
-- `--json` — emit structured JSON (`ok`, `preset`, `targetDir`, `dryRun`, `created`, `skipped`, `overwritten`)
-
-Requires **Node.js ≥ 18** for SKE tooling only. Your own application never depends on Node or SKE at runtime.
+Key first-run notes:
+- **`ske preflight` intentionally exits `BLOCKED` on a freshly initialized project.** The starter `.handoff/DISCOVERY.md` ships with three `HIGH`-impact questions (`D-001`–`D-003`) marked `open` / `TBD`. Answer them with concrete decisions before implementation begins.
+- **`ske guard` requires a JSON `TaskPacket` using `camelCase` keys** (`id`, `objective`, `baseCommit`, `status`, `dependencies`, `allowedPaths`, `forbiddenPaths`, `riskTier`, `acceptanceCriteria`, `verificationCommands`) as defined in [`docs/schemas/task-packet.schema.json`](docs/schemas/task-packet.schema.json). See [`docs/project/task-packet-template.md`](docs/project/task-packet-template.md) for the Markdown packet workflow.
+- **`ske audit` is read-only** and reports static regex-based `candidate` findings (not absolute dead-code verdicts).
+- **`ske release-prep` is draft-only and read-only by default.** It never runs `git tag`, `git commit`, `git push`, or `npm publish`.
 
 ---
 
-## Core vs Optional Matrix
+## Example / Demo
 
-| Layer | Component | Purpose | Included in Preset |
-| :--- | :--- | :--- | :--- |
-| **Core** | `AGENTS.md` | Neutral entrypoint rules read by agent harnesses | `minimal`, `standard`, `robotics` |
-| **Core** | `VERIFY.md` | Toolchain, verification commands, and gate map | `minimal`, `standard`, `robotics` |
-| **Core** | `.handoff/STATE.md` | Compact cross-session state (clean starter on `init`) | `minimal`, `standard`, `robotics` |
-| **Core** | `.handoff/DISCOVERY.md` | Pre-flight discovery items copied from [`docs/project/discovery-template.md`](docs/project/discovery-template.md) | `minimal`, `standard`, `robotics` |
-| **Core** | `ske guard` | Scope lock, protected branch guard, risk tiers (`A`/`B`/`C`/`D`) | Enabled in all presets |
-| **Core** | `ske secret-scan` | Secret scanner (`gitleaks` if installed, Node regex fallback) | Enabled in all presets |
-| **Core** | `ske preflight` | Blocks build if any `HIGH` discovery item is open or `TBD` | Enabled in all presets |
-| **Optional** | `docs/project/task-packet-template.md` | Scope-locked task packet template | `standard`, `robotics` |
-| **Optional** | `ske audit` | Hygiene audit: orphan candidates, hardcoded traps, native tool hints | Enabled in `standard`, `robotics` |
-| **Optional** | `ske e2e` | Isolated git worktree test runner with timeout and cleanup | Enabled in `standard`, `robotics` |
-| **Optional** | MCP Server (`ske mcp`) | Local zero-dep stdio JSON-RPC 2.0 server exposing 6 native tools | Opt-in via harness config |
-| **Optional** | Robotics Domain Pack | C/C++ adapter, ROS 2/CMake detection, physical safety Tier C/D rules | `robotics` (`--domain robotics`) |
+See [`examples/cli-todo`](examples/cli-todo) for a runnable Python CLI example verified across Linux, Windows, and macOS in CI.
 
 ---
 
-## Handoff vs To-Do List (and Pre-Flight Gate)
+## Security, Reliability & Engineering Quality
 
-`.handoff/` is **persistent, human-reviewable project state** — the cross-session source of truth that you can inspect, edit, or override in any editor at any time. It is **not** a temporary checklist trapped in chat memory.
+Protections implemented and tested in this repository:
 
-When decisions change, update `.handoff/DISCOVERY.md` first so future agent sessions and automated gates stay aligned.
+- **Path containment & symlink defense:** Guards against path traversal and symlink/junction escapes outside target/root directories (`init`, `preflight`, `guard`, `secret-scan`, `scan`).
+- **Prompt-injection hardening on CLI parsers:** `preflight` strips HTML comments and preserves table headers across injected prose; `guard` rejects traversal/absolute `allowedPaths`.
+- **Atomic writes & safe updates:** `writeFileAtomic` (temp file + rename), dirty-state/corrupt-cache resilience, and safe `ske sync`/`ske upgrade` flows that preserve locally modified files unless `--force` is passed.
+- **Read-only audit & draft-only release prep:** `audit` does not modify user source files; `release-prep` defaults to stdout preview and refuses overwrites without `--force`.
+- **Supply-chain & CI hygiene:** Zero runtime/dev dependencies in `package.json`; CI workflow uses `permissions: contents: read`, SHA-pinned Actions, fail-closed `gitleaks` SHA-256 checksum verification, and cross-OS fresh-install smoke checks.
 
-### Pre-Flight Question Gate (`node scripts/ske.mjs preflight`)
+**Explicit limitations:**
+- These controls cover deterministic CLI gates and specific input boundaries.
+- They do **not** guarantee full protection against malicious LLM reasoning outside CLI gates, a compromised developer environment, filesystem race conditions (TOCTOU), or power-loss durability.
+- Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
-| Impact Tier | Policy | Status Allowed Before Build |
+---
+
+## Benchmarks & Evidence
+
+- Protocol: [`docs/benchmarks/wave5b-protocol.md`](docs/benchmarks/wave5b-protocol.md)
+- Results: [`docs/benchmarks/wave5b-results.md`](docs/benchmarks/wave5b-results.md)
+
+Real fresh-context LLM benchmark runs (Group A vs Group C) are currently **`UNVERIFIED` / `PENDING`**. No token-saving percentages or hallucination-reduction claims are made until raw session transcripts are recorded in `wave5b-results.md`.
+
+---
+
+## Roadmap
+
+| Stage | Focus | Status |
 | :--- | :--- | :--- |
-| `HIGH` | Blocking. Wrong assumptions break architecture, security, scope, or safety. | Must be `answered` with a concrete decision (no empty/`TBD` values). |
-| `MEDIUM` | Recommended. Affects quality, UX, or test strategy. | `answered`, `accepted-default`, or `open` (reports `PASS_WITH_DEFAULTS`). |
-| `LOW` | Optional. Minor or cosmetic detail. | `answered`, `accepted-default`, `skipped`, or `open`. |
+| **`v0.1.0-beta.1`** | Beta documentation, cross-OS CI stability (including macOS runner confirmation), Wave 5B real-agent benchmark execution, and manual live harness checks. | In preparation (tag not yet published) |
+| **`v0.2+`** | Live verification across additional harnesses, expanded language adapter accuracy, and optional verified adapters where harnesses do not read `AGENTS.md`. | `Planned` |
+| **`v1.0.0`** | Stable CLI/schema contracts, verified real-agent benchmarks, and maintainer-approved public release workflow. | `Planned` |
 
-Use `node scripts/ske.mjs preflight --strict` in CI when `.handoff/DISCOVERY.md` is mandatory.
-
----
-
-## Standard Verification Order
-
-SKE enforces one deterministic verification ladder before human review and merge:
-
-```text
-ske guard  ->  ske secret-scan  ->  ske audit  ->  ske e2e
-```
-
-```bash
-node scripts/ske.mjs guard --packet <path-to-packet.json> [--domain robotics]
-node scripts/ske.mjs secret-scan .
-node scripts/ske.mjs audit .
-node scripts/ske.mjs e2e . --cmd "npm test" --json
-```
-
-Actual outputs recorded in this repository:
-
-```text
-$ node scripts/ske.mjs check
-registry: 8 capability(ies) valid
-state: steered=false preset=unset tbd-preset-markers=16
-budget: AGENTS.md 32 lines, ~637 tokens
-budget: CLAUDE.md 16 lines, ~163 tokens
-budget: .handoff/STATE.md 27 lines, ~339 tokens
-budget: total ~1139 / 2000 tokens
-config: profile=mvp preset=unset steered=false
-mcp: pinned=@upstash/context7-mcp@4.9.15 template=@upstash/context7-mcp@4.9.15 disabled=true
-verify: profile=mvp tbd-verify-markers=2
-SKE check OK: 674 checks passed
-
-$ node scripts/ske.mjs secret-scan .
-WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.
-secret-scan OK: 0 finding(s) across 230 file(s) (skipped=0)
-
-$ node scripts/ske.mjs audit .
-audit: files=199 orphans=1 (candidate) traps=0 (high=0, medium=0, info=1)
-
-Orphan candidates (not absolute dead-code verdict):
-  - [candidate] scripts/intel/benchmark.mjs (0 incoming static imports)
-```
+Detailed status per feature: [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md).
 
 ---
 
-## MCP Server Setup
+## Documentation, Contributing, License & Attribution
 
-External MCP servers are opt-in and disabled by default (`docs/mcp.md`). See [`mcp.example.json`](mcp.example.json) for the inert external template (Context7 pinned to `@upstash/context7-mcp@4.9.15`, disabled, no keys).
+### Key Documentation
 
-For local deterministic tooling, SKE ships a zero-dependency stdio MCP server (`scripts/mcp-server.mjs`):
-
-```bash
-node scripts/ske.mjs mcp [root]
-```
-
-Sample harness config (disabled by default): [`docs/harnesses/mcp-ske.example.json`](docs/harnesses/mcp-ske.example.json).
-
-| Tool | Purpose |
-| :--- | :--- |
-| `ske_scan` | Run repository scan and update local `.ske/` cache (`full?: boolean`) |
-| `ske_context` | Retrieve task-scoped facts with provenance inside a token budget (`task`, `budget?`) |
-| `ske_impact` | Analyze reverse-dependency impact and affected tests (`files?`, `baseCommit?`) |
-| `ske_capabilities` | Load and validate the capability registry (`docs/registry/capabilities.json`) |
-| `ske_adopt` | Run read-only brownfield readiness audit (writes only `.ske/`) |
-| `ske_guard_check` | Read-only task packet check with `approveTierC: false` hardcoded |
-
-**Live client verification (`2026-12-28`):** tested against **Antigravity CLI** (`ske-mcp_ske`) — all 6/6 tools returned successfully, and `ske_guard_check` rejected `approveTierC: true` (`unexpected property 'approveTierC'`). See [`docs/benchmarks/e2e-validation-plan.md`](docs/benchmarks/e2e-validation-plan.md) for the full E2E matrix and observation limits. Claude Code, OpenCode, and Cursor live MCP runs are still pending manual testing.
-
----
-
-## Bring Your Own Harness
-
-| Harness | Verified Entry | Skills |
-| :--- | :--- | :--- |
-| OpenCode | `AGENTS.md` + `opencode.json` | `.agents/skills/` (canonical) |
-| Claude Code | `CLAUDE.md` → `AGENTS.md` | generated `.claude/skills/` (`ske sync`, hash-checked) |
-| Codex CLI | `AGENTS.md` | read as fallback docs |
-| Antigravity | `AGENTS.md` / `GEMINI.md` | `.agents/skills/` (native) |
-| omp | `AGENTS.md` / `CLAUDE.md` | `.agents` discovery (native) |
-| Generic | `AGENTS.md` | read `.agents/skills/` as plain text |
-
-Full capability matrix: [`docs/harnesses.md`](docs/harnesses.md) · [`docs/harnesses/capability-matrix.md`](docs/harnesses/capability-matrix.md).
-
----
-
-## Project Intelligence & CLI Reference
-
-For brownfield repositories, SKE provides deterministic scanning and context retrieval (no LLM, no vector DB). Local index files are written under `.ske/` (gitignored):
-
-```bash
-node scripts/ske.mjs scan [--full] [--json]
-node scripts/ske.mjs context --task "how does ske check work" --budget 1500
-node scripts/ske.mjs impact [--files <f1,f2>] [--base <commit>] [--json]
-node scripts/ske.mjs adopt [root] [--domain robotics] [--json]
-node scripts/ske.mjs capabilities [root] [--json]
-node scripts/ske.mjs preflight [root] [--file <path>] [--strict] [--json]
-node scripts/ske.mjs check [root]
-npm test
-```
-
-Latest local test suite run: `60/60` passed via `node --test tests/*.test.mjs`.
-
----
-
-## Repository Layout
-
-```text
-AGENTS.md / CLAUDE.md / opencode.json   # Neutral entrypoint & thin harness adapters
-VERIFY.md                               # Verification commands & gate map
-ske.config.json                         # Profile, preset, budgets, gates, upgrade policy
-mcp.example.json                        # Inert, disabled external MCP template
-.agents/skills/                         # Canonical skills (ADR-007)
-.claude/skills/                         # Generated skill copies (ske sync)
-.handoff/                               # Human-reviewable state, discovery, plans, evidence
-docs/
-  project/                              # Contracts, discovery-template, task-packet-template
-  adr/                                  # Architecture Decision Records
-  presets/                              # 12 curated stack overlays
-  schemas/                              # JSON Schemas (config, fact, capability, task packet)
-  registry/capabilities.json            # Canonical capability registry
-  harnesses/                            # Capability matrix & disabled MCP snippet
-  benchmarks/                           # E2E validation plan & recorded results
-  i18n/                                 # Derived translations (id, zh-CN, ar)
-scripts/
-  ske.mjs                               # Zero-dep CLI entrypoint (bin: ske)
-  init.mjs                              # Selective starter installer (minimal/standard/robotics)
-  governance.mjs / security.mjs         # Scope guard, risk tiers, secret scanner
-  preflight.mjs / e2e.mjs               # Pre-flight gate & isolated worktree e2e runner
-  registry.mjs / mcp-server.mjs         # Capability registry & stdio MCP server
-  intel/                                # Scanner, context engine, impact, adopt, audit, adapters
-tests/                                  # Node built-in test runner suite (npm test)
-examples/                               # Runnable python CLI example & steer transcript
-```
-
----
-
-## Community & Governance Docs
-
-- [`LICENSE`](LICENSE) — MIT License for SKE tooling and templates
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution guidelines
-- [`SECURITY.md`](SECURITY.md) — security reporting policy
+- [`docs/project/architecture.md`](docs/project/architecture.md) — system architecture overview
+- [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) — honest per-feature status and limitations
+- [`docs/harnesses.md`](docs/harnesses.md) & [`docs/harnesses/capability-matrix.md`](docs/harnesses/capability-matrix.md) — harness matrix and permission posture
+- [`docs/mcp.md`](docs/mcp.md) — opt-in MCP server setup and safety rules
 - [`docs/project/discovery-template.md`](docs/project/discovery-template.md) — pre-flight discovery template
+- [`docs/project/task-packet-template.md`](docs/project/task-packet-template.md) — task packet template
+- [`docs/benchmarks/wave5b-protocol.md`](docs/benchmarks/wave5b-protocol.md) — mini benchmark protocol
+- [`docs/i18n/README.md`](docs/i18n/README.md) — i18n policy (English is canonical)
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution guidelines
+- [`CHANGELOG.md`](CHANGELOG.md) — repository changelog
+- [`SECURITY.md`](SECURITY.md) — security reporting policy
 
----
+### License & Attribution
 
-## Known Limitations
-
-- **Not yet published to npm.** `package.json` intentionally remains `"private": true` until public release approval by the maintainer.
-- **Regex-based extraction.** Project intelligence (`scan`, `impact`, `audit`) uses deterministic regexes instead of full AST parsers, so dynamic imports and complex syntax may be skipped.
-- **Local Tier C approval.** `ske guard --approve-tier-c` is a local CLI flag rather than an external signed token (though `ske_guard_check` over MCP hardcodes `approveTierC: false`).
-- **E2E LLM A/B runs pending.** Protocol-level MCP and CLI gates are verified; fresh-context LLM A/B token comparisons remain pending in [`docs/benchmarks/e2e-validation-plan.md`](docs/benchmarks/e2e-validation-plan.md).
+Starter Kit Everything (SKE) is a first-party project maintained by `kazanaru` (`kazanaruishere-max`), released under the **MIT License**. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md) for ownership and provenance details.
