@@ -8,6 +8,10 @@
   "required": ["version", "profile", "steered", "preset", "language", "budget", "gates", "upgrade"],
   "properties": {
     "version": { "const": 1 },
+    "mode": {
+      "enum": ["local", "team"],
+      "description": "Artifact isolation mode: local (excluded via .git/info/exclude) or team (shareable artifacts committed, runtime state ignored)."
+    },
     "profile": {
       "enum": ["mvp", "production", "minimal", "standard", "robotics"],
       "description": "Governance/init profile (separate from stackPreset under docs/presets/*.md)."

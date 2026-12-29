@@ -252,6 +252,10 @@ test("resilience: read-only commands never mutate user source files", () => {
       "utf8",
     );
 
+    // Snapshot .ske/ state created by init (--mode local) so we verify read-only commands do not mutate it.
+    const skeManifestPath = join(root, ".ske/state/managed-manifest.json");
+    const skeManifestBefore = existsSync(skeManifestPath) ? readFileSync(skeManifestPath, "utf8") : null;
+
     assert.equal(runSke(["check", root]).status, 0);
     assert.equal(runSke(["secret-scan", "--root", root, "--json"]).status, 0);
     runSke(["preflight", "--root", root]); // exit 1 expected on fresh template
@@ -259,8 +263,13 @@ test("resilience: read-only commands never mutate user source files", () => {
     assert.equal(runSke(["guard", "--root", root, "--packet", pktPath, "--json"]).status, 0);
     assert.equal(runSke(["release-prep", "--root", root, "--tag", "v0.1.0-test"]).status, 0);
 
-    // Confirm audit/check/etc. did not even create .ske/ when no snapshot existed.
-    assert.equal(existsSync(join(root, ".ske")), false, "read-only commands must not create .ske/");
+    // Confirm read-only commands did not mutate managed-manifest.json or create scan index.
+    assert.equal(existsSync(join(root, ".ske/state/project.json")), false, "read-only commands must not create scan cache");
+    assert.equal(
+      existsSync(skeManifestPath) ? readFileSync(skeManifestPath, "utf8") : null,
+      skeManifestBefore,
+      "read-only commands must not mutate managed-manifest.json",
+    );
 
     // scan intentionally persists .ske/, but must never mutate user source files.
     assert.equal(runSke(["scan", root, "--json"]).status, 0);
