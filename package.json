@@ -13,6 +13,7 @@
     "scripts/adapters/",
     "!scripts/intel/benchmark.mjs",
     "templates/",
+    "templates/project-docs/",
     "docs/registry/skill-packs.json",
     "docs/registry/project-profiles.json",
     "docs/project/adr-stack-template.md",

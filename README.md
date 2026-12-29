@@ -67,8 +67,8 @@ If you prefer running the commands yourself:
 | Area | Status | Notes |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main`) |
-| Automated Test Suite | `PASS` | `143 / 143` tests passing (`npm test` / `node --test tests/*.test.mjs`) |
-| Always-Loaded Token Budget | `PASS` | `~1792 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| Automated Test Suite | `PASS` | `150 / 150` tests passing (`npm test` / `node --test tests/*.test.mjs`) |
+| Always-Loaded Token Budget | `PASS` | `~1636 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
 | LLM Token-Savings Benchmark | `UNVERIFIED` | Use [`docs/project/token-log-template.md`](docs/project/token-log-template.md) for honest manual A/B logging |
@@ -119,6 +119,10 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 
 ### 6. Manual Session Token Log
 - [`docs/project/token-log-template.md`](docs/project/token-log-template.md) — structured table for comparing `baseline` vs `ske` sessions manually (exact counts copied from your harness UI or billing dashboard).
+
+### 7. Project Docs Engine (`ske docs`) & Agent Compass (`ske next`)
+- `ske docs init [--with api,data-model,design-system,operations]` creates 4 core user-owned docs (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`; `hackathon` requires `README.md` + `docs/PRD.md`) and only requested conditional docs. Never added to `.git/info/exclude`; validated by `ske docs check` and `ske check` when `steered: true`.
+- `ske next [--json]` is a read-only Agent Compass reporting `phase`, `blockers[]`, `agentCommands[]`, and `humanAction`.
 
 ---
 
