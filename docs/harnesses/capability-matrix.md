@@ -26,7 +26,8 @@ These work identically across all 4 harnesses and the universal fallback because
 
 | Capability | Mechanism | Status |
 | :--- | :--- | :--- |
-| Entry instructions | `AGENTS.md` + `.handoff/STATE.md` | `verified` |
+| Entry instructions & pointers | `templates/core-instructions.json` -> `AGENTS.md`, `GEMINI.md`, `CLAUDE.md` + `.handoff/STATE.md` | `verified` (structural conformance) |
+| Adapter/Extension Contract v1 | `docs/schemas/adapter-manifest.schema.json` + `scripts/adapters/` | `verified` (schema + drift check) |
 | Git pre-commit secret scan | `hooks/pre-commit` (opt-in via `node scripts/ske.mjs hooks --install`) | `verified` (present; manual install) |
 | Repo intelligence & context | `node scripts/ske.mjs scan` & `node scripts/ske.mjs context` | `verified` |
 | Capability registry | `node scripts/ske.mjs capabilities [--json]` | `verified` |
@@ -39,3 +40,4 @@ These work identically across all 4 harnesses and the universal fallback because
 - **`mcp`:** `unverified` across all 4 harnesses. `mcp.example.json` is intentionally inert (`disabled: true`, Context7 pinned to `@upstash/context7-mcp@4.9.15`, empty API key env placeholder).
 - **`permissions`:** `verified` only for OpenCode (`opencode.json`) and Claude Code (`.claude/settings.json`). Codex and Antigravity permission configs remain `unverified` in this repo.
 - **`subagents`:** `verified` only for OpenCode (`.opencode/agents/*.md`). Other harnesses must read those files as plain-text role docs.
+- **Live execution vs structural conformance:** Adapter checks, `GEMINI.md`, `CLAUDE.md`, and `AGENTS.md` generation are verified **structurally** in CI/tests. Live end-to-end execution inside each external harness CLI remains `unverified` until run and recorded separately.

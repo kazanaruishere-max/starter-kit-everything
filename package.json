@@ -10,11 +10,16 @@
   },
   "files": [
     "scripts/",
+    "scripts/adapters/",
     "!scripts/intel/benchmark.mjs",
+    "templates/",
     "docs/project/discovery-template.md",
     "docs/project/task-packet-template.md",
     "docs/schemas/ske.config.schema.json",
+    "docs/schemas/adapter-manifest.schema.json",
     "AGENTS.md",
+    "GEMINI.md",
+    "CLAUDE.md",
     "VERIFY.md",
     "README.md",
     "NOTICE.md"

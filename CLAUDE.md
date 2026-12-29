@@ -1,16 +1,11 @@
+<!-- ske-generated: adapter=claude-code renderer=claude-pointer source=templates/core-instructions.json hash=bd54a128d9cde3c5 -->
 # Claude Code Entry
 
-Pointer only. The authoritative contract is `AGENTS.md`.
+Thin pointer generated from `templates/core-instructions.json`. Authoritative contract: `AGENTS.md`.
 
 Read in order:
+1. `AGENTS.md` (contract, UX-01/UX-02 protocols, autonomy & model guidance)
+2. `.handoff/STATE.md` and `.handoff/DISCOVERY.md` (run `ske preflight`)
+3. Active task packet named in `STATE.md`; load `docs/project/invariant-cheatsheet.md` before builder work
 
-1. `AGENTS.md`
-2. `.handoff/STATE.md` (only mandatory start read)
-3. The active task packet named in `STATE.md`, if any
-4. If `steered: false` and doing project work: `.agents/skills/steer/SKILL.md`
-
-Load `docs/project/invariant-cheatsheet.md` (invariants) before builder work.
-
-Canonical docs are English; reply in the operator's language (`docs/i18n/README.md`).
-
-Rules: respect `allowed_paths`, run acceptance commands, attach raw output, never merge, never write secrets, stop after the PR. Full policy: `docs/project/agent-contract.md`.
+UX-01: clarify `HIGH` decisions with defaults before coding. UX-02: agent writes discovery/TaskPacket (`camelCase`) and runs `ske preflight|check|guard|secret-scan|audit`. Reply in operator language (`docs/i18n/README.md`). Never merge, push to `main`, or commit secrets. Full policy: `docs/project/agent-contract.md`.
