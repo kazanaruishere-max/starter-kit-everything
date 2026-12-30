@@ -56,9 +56,14 @@ Required fields per run (schema: [`docs/schemas/benchmark-run.schema.json`](../s
 - `quality_score` (`0..100`): blind rubric score.
 - `input_tokens` (`integer >= 0` or `null` if harness does not expose)
 - `output_tokens` (`integer >= 0` or `null` if harness does not expose)
-- `cached_tokens` (`integer >= 0` or `null` if harness does not expose)
+- `cached_tokens` / `cache_read_tokens` (`integer >= 0` or `null` if harness does not expose; never double-counted into `total_tokens`)
+- `thinking_tokens` (`integer >= 0` or `null`, reported separately from `total_tokens`)
+- `total_prompt_tokens` (`integer >= 0` or `null`): diagnostic `input_tokens + (cache_read_tokens ?? cached_tokens ?? 0)` for cache-variance detection
 - `wall_clock_ms` (`integer >= 0`)
-- `tool_calls` (`integer >= 0`)
+- `tool_calls` (`integer >= 0` or `null`) and optional `tool_calls_source` (`"cli" | "transcript" | "unknown" | null`)
+- `ske_commands_executed` (`integer >= 0` or `null` when transcript unavailable; **Wave 2 manipulation check requires `>= 1` real workflow command on `Group B`**, otherwise `MANIPULATION_CHECK_FAILED` is emitted)
+- `ske_overhead_paths` (`string[]`, optional, **`Group B` only** via `--separate-ske-overhead`; allowlisted SKE toolkit files separated from application `scope_violations`—on `A`/`C`, those files remain `scope_violations`)
+- `environment_confounders` (`string[]`, optional): symmetric global instructions/rules noted explicitly
 - `human_interventions` (`integer >= 0`)
 - `regressions` (`integer >= 0`)
 - `scope_violations` (`integer >= 0`)
@@ -69,9 +74,12 @@ Primary aggregate formulas:
 - **`Verified Success Rate`:** `(passed_verified_tasks / total_tasks) * 100%`
 - **`Token per Verified Success`:** `total_tokens / passed_verified_tasks`
   - Returns **`null`** when `passed_verified_tasks === 0` (never `Infinity` or `NaN`).
-  - `total_tokens` sums `input_tokens + output_tokens` (keeping `cached_tokens` reported separately, never fabricated).
+  - `total_tokens` sums `input_tokens + output_tokens` (keeping `cached_tokens`/`cache_read_tokens` and `thinking_tokens` reported separately, never fabricated or double-counted).
 
-**Honesty rule:** Lower token usage is **not** counted as an improvement if `Verified Success Rate` drops.
+**Honesty & instrumentation rules:**
+- Lower token usage is **not** counted as an improvement if `Verified Success Rate` drops.
+- **`MANIPULATION_CHECK_FAILED`:** emitted when any `Group B` run executes `0` SKE CLI commands (`MANIPULATION_CHECK_UNVERIFIED` when `null`).
+- **`CACHE_VARIANCE_WARNING`:** emitted when cache-read ratio (`cache_read_tokens / total_prompt_tokens`) differs by more than `25` percentage points (`0.25`) across runs of the same task.
 
 ## 7. Validation & Reporting Tooling
 

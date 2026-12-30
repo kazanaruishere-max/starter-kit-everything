@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed (`v0.3.0` Phase 4.2 — Benchmark Instrumentation Calibration)
+- Extended `docs/schemas/benchmark-run.schema.json`, `scripts/benchmark-report.mjs`, and `scripts/benchmark-runner.mjs` (backward-compatible, zero runtime deps) with optional `cache_read_tokens`, `thinking_tokens`, `total_prompt_tokens`, `ske_commands_executed`, `tool_calls_source`, `ske_overhead_paths`, `environment_confounders`, `--separate-ske-overhead` (Group `B` only), and automatic `MANIPULATION_CHECK_FAILED` / `MANIPULATION_CHECK_UNVERIFIED` / `CACHE_VARIANCE_WARNING` diagnostics.
+- Synced `benchmarks/v0.3.0/candidate.json` `commitSha` to `74497c9df0e68df1a40162e8d8deb070d4070a34` (keeping `runs: []` / `UNVERIFIED`), added sanitized `benchmarks/v0.3.0/pilot-wave1-note.md`, and updated `docs/references/benchmark-protocol.md` and `benchmarks/README.md`.
+
 ### Fixed (`v0.3.0` Phase 4.1 — All 15/15 Benchmark Graders Verification)
 - **`benchmarks/fixtures/RS-04/grade.mjs`**: fixed an unescaped single quote inside the embedded `escapeHtml` assertion string (`'<script>"&'</script>'` → `'<script>"&\'</script>'`) that caused a `SyntaxError` on valid solutions; acceptance criteria unchanged.
 - **`tests/v0.3-phase4-all-graders.test.mjs`**: verified all 15/15 graders (`GF-01..05`, `BF-01..05`, `RS-01..05`) fail on unmodified snapshots, pass on minimal reference solutions defined strictly under `tests/`, and reject scope violations and regressions across all three categories.

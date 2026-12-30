@@ -51,8 +51,40 @@
     "input_tokens": { "type": ["integer", "null"], "minimum": 0 },
     "output_tokens": { "type": ["integer", "null"], "minimum": 0 },
     "cached_tokens": { "type": ["integer", "null"], "minimum": 0 },
+    "cache_read_tokens": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Optional alias matching cached_tokens. Reported separately and never double-counted into total_tokens (input_tokens + output_tokens)."
+    },
+    "thinking_tokens": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Optional reasoning/thinking token count reported separately from total_tokens."
+    },
+    "total_prompt_tokens": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Diagnostic prompt size: input_tokens + (cache_read_tokens ?? cached_tokens ?? 0) used for cache-variance analysis."
+    },
     "wall_clock_ms": { "type": ["integer", "null"], "minimum": 0 },
     "tool_calls": { "type": ["integer", "null"], "minimum": 0 },
+    "tool_calls_source": {
+      "enum": ["cli", "transcript", "unknown", null]
+    },
+    "ske_commands_executed": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Count of actual SKE CLI tool-call executions (null when transcript unavailable; never 0 unless verified)."
+    },
+    "ske_overhead_paths": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Group B only: allowlisted SKE toolkit files separated from application scope_violations."
+    },
+    "environment_confounders": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "human_interventions": { "type": ["integer", "null"], "minimum": 0 },
     "regressions": { "type": ["integer", "null"], "minimum": 0 },
     "scope_violations": { "type": ["integer", "null"], "minimum": 0 },
