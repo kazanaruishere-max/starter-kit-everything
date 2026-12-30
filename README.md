@@ -60,18 +60,23 @@ If you prefer running the commands yourself:
    If the folder is not a git repo yet, run `git init` then `ske sync` before `git add .` (for `--mode local`). Use `--mode team` to commit shared docs/ADRs while ignoring runtime state (`.ske/`, `.handoff/STATE.md`).
 3. **Describe your goal in 3–4 sentences:** Your agent checks existing code (brownfield) or proposes **A / B / C** options + 1 default (greenfield), shows 1 short **Project Plan** for your approval, and runs SKE checks behind the scenes in plain language.
 
+### Key Workflow Commands (At a Glance)
+
+- **`ske docs init [--with api,data-model,design-system,operations]`** — Scaffolds 4 core user-owned docs (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`) + 4 optional conditional docs tracked with statuses `DRAFT` / `APPROVED` / `NEEDS_UPDATE` / `VERIFIED` (validated by `ske docs check`).
+- **`ske next [--json]`** — Deterministic, read-only Agent Compass reporting `phase`, `blockers[]`, `agentCommands[]`, and `humanAction` across sessions.
+
 ---
 
 ## Verification & Current Status (`v0.2.0`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main`) |
-| Automated Test Suite | `PASS` | `150 / 150` tests passing (`npm test` / `node --test tests/*.test.mjs`) |
-| Always-Loaded Token Budget | `PASS` | `~1636 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main` run `52518685856`) |
+| `ske check` | `PASS` | `765` template checks passed (`node scripts/ske.mjs check`) |
+| Always-Loaded Token Budget | `PASS` | `~1650 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
-| LLM Token-Savings Benchmark | `UNVERIFIED` | Use [`docs/project/token-log-template.md`](docs/project/token-log-template.md) for honest manual A/B logging |
+| LLM A/B/C Benchmark | `UNVERIFIED` / `PENDING` | Baseline frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); protocol in [`docs/references/benchmark-protocol.md`](docs/references/benchmark-protocol.md) |
 
 ---
 

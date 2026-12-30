@@ -2,6 +2,8 @@
 
 Manual tracking template for comparing token usage across build sessions. The local SKE CLI does **not** read IDE/harness billing telemetry, so record figures copied from your harness UI, provider dashboard, or session log.
 
+> For controlled A/B/C experiments across categories and blind evaluation, see [`docs/references/benchmark-protocol.md`](../references/benchmark-protocol.md) and the frozen baseline [`benchmarks/v0.2.0/baseline.json`](../../benchmarks/v0.2.0/baseline.json).
+
 ## Recording Rules
 
 - Copy exact counts when available; mark unavailable metrics as `N/A` (never estimate or fabricate).

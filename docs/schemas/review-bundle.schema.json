@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/review-bundle.schema.json",
+  "x-status": "draft-v0.3.0",
+  "title": "SKE Review Bundle (draft-v0.3.0)",
+  "description": "Draft read-only reproducible bundle schema for ske review --diff. Not yet implemented in the v0.2.0 CLI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "baseRef",
+    "headCommit",
+    "secretScan",
+    "files",
+    "relevantDocs",
+    "evidence",
+    "limitations",
+    "findings"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "baseRef": { "type": "string", "minLength": 1 },
+    "headCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "maxBytes": { "type": "integer", "minimum": 1 },
+    "secretScan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "findings"],
+      "properties": {
+        "tool": { "enum": ["gitleaks", "node-regex-fallback"] },
+        "findings": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "status", "binary"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "oldPath": { "type": "string" },
+          "status": { "enum": ["added", "modified", "deleted", "renamed", "untracked"] },
+          "binary": { "type": "boolean" },
+          "sha256": { "type": "string" },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "relevantDocs": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["commit", "command", "exitCode", "stale"],
+        "properties": {
+          "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "command": { "type": "string", "minLength": 1 },
+          "exitCode": { "type": "integer" },
+          "stale": { "type": "boolean" }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "category",
+          "file",
+          "line",
+          "finding",
+          "evidence",
+          "recommendation",
+          "confidence"
+        ],
+        "properties": {
+          "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+          "category": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": ["integer", "null"], "minimum": 1 },
+          "finding": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 },
+          "confidence": { "enum": ["high", "medium", "low"] }
+        }
+      }
+    }
+  }
+}
