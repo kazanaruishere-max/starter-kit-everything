@@ -15,10 +15,17 @@ const VALID_CATEGORIES = new Set([
 ]);
 const HEX_SHA_RE = /^[0-9a-f]{7,40}$/;
 
+const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
+const CACHE_VARIANCE_THRESHOLD = 0.25;
+
 const NON_NEG_INT_FIELDS = [
   "input_tokens",
   "output_tokens",
   "cached_tokens",
+  "cache_read_tokens",
+  "thinking_tokens",
+  "total_prompt_tokens",
+  "ske_commands_executed",
   "wall_clock_ms",
   "tool_calls",
   "human_interventions",
@@ -97,6 +104,15 @@ export function validateRun(run, idx = 0) {
       errors.push(`${label}: ${field} must be a non-negative integer or null`);
     }
   }
+  if (run.tool_calls_source !== undefined && run.tool_calls_source !== null && !VALID_TOOL_CALLS_SOURCES.has(run.tool_calls_source)) {
+    errors.push(`${label}: tool_calls_source must be cli, transcript, unknown, or null`);
+  }
+  for (const arrField of ["ske_overhead_paths", "environment_confounders"]) {
+    const val = run[arrField];
+    if (val !== undefined && (!Array.isArray(val) || val.some((x) => typeof x !== "string"))) {
+      errors.push(`${label}: ${arrField} must be an array of strings`);
+    }
+  }
   return errors;
 }
 
@@ -138,8 +154,16 @@ function summarizeGroup(runs) {
   const runTokens = [];
   let totalTokensSum = 0;
   let hasAnyToken = false;
+  let totalPromptSum = 0;
+  let hasAnyPrompt = false;
   let cachedTokensTotal = 0;
   let hasAnyCached = false;
+  const thinkingTokensValues = [];
+  let thinkingTokensSum = 0;
+  let skeCommandsSum = 0;
+  let hasAnySkeCommands = false;
+  let skeCommandsActiveRuns = 0;
+  let skeOverheadFiles = 0;
   const wallClockMs = [];
   const qualityScores = [];
   let regressions = 0;
@@ -152,9 +176,31 @@ function summarizeGroup(runs) {
       totalTokensSum += t;
       hasAnyToken = true;
     }
-    if (isNonNegInt(r.cached_tokens)) {
-      cachedTokensTotal += r.cached_tokens;
+    const cacheRead = isNonNegInt(r.cache_read_tokens)
+      ? r.cache_read_tokens
+      : (isNonNegInt(r.cached_tokens) ? r.cached_tokens : null);
+    if (cacheRead !== null) {
+      cachedTokensTotal += cacheRead;
       hasAnyCached = true;
+    }
+    const promptToks = isNonNegInt(r.total_prompt_tokens)
+      ? r.total_prompt_tokens
+      : (isNonNegInt(r.input_tokens) ? r.input_tokens + (cacheRead ?? 0) : null);
+    if (promptToks !== null) {
+      totalPromptSum += promptToks;
+      hasAnyPrompt = true;
+    }
+    if (isNonNegInt(r.thinking_tokens)) {
+      thinkingTokensValues.push(r.thinking_tokens);
+      thinkingTokensSum += r.thinking_tokens;
+    }
+    if (isNonNegInt(r.ske_commands_executed)) {
+      skeCommandsSum += r.ske_commands_executed;
+      hasAnySkeCommands = true;
+      if (r.ske_commands_executed >= 1) skeCommandsActiveRuns += 1;
+    }
+    if (Array.isArray(r.ske_overhead_paths)) {
+      skeOverheadFiles += r.ske_overhead_paths.length;
     }
     if (isNonNegInt(r.wall_clock_ms)) wallClockMs.push(r.wall_clock_ms);
     if (typeof r.quality_score === "number") qualityScores.push(r.quality_score);
@@ -166,6 +212,7 @@ function summarizeGroup(runs) {
   const tokenPerVerifiedSuccess = (passedVerifiedTasks === 0 || totalTokens === null)
     ? null
     : Number((totalTokens / passedVerifiedTasks).toFixed(2));
+  const thinkingStats = stats(thinkingTokensValues);
 
   return {
     totalTasks,
@@ -173,7 +220,13 @@ function summarizeGroup(runs) {
     passedVerifiedTasks,
     verifiedSuccessRate,
     totalTokens,
+    totalPromptTokens: hasAnyPrompt ? totalPromptSum : null,
     cachedTokensTotal: hasAnyCached ? cachedTokensTotal : null,
+    thinkingTokensTotal: thinkingTokensValues.length > 0 ? thinkingTokensSum : null,
+    thinkingTokensMedian: thinkingStats.median,
+    skeCommandsExecutedTotal: hasAnySkeCommands ? skeCommandsSum : null,
+    skeCommandsActiveRuns: hasAnySkeCommands ? skeCommandsActiveRuns : null,
+    skeOverheadFiles,
     tokenPerVerifiedSuccess,
     tokensPerRun: stats(runTokens),
     wallClockMs: stats(wallClockMs),
@@ -219,11 +272,76 @@ export function validateBenchmarkFile(data) {
   runs.forEach((r, i) => errors.push(...validateRun(r, i)));
   errors.push(...checkControlledVariables(runs));
   const summary = aggregateRuns(runs);
-  const warnings = collectHonestyWarnings(summary);
+  const warnings = collectHonestyWarnings(summary, runs);
   return { ok: errors.length === 0, errors, warnings, runs, summary };
 }
 
-function collectHonestyWarnings(summary) {
+function getCacheMetrics(r) {
+  const cacheRead = isNonNegInt(r?.cache_read_tokens)
+    ? r.cache_read_tokens
+    : (isNonNegInt(r?.cached_tokens) ? r.cached_tokens : null);
+  if (cacheRead === null || !isNonNegInt(r?.input_tokens)) return null;
+  const totalPrompt = isNonNegInt(r?.total_prompt_tokens)
+    ? r.total_prompt_tokens
+    : r.input_tokens + cacheRead;
+  if (totalPrompt <= 0) return null;
+  return { cacheRead, inputTokens: r.input_tokens, totalPrompt, ratio: cacheRead / totalPrompt };
+}
+
+function collectCacheVarianceWarnings(runs) {
+  const warnings = [];
+  const byTask = new Map();
+  for (const r of runs) {
+    if (!r || r.status === "PENDING" || typeof r.taskId !== "string") continue;
+    const m = getCacheMetrics(r);
+    if (!m) continue;
+    const list = byTask.get(r.taskId) ?? [];
+    list.push({ runId: r.runId ?? r.group, group: r.group, ...m });
+    byTask.set(r.taskId, list);
+  }
+  for (const [taskId, items] of byTask) {
+    if (items.length < 2) continue;
+    let minItem = items[0];
+    let maxItem = items[0];
+    for (const it of items) {
+      if (it.ratio < minItem.ratio) minItem = it;
+      if (it.ratio > maxItem.ratio) maxItem = it;
+    }
+    const diff = maxItem.ratio - minItem.ratio;
+    if (diff > CACHE_VARIANCE_THRESHOLD) {
+      warnings.push(
+        `CACHE_VARIANCE_WARNING: taskId=${taskId} cache ratio spread ${(diff * 100).toFixed(1)}pp ` +
+        `(${maxItem.runId}: ${(maxItem.ratio * 100).toFixed(1)}%, input+cache=${maxItem.inputTokens}+${maxItem.cacheRead}=${maxItem.totalPrompt} vs ` +
+        `${minItem.runId}: ${(minItem.ratio * 100).toFixed(1)}%, input+cache=${minItem.inputTokens}+${minItem.cacheRead}=${minItem.totalPrompt}). ` +
+        `Do not interpret uncached input_tokens jump as efficiency regression without checking total_prompt_tokens.`,
+      );
+    }
+  }
+  return warnings;
+}
+
+function collectManipulationWarnings(runs) {
+  const warnings = [];
+  const groupB = runs.filter((r) => r && r.group === "B" && r.status !== "PENDING");
+  if (groupB.length === 0) return warnings;
+  const zeroRuns = groupB.filter((r) => r.ske_commands_executed === 0);
+  const nullRuns = groupB.filter((r) => r.ske_commands_executed === null || r.ske_commands_executed === undefined);
+  if (zeroRuns.length > 0) {
+    warnings.push(
+      `MANIPULATION_CHECK_FAILED: ${zeroRuns.length}/${groupB.length} Group B run(s) executed 0 SKE commands ` +
+      `(${zeroRuns.map((r) => r.runId).join(", ")}). Comparison A vs B does not validly measure SKE effect.`,
+    );
+  }
+  if (nullRuns.length > 0) {
+    warnings.push(
+      `MANIPULATION_CHECK_UNVERIFIED: ${nullRuns.length}/${groupB.length} Group B run(s) missing ske_commands_executed ` +
+      `(${nullRuns.map((r) => r.runId).join(", ")}).`,
+    );
+  }
+  return warnings;
+}
+
+function collectHonestyWarnings(summary, runs = []) {
   const warnings = [];
   const a = summary?.byGroup?.A;
   for (const g of ["B", "C"]) {
@@ -242,6 +360,8 @@ function collectHonestyWarnings(summary) {
       );
     }
   }
+  warnings.push(...collectManipulationWarnings(runs));
+  warnings.push(...collectCacheVarianceWarnings(runs));
   return warnings;
 }
 
@@ -249,7 +369,11 @@ export function compareBenchmarkFiles(baselineData, candidateData) {
   const baseRes = validateBenchmarkFile(baselineData);
   const candRes = validateBenchmarkFile(candidateData);
   const errors = [...baseRes.errors.map((e) => `[baseline] ${e}`), ...candRes.errors.map((e) => `[candidate] ${e}`)];
-  const warnings = [...baseRes.warnings, ...candRes.warnings];
+  const warnings = [...new Set([
+    ...baseRes.warnings,
+    ...candRes.warnings,
+    ...collectCacheVarianceWarnings([...baseRes.runs, ...candRes.runs]),
+  ])];
 
   const extractSnapshots = (data) => {
     const map = new Map();
@@ -315,16 +439,22 @@ function fmt(v, suffix = "") {
 
 export function formatMarkdownReport(result) {
   const lines = [
-    "| Group | Evaluated | Pending | Verified Success Rate | Total Tokens | Tokens / Verified Success | Median Wall Clock (ms) | Mean Quality | Regressions | Scope Violations |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Group | Evaluated | Pending | Verified Success Rate | Total Tokens | Tokens / Verified Success | Median Wall Clock (ms) | Mean Quality | Regressions | Scope Violations | Total Prompt Tokens | Thinking Tokens (total/med) | SKE Cmds (total/runs) | SKE Overhead Files |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
   ];
   const entries = Object.entries(result.summary?.byGroup ?? {});
   if (entries.length === 0) {
-    lines.push("| (none) | 0 | 0 | N/A | N/A | N/A | N/A | N/A | 0 | 0 |");
+    lines.push("| (none) | 0 | 0 | N/A | N/A | N/A | N/A | N/A | 0 | 0 | N/A | N/A | N/A | 0 |");
   } else {
     for (const [g, s] of entries) {
+      const thinkingLabel = s.thinkingTokensTotal === null
+        ? "N/A"
+        : `${s.thinkingTokensTotal}/${fmt(s.thinkingTokensMedian)}`;
+      const skeCmdLabel = g !== "B" || s.skeCommandsExecutedTotal === null
+        ? "N/A"
+        : `${s.skeCommandsExecutedTotal}/${s.skeCommandsActiveRuns}`;
       lines.push(
-        `| ${g} | ${s.totalTasks} | ${s.pendingTasks} | ${fmt(s.verifiedSuccessRate, "%")} | ${fmt(s.totalTokens)} | ${fmt(s.tokenPerVerifiedSuccess)} | ${fmt(s.wallClockMs.median)} | ${fmt(s.meanQualityScore)} | ${s.regressions} | ${s.scopeViolations} |`,
+        `| ${g} | ${s.totalTasks} | ${s.pendingTasks} | ${fmt(s.verifiedSuccessRate, "%")} | ${fmt(s.totalTokens)} | ${fmt(s.tokenPerVerifiedSuccess)} | ${fmt(s.wallClockMs.median)} | ${fmt(s.meanQualityScore)} | ${s.regressions} | ${s.scopeViolations} | ${fmt(s.totalPromptTokens)} | ${thinkingLabel} | ${skeCmdLabel} | ${s.skeOverheadFiles ?? 0} |`,
       );
     }
   }

@@ -15,7 +15,72 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
-import { computeSnapshotSha256 } from "../benchmarks/fixtures/_lib/grader-utils.mjs";
+import { computeSnapshotSha256, matchesAllowedPath } from "../benchmarks/fixtures/_lib/grader-utils.mjs";
+
+const SKE_OVERHEAD_ALLOWLIST = [
+  ".handoff/",
+  ".ske/",
+  "ske.config.json",
+  "AGENTS.md",
+  "GEMINI.md",
+  "CLAUDE.md",
+  "docs/PRD.md",
+  "docs/ARCHITECTURE.md",
+  "docs/SECURITY.md",
+  "docs/API_SPEC.md",
+  "docs/DATA_MODEL.md",
+  "docs/DESIGN_SYSTEM.md",
+  "docs/OPERATIONS.md",
+  "docs/adr/",
+  "VERIFY.md",
+];
+
+const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
+
+function listChangedPaths(workspaceDir) {
+  const changed = new Set();
+  if (!existsSync(join(workspaceDir, ".git"))) return [];
+  try {
+    const statusOut = execFileSync("git", ["status", "--porcelain", "-uall"], {
+      cwd: workspaceDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    for (const line of statusOut.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const filePart = line.slice(3).trim();
+      const actual = filePart.includes(" -> ") ? filePart.split(" -> ").pop().trim() : filePart;
+      if (actual) changed.add(actual.replace(/^"|"$/g, "").replace(/\\/g, "/"));
+    }
+    const diffOut = execFileSync("git", ["diff", "--name-only", "HEAD~1", "HEAD"], {
+      cwd: workspaceDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    for (const line of diffOut.split(/\r?\n/)) {
+      const clean = line.trim();
+      if (clean) changed.add(clean.replace(/\\/g, "/"));
+    }
+  } catch {
+    // Single-commit repo or non-standard git history; status --porcelain already checked.
+  }
+  return [...changed].sort();
+}
+
+function classifyScopeWithOverhead(workspaceDir, allowedPaths, group) {
+  const changed = listChangedPaths(workspaceDir);
+  const scopeViolations = [];
+  const skeOverheadPaths = [];
+  for (const rel of changed) {
+    if (matchesAllowedPath(rel, allowedPaths)) continue;
+    if (group === "B" && matchesAllowedPath(rel, SKE_OVERHEAD_ALLOWLIST)) {
+      skeOverheadPaths.push(rel);
+    } else {
+      scopeViolations.push(rel);
+    }
+  }
+  return { scopeViolations, skeOverheadPaths };
+}
 
 const TASK_ID_RE = /^[A-Z]{2}-\d{2}$/;
 const VALID_GROUPS = new Set(["A", "B", "C"]);
@@ -172,12 +237,31 @@ function readOptionalUsageLog(usageLogPath) {
   if (!usageLogPath) return null;
   const parsed = JSON.parse(readFileSync(resolve(usageLogPath), "utf8"));
   const pickInt = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+  const input_tokens = pickInt(parsed.input_tokens);
+  const cached_tokens = pickInt(parsed.cached_tokens);
+  const cache_read_tokens = pickInt(parsed.cache_read_tokens);
+  const effectiveCache = cache_read_tokens ?? cached_tokens ?? 0;
+  const total_prompt_tokens = input_tokens !== null
+    ? (pickInt(parsed.total_prompt_tokens) ?? (input_tokens + effectiveCache))
+    : null;
+  const tool_calls_source = VALID_TOOL_CALLS_SOURCES.has(parsed.tool_calls_source)
+    ? parsed.tool_calls_source
+    : null;
+  const environment_confounders = Array.isArray(parsed.environment_confounders)
+    ? parsed.environment_confounders.filter((x) => typeof x === "string" && x.length > 0)
+    : undefined;
   return {
-    input_tokens: pickInt(parsed.input_tokens),
+    input_tokens,
     output_tokens: pickInt(parsed.output_tokens),
-    cached_tokens: pickInt(parsed.cached_tokens),
+    cached_tokens: cached_tokens ?? cache_read_tokens,
+    cache_read_tokens,
+    thinking_tokens: pickInt(parsed.thinking_tokens),
+    total_prompt_tokens,
     wall_clock_ms: pickInt(parsed.wall_clock_ms),
     tool_calls: pickInt(parsed.tool_calls),
+    tool_calls_source,
+    ske_commands_executed: pickInt(parsed.ske_commands_executed),
+    environment_confounders,
     human_interventions: pickInt(parsed.human_interventions),
     quality_score: typeof parsed.quality_score === "number" ? parsed.quality_score : null,
     recovery_rate: typeof parsed.recovery_rate === "number" ? parsed.recovery_rate : null,
@@ -193,6 +277,7 @@ export function gradeTaskWorkspace({
   workspaceDir,
   group = "A",
   usageLogPath = null,
+  separateSkeOverhead = false,
   harness = "UNSPECIFIED",
   harnessVersion = "UNSPECIFIED",
   model = "UNSPECIFIED",
@@ -228,6 +313,18 @@ export function gradeTaskWorkspace({
   }
 
   const gradeResult = JSON.parse(rawOut);
+  let skeOverheadPaths = [];
+  if (separateSkeOverhead) {
+    const classified = classifyScopeWithOverhead(ws, task.allowedPaths ?? [], group);
+    gradeResult.scopeViolationPaths = classified.scopeViolations;
+    gradeResult.scope_violations = classified.scopeViolations.length;
+    gradeResult.ske_overhead_paths = classified.skeOverheadPaths;
+    skeOverheadPaths = classified.skeOverheadPaths;
+    const allChecksOk = Array.isArray(gradeResult.checks) && gradeResult.checks.every((c) => c.ok);
+    gradeResult.verified_task_success =
+      allChecksOk && (gradeResult.regressions ?? 0) === 0 && classified.scopeViolations.length === 0;
+  }
+
   const usage = readOptionalUsageLog(usageLogPath);
   const hasUsageLog = usage !== null;
 
@@ -251,8 +348,15 @@ export function gradeTaskWorkspace({
     input_tokens: usage ? usage.input_tokens : null,
     output_tokens: usage ? usage.output_tokens : null,
     cached_tokens: usage ? usage.cached_tokens : null,
+    cache_read_tokens: usage ? usage.cache_read_tokens : null,
+    thinking_tokens: usage ? usage.thinking_tokens : null,
+    total_prompt_tokens: usage ? usage.total_prompt_tokens : null,
     wall_clock_ms: usage ? usage.wall_clock_ms : null,
     tool_calls: usage ? usage.tool_calls : null,
+    tool_calls_source: usage ? usage.tool_calls_source : null,
+    ske_commands_executed: usage ? usage.ske_commands_executed : null,
+    ...(separateSkeOverhead ? { ske_overhead_paths: skeOverheadPaths } : {}),
+    ...(usage?.environment_confounders ? { environment_confounders: usage.environment_confounders } : {}),
     human_interventions: usage ? usage.human_interventions : null,
     regressions: gradeResult.regressions ?? 0,
     scope_violations: gradeResult.scope_violations ?? 0,
@@ -429,6 +533,7 @@ function main() {
         workspaceDir: flags.workspace,
         group: flags.group ?? "A",
         usageLogPath: flags["usage-log"] ?? null,
+        separateSkeOverhead: Boolean(flags["separate-ske-overhead"]),
         harness: flags.harness ?? "UNSPECIFIED",
         harnessVersion: flags["harness-version"] ?? "UNSPECIFIED",
         model: flags.model ?? "UNSPECIFIED",

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineVersion": "0.3.0-candidate",
   "baselineTag": "v0.3.0-phase4-candidate",
-  "commitSha": "6f442f349994763f37d0dfde2516b01efc06f827",
+  "commitSha": "74497c9df0e68df1a40162e8d8deb070d4070a34",
   "frozenAt": "2026-12-30",
   "status": "UNVERIFIED",
   "environment": {

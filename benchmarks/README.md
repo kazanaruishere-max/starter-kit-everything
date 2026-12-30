@@ -22,7 +22,8 @@ JSON Schemas: [`docs/schemas/benchmark-baseline.schema.json`](../docs/schemas/be
 - `benchmarks/fixtures/_lib/grader-utils.mjs` — shared hashing/scope/result helpers
 - `benchmarks/rubric.md` — blind 0–100 scoring rubric
 - `benchmarks/v0.2.0/baseline.json` — Frozen `v0.2.0` baseline (`commitSha: 614b0b5194b3f39ca117419206f81ee63deabd93`)
-- `benchmarks/v0.3.0/candidate.json` — Candidate `v0.3.0` snapshot (`commitSha: 6f442f349994763f37d0dfde2516b01efc06f827`)
+- `benchmarks/v0.3.0/candidate.json` — Candidate `v0.3.0` snapshot (`commitSha: 74497c9df0e68df1a40162e8d8deb070d4070a34`)
+- `benchmarks/v0.3.0/pilot-wave1-note.md` — Sanitized Wave 1 pilot audit (`PILOT_INVALIDATED_NO_SKE_ACTIVATION`; excluded from `runs[]`)
 
 ## Running a Pilot (1 Task × 3 Groups)
 
@@ -39,7 +40,10 @@ node scripts/benchmark-runner.mjs prepare --task GF-01 --group C --out /tmp/ske-
 #    Never fabricate or guess missing token counts.
 
 # 3. Grade each workspace deterministically (omit --usage-log to keep token fields null / UNVERIFIED)
+#    Use --separate-ske-overhead for Group B when SKE creates allowlisted toolkit files (.handoff/, ske.config.json, etc.).
+#    On Groups A and C, those paths always remain scope_violations (anti-cheat).
 node scripts/benchmark-runner.mjs grade --task GF-01 --group A --workspace /tmp/ske-bench/GF-01-A/workspace --usage-log /tmp/ske-bench/GF-01-A/usage.json
+node scripts/benchmark-runner.mjs grade --task GF-01 --group B --separate-ske-overhead --workspace /tmp/ske-bench/GF-01-B/workspace --usage-log /tmp/ske-bench/GF-01-B/usage.json
 
 # 4. Build an anonymized blind review packet with a deterministic seed
 node scripts/benchmark-runner.mjs blind-pack --task GF-01 \
@@ -63,4 +67,4 @@ node scripts/benchmark-report.mjs benchmarks/v0.3.0/candidate.json --markdown
 node scripts/benchmark-report.mjs benchmarks/v0.2.0/baseline.json benchmarks/v0.3.0/candidate.json --markdown
 ```
 
-The report rejects mismatched `harness`, `harnessVersion`, `model`, `modelVersion`, `snapshotId`, or `baseCommit` across compared runs, checks `snapshotId`/`snapshotSha256` parity between baseline and candidate, and prints an explicit **Honesty Warning** if token usage drops while `Verified Success Rate` also drops.
+The report rejects mismatched `harness`, `harnessVersion`, `model`, `modelVersion`, `snapshotId`, or `baseCommit` across compared runs, checks `snapshotId`/`snapshotSha256` parity between baseline and candidate, and prints explicit warnings for **Honesty** (token drop with lower `Verified Success Rate`), **`MANIPULATION_CHECK_FAILED`** (`Group B` executed `0` SKE commands; `MANIPULATION_CHECK_UNVERIFIED` when `null`), and **`CACHE_VARIANCE_WARNING`** (cache-read ratio spread `> 25pp` on the same task). Wave 2 requires `ske_commands_executed >= 1` on `Group B` plus diagnostic `total_prompt_tokens` and `thinking_tokens`.
