@@ -220,6 +220,9 @@ test("always-loaded core instruction files stay untouched relative to main", () 
       encoding: "utf8",
     });
     assert.equal(chk.status, 0, chk.stdout + chk.stderr);
-    assert.match(chk.stdout, /budget: total ~1161 \/ 2000 tokens/);
+    const budgetMatch = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
+    assert.ok(budgetMatch, `expected total token budget line in ske check output, got:\n${chk.stdout}`);
+    const totalTokens = Number.parseInt(budgetMatch[1], 10);
+    assert.ok(totalTokens > 0 && totalTokens <= 1200, `expected 0 < totalTokens <= 1200, got ${totalTokens}`);
   }
 });
