@@ -76,7 +76,7 @@ If you prefer running the commands yourself:
 | Always-Loaded Token Budget | `PASS` | `~1650 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
-| LLM A/B/C Benchmark | `UNVERIFIED` / `PENDING` | Baseline frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); protocol in [`docs/references/benchmark-protocol.md`](docs/references/benchmark-protocol.md) |
+| LLM A/B/C Benchmark | `PENDING_BLIND_QUALITY` | Wave 1 frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](benchmarks/v0.3.0/wave2-results-note.md). SKE is positioned as a **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolation, `ske check`) — not a single-turn token-saving claim |
 
 ---
 
