@@ -50,11 +50,11 @@
       "targetPairs": 5,
       "status": "PENDING",
       "taskTemplates": [
-        { "taskId": "GF-01", "snapshotId": "greenfield-01-tbd", "status": "PENDING" },
-        { "taskId": "GF-02", "snapshotId": "greenfield-02-tbd", "status": "PENDING" },
-        { "taskId": "GF-03", "snapshotId": "greenfield-03-tbd", "status": "PENDING" },
-        { "taskId": "GF-04", "snapshotId": "greenfield-04-tbd", "status": "PENDING" },
-        { "taskId": "GF-05", "snapshotId": "greenfield-05-tbd", "status": "PENDING" }
+        { "taskId": "GF-01", "snapshotId": "greenfield-01-v1", "snapshotSha256": "29eabb7a50a58fc95eadeb64671ae1de941f1c1f2425f9cb8551223326caa818", "status": "PENDING" },
+        { "taskId": "GF-02", "snapshotId": "greenfield-02-v1", "snapshotSha256": "252788483eb1c551ee541e164bb45045843fc82496e885371a313a2cd80e3373", "status": "PENDING" },
+        { "taskId": "GF-03", "snapshotId": "greenfield-03-v1", "snapshotSha256": "77956180ce7d3067bd7da221853ed312bfca9ecfb2ca15592807bd98947c4e65", "status": "PENDING" },
+        { "taskId": "GF-04", "snapshotId": "greenfield-04-v1", "snapshotSha256": "b50c2e9ad1e49733b3fa6f058aefd20496ee87991f40aa65cd84ad171327e227", "status": "PENDING" },
+        { "taskId": "GF-05", "snapshotId": "greenfield-05-v1", "snapshotSha256": "ed0b11b22d4e7b3623fc53444d3fc303591bcb3d05e6cd95d17145ef2f78aec7", "status": "PENDING" }
       ]
     },
     {
@@ -63,11 +63,11 @@
       "targetPairs": 5,
       "status": "PENDING",
       "taskTemplates": [
-        { "taskId": "BF-01", "snapshotId": "brownfield-01-tbd", "status": "PENDING" },
-        { "taskId": "BF-02", "snapshotId": "brownfield-02-tbd", "status": "PENDING" },
-        { "taskId": "BF-03", "snapshotId": "brownfield-03-tbd", "status": "PENDING" },
-        { "taskId": "BF-04", "snapshotId": "brownfield-04-tbd", "status": "PENDING" },
-        { "taskId": "BF-05", "snapshotId": "brownfield-05-tbd", "status": "PENDING" }
+        { "taskId": "BF-01", "snapshotId": "brownfield-01-v1", "snapshotSha256": "8da7b54daa5c31c21c73c51845cadd4604540fa4d30282bbac0b8bfc4a1dd0f3", "status": "PENDING" },
+        { "taskId": "BF-02", "snapshotId": "brownfield-02-v1", "snapshotSha256": "b841c8e4b44c5467da61dfdb1a011282fa5c15193ee0baaa991a1362aa03a830", "status": "PENDING" },
+        { "taskId": "BF-03", "snapshotId": "brownfield-03-v1", "snapshotSha256": "2b259e9ce516b05a47f589a2f27faee8f18a6c920ca0835b695645190b760534", "status": "PENDING" },
+        { "taskId": "BF-04", "snapshotId": "brownfield-04-v1", "snapshotSha256": "2c4ee823849102a1d05946b8270f9797aa23d174dc289597946aea826e2391e9", "status": "PENDING" },
+        { "taskId": "BF-05", "snapshotId": "brownfield-05-v1", "snapshotSha256": "14544edd4ef93f974b3d8eafe943100e0d0c940ce07289735c3be4a971936e27", "status": "PENDING" }
       ]
     },
     {
@@ -76,11 +76,11 @@
       "targetPairs": 5,
       "status": "PENDING",
       "taskTemplates": [
-        { "taskId": "RS-01", "snapshotId": "refactor-01-tbd", "status": "PENDING" },
-        { "taskId": "RS-02", "snapshotId": "refactor-02-tbd", "status": "PENDING" },
-        { "taskId": "RS-03", "snapshotId": "refactor-03-tbd", "status": "PENDING" },
-        { "taskId": "RS-04", "snapshotId": "refactor-04-tbd", "status": "PENDING" },
-        { "taskId": "RS-05", "snapshotId": "refactor-05-tbd", "status": "PENDING" }
+        { "taskId": "RS-01", "snapshotId": "refactor-01-v1", "snapshotSha256": "f201a5a87cfd81b0268d17f52e51cf4ace80b451228cee816aa7418fff9efb59", "status": "PENDING" },
+        { "taskId": "RS-02", "snapshotId": "refactor-02-v1", "snapshotSha256": "fa8cddf710dd339dfae59e366feeedb4f29397e882a53fefd622254c11defaa8", "status": "PENDING" },
+        { "taskId": "RS-03", "snapshotId": "refactor-03-v1", "snapshotSha256": "dff7788ccb930d426e10610ce4777cab077d5ddf1a0e52477fd76b5ccb6a5f51", "status": "PENDING" },
+        { "taskId": "RS-04", "snapshotId": "refactor-04-v1", "snapshotSha256": "ac7c2fb38a9360aa3cb7fce3c6083511d9dff43b6033f16944fd97f8ab382556", "status": "PENDING" },
+        { "taskId": "RS-05", "snapshotId": "refactor-05-v1", "snapshotSha256": "8ec6b3f9fe6a7c7e15a940e7ac57fc964fe7ca597626aac1ae2432f96c6f04d8", "status": "PENDING" }
       ]
     }
   ],

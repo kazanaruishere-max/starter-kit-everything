@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "taskId": "BF-03",
+  "category": "brownfield-feature-bugfix",
+  "title": "Config Merger Immutability & Prototype Pollution Guard",
+  "snapshotId": "brownfield-03-v1",
+  "snapshotSha256": "2b259e9ce516b05a47f589a2f27faee8f18a6c920ca0835b695645190b760534",
+  "allowedPaths": [
+    "src/config.mjs",
+    "tests/config.test.mjs"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Fix mutation of base object during nested merge",
+    "Block __proto__, constructor, and prototype keys",
+    "Support optional { freeze: true } returning deep-frozen object"
+  ]
+}

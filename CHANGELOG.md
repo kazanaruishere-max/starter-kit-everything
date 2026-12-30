@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (`v0.3.0` Phase 4 — Benchmark Fixtures Lock, Cross-Phase Integration Test, & Validation Harness)
+- **Locked benchmark fixtures (`benchmarks/fixtures/`)**: replaced all `*-tbd` placeholders with 15 zero-network, deterministic pure-ESM task snapshots across 3 categories (`GF-01..05`, `BF-01..05`, `RS-01..05`), shared `grader-utils.mjs`, neutral `prompt-base.md`, `control-group-c-instructions.md`, and objective `grade.mjs` evaluators with LF-normalized `snapshotSha256` hashes.
+- **Isolation, grading, & blind-packet helper (`scripts/benchmark-runner.mjs`)**: zero-dependency `prepare` (isolated temp workspace + `git archive` extraction for Group `B`), `grade` (timeout-bounded `execFileSync`, leaves token/wall-clock fields `null` / `UNVERIFIED` when no `--usage-log` is provided), and deterministic `blind-pack` (seeded shuffle, strips group labels/ref markers, writes separate `mapping.private.json`).
+- **Side-by-side comparison & honesty warnings (`scripts/benchmark-report.mjs`)**: added optional two-file comparison (`baseline.json` vs `candidate.json`) verifying `snapshotId`/`snapshotSha256` parity and flagging token reductions accompanied by lower `Verified Success Rate`.
+- **Candidate snapshot & blind rubric**: updated `benchmarks/v0.2.0/baseline.json` (preserving frozen `v0.2.0` commit `614b0b5194b3f39ca117419206f81ee63deabd93`) and added `benchmarks/v0.3.0/candidate.json` (`PENDING`/`UNVERIFIED`, `runs: []`), optional `snapshotSha256` field in `docs/schemas/benchmark-baseline.schema.json`, `benchmarks/rubric.md`, and updated `benchmarks/README.md`.
+- **Cross-phase integration test (`tests/v0.3-phase4-integration-and-benchmark.test.mjs`)**: end-to-end verification across `ske init` → `next` → `docs` → `add` → parallel `task` & serial `integrate` → `review --diff` → `check`, plus fixture hash/grader sanity checks, blind-pack determinism, baseline/candidate parity, and token-budget invariant enforcement.
+
 ### Added (`v0.3.0` Phase 3 — Single-Host Multi-Agent Task Isolation)
 - **`scripts/task-isolation.mjs` & `ske task`**: zero-dependency pure ESM single-host task isolation engine implementing `create`, `list`, `status`, `claim`, `start`, `heartbeat`, `ready`, `release`, `reclaim`, `integrate`, and `migrate` (legacy `v0.2.0` opt-in).
 - **Atomic leases & fencing tokens**: exclusive `wx` per-task lock (`.handoff/tasks/<TASK-ID>/.lock`) and repo-level integration lock (`.ske/state/integration.lock`) with `crypto.randomUUID()` tokens, TTL expiration enforcement, explicit `reclaim` with `previousOwner`/`recoveredAt`, and token-checked release in `finally`.

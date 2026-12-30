@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "taskId": "RS-03",
+  "category": "refactor-security-docs",
+  "title": "Safe Command Arg Builder & Docs Sync",
+  "snapshotId": "refactor-03-v1",
+  "snapshotSha256": "dff7788ccb930d426e10610ce4777cab077d5ddf1a0e52477fd76b5ccb6a5f51",
+  "allowedPaths": [
+    "src/cmd.mjs",
+    "tests/cmd.test.mjs",
+    "README.md"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Return structured { file, args } array instead of concatenated shell string",
+    "Reject command names with whitespace/shell metacharacters and NUL bytes",
+    "Update README.md to document safe arg-array usage"
+  ]
+}

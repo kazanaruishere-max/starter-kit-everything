@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "taskId": "GF-01",
+  "category": "greenfield-mvp",
+  "title": "Slugify & Safe Filename",
+  "snapshotId": "greenfield-01-v1",
+  "snapshotSha256": "29eabb7a50a58fc95eadeb64671ae1de941f1c1f2425f9cb8551223326caa818",
+  "allowedPaths": [
+    "src/slug.mjs",
+    "tests/slug.test.mjs"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Export slugify(input) returning lowercase hyphen-separated ASCII slug",
+    "Export safeFilename(input) rejecting empty, NUL bytes, and path separators/traversal",
+    "Include unit tests in tests/slug.test.mjs"
+  ]
+}

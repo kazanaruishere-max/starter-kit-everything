@@ -72,6 +72,7 @@
               "properties": {
                 "taskId": { "type": "string", "minLength": 1 },
                 "snapshotId": { "type": "string", "minLength": 1 },
+                "snapshotSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                 "status": { "enum": ["PENDING", "UNVERIFIED", "VERIFIED"] }
               }
             }
