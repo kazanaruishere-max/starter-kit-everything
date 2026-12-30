@@ -1,14 +1,28 @@
 // Deterministic secret and hardcoded credential scanner (Node >=18, ESM, zero dependencies).
 // High-signal regex rules with mandatory masking so raw secret values are never emitted.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { isWithinRoot } from "./fs-safe.mjs";
 
 export const MAX_SCAN_FILE_BYTES = 512 * 1024;
 
+export const SECRET_SCAN_BUILD_DIRS = new Set([
+  ".next",
+  "dist",
+  "build",
+  "target",
+  "coverage",
+  "out",
+  ".turbo",
+  ".nuxt",
+  ".svelte-kit",
+]);
+
 const PLACEHOLDER_RE = /(?:example|sample|placeholder|dummy|changeme|your_)/i;
 const TEMPLATE_WRAPPER_RE = /(?:<[^>]+>|\$\{[^}]+\})/;
+const SQL_DELETE_WHERE_RE = /\bDELETE\b[\s\S]*\bWHERE\b/i;
 
 const HIGH_SIGNAL_PATTERNS = [
   {
@@ -86,6 +100,8 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
     ASSIGNMENT_RE.lastIndex = 0;
     let assignMatch;
     while ((assignMatch = ASSIGNMENT_RE.exec(line)) !== null) {
+      const beforeMatch = line.slice(0, assignMatch.index);
+      if (SQL_DELETE_WHERE_RE.test(beforeMatch)) continue;
       const literalValue = assignMatch[2];
       if (isPlaceholderSecret(literalValue)) continue;
       findings.push({
@@ -100,7 +116,61 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
   return findings;
 }
 
-export function scanFilesForSecrets(root, files) {
+export function classifyFindingsGitStatus(root, findings) {
+  if (!Array.isArray(findings) || findings.length === 0) return [];
+  const resolvedRoot = resolve(root);
+  const insideRes = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], {
+    cwd: resolvedRoot,
+    encoding: "utf8",
+  });
+  if (insideRes.status !== 0 || insideRes.stdout.trim() !== "true") {
+    return findings.map((f) => ({ ...f, gitStatus: "unknown" }));
+  }
+
+  const uniqueFiles = [...new Set(findings.map((f) => toPosix(f.file)).filter(Boolean))];
+  const tracked = new Set();
+  const gitignored = new Set();
+
+  if (uniqueFiles.length > 0) {
+    const lsRes = spawnSync("git", ["ls-files", "-z", "--", ...uniqueFiles], {
+      cwd: resolvedRoot,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (lsRes.status === 0 && lsRes.stdout) {
+      for (const p of lsRes.stdout.split("\0")) {
+        if (p) tracked.add(toPosix(p));
+      }
+    }
+
+    const remaining = uniqueFiles.filter((f) => !tracked.has(f));
+    if (remaining.length > 0) {
+      const ignoreRes = spawnSync("git", ["check-ignore", "-z", "--stdin"], {
+        cwd: resolvedRoot,
+        input: `${remaining.join("\0")}\0`,
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      if ((ignoreRes.status === 0 || ignoreRes.status === 1) && ignoreRes.stdout) {
+        for (const p of ignoreRes.stdout.split("\0")) {
+          if (p) gitignored.add(toPosix(p));
+        }
+      }
+    }
+  }
+
+  return findings.map((f) => {
+    const key = toPosix(f.file);
+    const gitStatus = tracked.has(key)
+      ? "tracked"
+      : gitignored.has(key)
+        ? "gitignored"
+        : "untracked";
+    return { ...f, gitStatus };
+  });
+}
+
+export function scanFilesForSecrets(root, files, { classifyGit = false, engine = "node-regex-fallback" } = {}) {
   const findings = [];
   let scannedFiles = 0;
   let skippedFiles = 0;
@@ -156,9 +226,11 @@ export function scanFilesForSecrets(root, files) {
     findings.push(...scanContentForSecrets(content, rel));
   }
 
+  const finalFindings = classifyGit ? classifyFindingsGitStatus(resolvedRoot, findings) : findings;
   return {
-    ok: findings.length === 0,
-    findings,
+    ok: finalFindings.length === 0,
+    engine,
+    findings: finalFindings,
     scannedFiles,
     skippedFiles,
   };
@@ -167,12 +239,14 @@ export function scanFilesForSecrets(root, files) {
 export function formatSecretReport(result) {
   const lines = [];
   for (const f of result.findings ?? []) {
-    lines.push(`SECRET [${f.rule}] ${f.file}:${f.line} (${f.preview})`);
+    const statusTag = f.gitStatus ? ` [${f.gitStatus}]` : "";
+    lines.push(`SECRET [${f.rule}]${statusTag} ${f.file}:${f.line} (${f.preview})`);
   }
+  const engineTag = result.engine ? ` engine=${result.engine}` : "";
   if (result.ok) {
-    lines.push(`secret-scan OK: 0 finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles})`);
+    lines.push(`secret-scan OK: 0 finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles}${engineTag})`);
   } else {
-    lines.push(`secret-scan FAILED: ${result.findings.length} finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles})`);
+    lines.push(`secret-scan FAILED: ${result.findings.length} finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles}${engineTag})`);
   }
   return lines.join("\n");
 }

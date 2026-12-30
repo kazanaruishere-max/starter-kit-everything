@@ -655,6 +655,9 @@ export function formatInitReport(result) {
       lines.push("  exclude: cleaned previous local SKE-MANAGED block");
     } else {
       lines.push(`  exclude: ${result.exclude.action} (${result.exclude.excludePath})`);
+      if (result.exclude.skippedTracked?.length > 0) {
+        lines.push(`  exclude skipped (already tracked in git): ${result.exclude.skippedTracked.join(", ")}`);
+      }
     }
   }
   if (result.gitignore) {

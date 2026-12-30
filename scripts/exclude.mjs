@@ -50,6 +50,32 @@ export function normalizeEntries(entries) {
   return out;
 }
 
+export function listTrackedExcludeEntries(root, entries) {
+  const resolvedRoot = resolve(root);
+  const normalized = normalizeEntries(entries);
+  if (normalized.length === 0) return new Set();
+  const res = spawnSync("git", ["ls-files", "-z", "--", ...normalized], {
+    cwd: resolvedRoot,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (res.status !== 0 || !res.stdout) return new Set();
+  const trackedFiles = res.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((p) => p.replace(/\\/g, "/"));
+  const trackedFileSet = new Set(trackedFiles);
+  const trackedEntries = new Set();
+  for (const entry of normalized) {
+    if (trackedFileSet.has(entry)) {
+      trackedEntries.add(entry);
+    } else if (entry.endsWith("/") && trackedFiles.some((f) => f.startsWith(entry))) {
+      trackedEntries.add(entry);
+    }
+  }
+  return trackedEntries;
+}
+
 export function resolveGitExcludePath(root) {
   const resolvedRoot = resolve(root);
   const res = spawnSync("git", ["rev-parse", "--git-path", "info/exclude"], {
@@ -208,7 +234,7 @@ export function readPendingExclude(root) {
   }
 }
 
-export function writeManagedExclude(root, entries, { dryRun = false } = {}) {
+export function writeManagedExclude(root, entries, { dryRun = false, skipTracked = true } = {}) {
   const resolvedRoot = resolve(root);
   const normalized = normalizeEntries(entries);
   const pendingPath = join(resolvedRoot, ...PENDING_EXCLUDE_REL.split("/"));
@@ -231,14 +257,19 @@ export function writeManagedExclude(root, entries, { dryRun = false } = {}) {
       pendingPath,
       excludePath: null,
       entries: normalized,
+      skippedTracked: [],
       action: dryRun ? "pending-dry-run" : "pending-written",
       changed: true,
       warning: `Not a git repository yet; saved pending exclude entries to ${PENDING_EXCLUDE_REL}. Run 'git init' then 'ske sync' to apply them to .git/info/exclude (.gitignore was not touched).`,
     };
   }
 
+  const trackedSet = skipTracked ? listTrackedExcludeEntries(resolvedRoot, normalized) : new Set();
+  const effectiveEntries = normalized.filter((e) => !trackedSet.has(e));
+  const skippedTracked = normalized.filter((e) => trackedSet.has(e));
+
   const existing = existsSync(gitRes.excludePath) ? readFileSync(gitRes.excludePath, "utf8") : "";
-  const updated = upsertManagedBlock(existing, normalized, {
+  const updated = upsertManagedBlock(existing, effectiveEntries, {
     startMarker: EXCLUDE_START_MARKER,
     endMarker: EXCLUDE_END_MARKER,
     comment: EXCLUDE_COMMENT,
@@ -266,7 +297,8 @@ export function writeManagedExclude(root, entries, { dryRun = false } = {}) {
     isGitRepo: true,
     pending: false,
     excludePath: gitRes.excludePath,
-    entries: normalized,
+    entries: effectiveEntries,
+    skippedTracked,
     action: updated.action,
     changed: updated.changed,
     warning: null,
@@ -410,6 +442,10 @@ export function inspectManagedExclude(root, expectedEntries = []) {
     };
   }
 
+  const normalizedExpected = normalizeEntries(expectedEntries);
+  const trackedSet = listTrackedExcludeEntries(resolvedRoot, normalizedExpected);
+  const expectedUntracked = normalizedExpected.filter((e) => !trackedSet.has(e));
+
   if (markers.state === "absent") {
     return {
       ok: true,
@@ -417,7 +453,7 @@ export function inspectManagedExclude(root, expectedEntries = []) {
       hasPending: false,
       state: "missing-block",
       excludePath: gitRes.excludePath,
-      missingEntries: normalizeEntries(expectedEntries),
+      missingEntries: expectedUntracked,
       warning: `SKE mode is 'local', but ${EXCLUDE_START_MARKER} block is missing from ${gitRes.excludePath}. Run 'ske init --mode local' (or 'ske sync') to restore it.`,
     };
   }
@@ -428,7 +464,7 @@ export function inspectManagedExclude(root, expectedEntries = []) {
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith("#")),
   );
-  const missingEntries = normalizeEntries(expectedEntries).filter((e) => !blockEntries.has(e));
+  const missingEntries = expectedUntracked.filter((e) => !blockEntries.has(e));
   if (missingEntries.length > 0) {
     return {
       ok: true,

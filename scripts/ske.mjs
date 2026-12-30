@@ -12,10 +12,17 @@ import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
-import { auditProject, formatAuditReport } from "./intel/audit.mjs";
-import { formatCapabilitiesTable, loadRegistry } from "./registry.mjs";
+import {
+  auditProject,
+  filterAuditResultBySeverity,
+  formatAuditReport,
+  formatAuditSummaryReport,
+  summarizeAuditResult,
+  VALID_AUDIT_SEVERITIES,
+} from "./intel/audit.mjs";
+import { formatCapabilitiesTable, loadRegistry, REGISTRY_PATH, SCHEMA_PATH } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
-import { formatSecretReport, scanFilesForSecrets } from "./security.mjs";
+import { formatSecretReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
@@ -1027,7 +1034,138 @@ function testTbdVerify(root, errs) {
 
 // ---- command detection ---------------------------------------------------
 
-function runDetect(root) {
+const DETECT_SKIP_DIRS = new Set([
+  "node_modules",
+  ".git",
+  ".next",
+  "dist",
+  "build",
+  "target",
+  "coverage",
+  "venv",
+  ".venv",
+  "__pycache__",
+  ".ske",
+  ".handoff",
+]);
+
+function detectPackageFrameworksAndCommands(pkg) {
+  const frameworks = [];
+  const commands = [];
+  const allDeps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };
+  const scripts = pkg?.scripts ?? {};
+  if ("next" in allDeps) frameworks.push("nextjs");
+  if ("@nestjs/core" in allDeps) frameworks.push("nestjs");
+  if ("jest" in allDeps || Object.values(scripts).some((s) => String(s).includes("jest"))) frameworks.push("jest");
+  if ("vitest" in allDeps || Object.values(scripts).some((s) => String(s).includes("vitest"))) frameworks.push("vitest");
+  for (const k of ["test", "lint", "typecheck", "build", "check"]) {
+    if (scripts[k]) commands.push(`npm run ${k}`);
+  }
+  return { frameworks, commands };
+}
+
+function detectSubProjects(root, { maxDepth = 3 } = {}) {
+  const subProjects = [];
+  const stack = [{ dir: root, rel: "", depth: 0 }];
+  while (stack.length > 0) {
+    const { dir, rel, depth } = stack.pop();
+    if (depth >= maxDepth) continue;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      if (!e.isDirectory() || DETECT_SKIP_DIRS.has(e.name)) continue;
+      const subDir = join(dir, e.name);
+      const subRel = rel ? `${rel}/${e.name}` : e.name;
+
+      const pkgPath = join(subDir, "package.json");
+      if (existsSync(pkgPath)) {
+        try {
+          const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+          const { frameworks, commands } = detectPackageFrameworksAndCommands(pkg);
+          subProjects.push({
+            path: subRel,
+            ecosystem: "node",
+            manifest: `${subRel}/package.json`,
+            frameworks,
+            commands,
+          });
+        } catch {
+          subProjects.push({
+            path: subRel,
+            ecosystem: "node",
+            manifest: `${subRel}/package.json`,
+            frameworks: [],
+            commands: [],
+          });
+        }
+      }
+
+      const cargoPath = join(subDir, "Cargo.toml");
+      if (existsSync(cargoPath)) {
+        subProjects.push({
+          path: subRel,
+          ecosystem: "rust",
+          manifest: `${subRel}/Cargo.toml`,
+          frameworks: [],
+          commands: ["cargo test", "cargo clippy -- -D warnings", "cargo fmt --check"],
+        });
+      }
+
+      const pyprojectPath = join(subDir, "pyproject.toml");
+      const reqPath = join(subDir, "requirements.txt");
+      if (existsSync(pyprojectPath)) {
+        const commands = [];
+        let pyText = "";
+        try { pyText = readFileSync(pyprojectPath, "utf8"); } catch { /* ignore */ }
+        if (/\bpytest\b/.test(pyText)) commands.push("uv run pytest -q");
+        if (/\bruff\b/.test(pyText)) commands.push("uv run ruff check .");
+        if (/\bpyright\b/.test(pyText)) commands.push("uv run pyright");
+        subProjects.push({
+          path: subRel,
+          ecosystem: "python",
+          manifest: `${subRel}/pyproject.toml`,
+          frameworks: [],
+          commands,
+        });
+      } else if (existsSync(reqPath)) {
+        const commands = [];
+        let reqText = "";
+        try { reqText = readFileSync(reqPath, "utf8"); } catch { /* ignore */ }
+        if (/\bpytest\b/i.test(reqText)) commands.push("uv run pytest -q");
+        subProjects.push({
+          path: subRel,
+          ecosystem: "python",
+          manifest: `${subRel}/requirements.txt`,
+          frameworks: [],
+          commands,
+        });
+      }
+
+      const goModPath = join(subDir, "go.mod");
+      if (existsSync(goModPath)) {
+        subProjects.push({
+          path: subRel,
+          ecosystem: "go",
+          manifest: `${subRel}/go.mod`,
+          frameworks: [],
+          commands: ["go test ./...", "go vet ./..."],
+        });
+      }
+
+      if (depth + 1 < maxDepth) {
+        stack.push({ dir: subDir, rel: subRel, depth: depth + 1 });
+      }
+    }
+  }
+  return subProjects.sort((a, b) => (a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0));
+}
+
+function runDetect(root, { asJson = false } = {}) {
   const found = [];
   const add = (cmd, src) => { if (!found.some((f) => f.cmd === cmd)) found.push({ cmd, src }); };
   const pkg = readText(root, "package.json");
@@ -1052,10 +1190,31 @@ function runDetect(root) {
     if (/^test:/m.test(mk)) add("make test", "Makefile#test");
     if (/^lint:/m.test(mk)) add("make lint", "Makefile#lint");
   }
+  const subProjects = detectSubProjects(root, { maxDepth: 3 });
+  const v = readText(root, "VERIFY.md");
+  const tbdVerifyMarkers = v ? (v.match(/TBD-VERIFY/g) ?? []).length : null;
+
+  if (asJson) {
+    console.log(JSON.stringify({
+      root: resolve(root),
+      commands: found.map((f) => ({ command: f.cmd, source: f.src })),
+      subProjects,
+      tbdVerifyMarkers,
+    }, null, 2));
+    return 0;
+  }
+
   for (const f of found) console.log(`DETECTED: ${f.cmd}  <- ${f.src}`);
   if (found.length === 0) console.log("DETECTED: none (no supported manifest commands found)");
-  const v = readText(root, "VERIFY.md");
-  if (v) console.log(`TBD-VERIFY markers in VERIFY.md: ${(v.match(/TBD-VERIFY/g) ?? []).length}`);
+  if (subProjects.length > 0) {
+    console.log(`SUB-PROJECTS (${subProjects.length}):`);
+    for (const sp of subProjects) {
+      const fw = sp.frameworks.length > 0 ? ` [${sp.frameworks.join(", ")}]` : "";
+      const cmds = sp.commands.length > 0 ? ` -> ${sp.commands.join(", ")}` : "";
+      console.log(`  - ${sp.path} (${sp.ecosystem}${fw}) <- ${sp.manifest}${cmds}`);
+    }
+  }
+  if (v) console.log(`TBD-VERIFY markers in VERIFY.md: ${tbdVerifyMarkers}`);
   return 0;
 }
 
@@ -1148,12 +1307,45 @@ function detectCheckMode(root) {
   return "template";
 }
 
+const PROJECT_COMPANION_FILES = [".handoff/DISCOVERY.md", "VERIFY.md"];
+
+function computeProjectTokenBudget(root, maxTokens = DEFAULT_BUDGET.alwaysLoadedMaxTokens) {
+  const coreFiles = [];
+  let coreTotal = 0;
+  for (const rel of ALWAYS_LOADED) {
+    const text = readText(root, rel);
+    if (text == null) continue;
+    const tokens = Math.round(text.length / 4);
+    const lines = text.trimEnd().split(/\r?\n/).length;
+    coreTotal += tokens;
+    coreFiles.push({ file: rel, lines, tokens });
+  }
+  const companionFiles = [];
+  let companionTotal = 0;
+  for (const rel of PROJECT_COMPANION_FILES) {
+    const text = readText(root, rel);
+    if (text == null) continue;
+    const tokens = Math.round(text.length / 4);
+    const lines = text.trimEnd().split(/\r?\n/).length;
+    companionTotal += tokens;
+    companionFiles.push({ file: rel, lines, tokens });
+  }
+  return {
+    maxTokens,
+    totalTokens: coreTotal,
+    overBudget: coreTotal > maxTokens,
+    coreFiles,
+    companionFiles,
+    companionTotalTokens: companionTotal,
+  };
+}
+
 function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   const cfgPath = join(root, "ske.config.json");
   if (!existsSync(cfgPath)) {
     errs.add("Missing required file: ske.config.json");
     console.log(`check: mode=project preset=unknown root=${root}`);
-    return { preset: "standard", warnings };
+    return { preset: "standard", warnings, budget: null };
   }
 
   let cfg;
@@ -1162,7 +1354,7 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   } catch (e) {
     errs.add(`Invalid JSON in ske.config.json: ${e.message}`);
     console.log(`check: mode=project preset=unknown root=${root}`);
-    return { preset: "standard", warnings };
+    return { preset: "standard", warnings, budget: null };
   }
   errs.bump();
 
@@ -1202,6 +1394,25 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
     }
     errs.bump();
   }
+
+  const maxAlwaysLoadedTokens = Number.isInteger(cfg?.budget?.alwaysLoadedMaxTokens) && cfg.budget.alwaysLoadedMaxTokens > 0
+    ? cfg.budget.alwaysLoadedMaxTokens
+    : DEFAULT_BUDGET.alwaysLoadedMaxTokens;
+  const budget = computeProjectTokenBudget(root, maxAlwaysLoadedTokens);
+  for (const f of budget.coreFiles) {
+    console.log(`budget: ${f.file} ${f.lines} lines, ~${f.tokens} tokens`);
+  }
+  console.log(`budget: always-loaded total ~${budget.totalTokens} / ${budget.maxTokens} tokens`);
+  if (budget.companionFiles.length > 0) {
+    const compSummary = budget.companionFiles.map((f) => `${f.file}=~${f.tokens}`).join(", ");
+    console.log(`budget (companion): ${compSummary} (total ~${budget.companionTotalTokens} tokens)`);
+  }
+  if (budget.overBudget) {
+    const warnMsg = `Always-loaded instruction files exceed ~${budget.maxTokens} est. tokens (~${budget.totalTokens} tokens across ${budget.coreFiles.map((f) => f.file).join(", ")}). Consider trimming or keeping project-specific details out of always-loaded files.`;
+    warnings.push(warnMsg);
+    console.log(`WARNING: ${warnMsg}`);
+  }
+  errs.bump();
 
   const extRes = validateExtensionsState(root);
   if (!extRes.ok) {
@@ -1257,7 +1468,7 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   }
 
   console.log(`check: mode=project preset=${preset || "unknown"} artifactMode=${artifactMode ?? "unset"} root=${root}`);
-  return { preset: VALID_PRESETS.includes(preset) ? preset : "standard", warnings };
+  return { preset: VALID_PRESETS.includes(preset) ? preset : "standard", warnings, budget };
 }
 
 function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
@@ -1297,11 +1508,11 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
   if (asJson) console.log = () => {};
   try {
     if (effectiveMode === "project") {
-      const { preset } = runProjectCheck(root, errs, { strict, warnings });
+      const { preset, budget } = runProjectCheck(root, errs, { strict, warnings });
       console.log = origLog;
       if (errs.list.length > 0) {
         if (asJson) {
-          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list, warnings }, null, 2));
+          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list, warnings, budget }, null, 2));
         } else {
           for (const e of errs.list) console.log(`ERROR: ${e}`);
           console.log(`Fix: re-run 'ske init "${root}" --preset ${preset}' to restore missing starter files (existing files are preserved).`);
@@ -1310,7 +1521,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
         return 1;
       }
       if (asJson) {
-        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [], warnings }, null, 2));
+        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [], warnings, budget }, null, 2));
       } else {
         console.log(`SKE check OK: ${errs.count} checks passed${warnings.length ? ` (${warnings.length} warning(s))` : ""}`);
       }
@@ -1364,8 +1575,13 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
 
 // ---- secret scanning & audit (T4) ---------------------------------------
 
-function walkFiles(root) {
-  return walkSharedFiles(root, { skipDirs: SKIP_DIRS });
+function walkFiles(root, { skipDirs = SKIP_DIRS } = {}) {
+  return walkSharedFiles(root, { skipDirs });
+}
+
+function getSecretScanSkipDirs(includeBuild = false) {
+  if (includeBuild) return SKIP_DIRS;
+  return new Set([...SKIP_DIRS, ...SECRET_SCAN_BUILD_DIRS]);
 }
 
 function stagedFiles(root) {
@@ -1374,23 +1590,24 @@ function stagedFiles(root) {
   return r.stdout.split(/\r?\n/).filter(Boolean);
 }
 
-function runSecretScan(root, { staged = false, files = null, asJson = false } = {}) {
+function runSecretScan(root, { staged = false, files = null, asJson = false, includeBuild = false } = {}) {
+  const scanSkipDirs = getSecretScanSkipDirs(includeBuild);
   if (Array.isArray(files) || asJson) {
     let targetFiles = files;
     if (!targetFiles) {
       targetFiles = staged
         ? stagedFiles(root)
-        : walkFiles(root).map((f) => toPosix(relative(root, f)));
+        : walkFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
       if (targetFiles == null) {
         if (asJson) {
-          console.log(JSON.stringify({ ok: false, error: "git failed (not a repo?)", findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
+          console.log(JSON.stringify({ ok: false, engine: "node-regex-fallback", error: "git failed (not a repo?)", findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
         } else {
           console.error("secret-scan: git failed (not a repo?)");
         }
         return 2;
       }
     }
-    const result = scanFilesForSecrets(root, targetFiles);
+    const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
     if (asJson) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -1402,20 +1619,20 @@ function runSecretScan(root, { staged = false, files = null, asJson = false } = 
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
   if (gl.status === 0) {
     if (staged) {
-      console.log("gitleaks found; running staged pre-commit scan");
+      console.log("gitleaks found; running staged pre-commit scan (engine=gitleaks)");
       const r = spawnSync("gitleaks", ["git", "--pre-commit", "--staged", "--redact", "--no-banner"], { cwd: root, stdio: "inherit" });
       return r.status ?? 1;
     }
-    console.log("gitleaks found; running full dir scan (tree)");
+    console.log("gitleaks found; running full dir scan (tree, engine=gitleaks)");
     const r = spawnSync("gitleaks", ["dir", "--no-banner", "--redact", "."], { cwd: root, stdio: "inherit" });
     return r.status ?? 1;
   }
   console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
   const targetFiles = staged
     ? stagedFiles(root)
-    : walkFiles(root).map((f) => toPosix(relative(root, f)));
+    : walkFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
   if (targetFiles == null) { console.error("secret-scan: git failed (not a repo?)"); return 2; }
-  const result = scanFilesForSecrets(root, targetFiles);
+  const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
   if (result.findings.length > 0) {
     console.error(formatSecretReport(result));
     return 1;
@@ -1456,10 +1673,30 @@ function runAudit(args, defaultRoot) {
     console.error(`audit ERROR: ${domainOpt.error} Example: --domain robotics`);
     return 2;
   }
+  const severityOpt = resolveOptionWithError(args, "--severity");
+  if (severityOpt.error) {
+    console.error(`audit ERROR: ${severityOpt.error} Valid values: ${VALID_AUDIT_SEVERITIES.join(", ")}.`);
+    return 2;
+  }
+  if (severityOpt.present && !VALID_AUDIT_SEVERITIES.includes(severityOpt.value)) {
+    console.error(`audit ERROR: invalid --severity '${severityOpt.value}'. Valid values: ${VALID_AUDIT_SEVERITIES.join(", ")}.`);
+    return 2;
+  }
   const asJson = args.includes("--json");
   const strict = args.includes("--strict");
-  const result = auditProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
-  if (asJson) {
+  const summary = args.includes("--summary");
+  let result = auditProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
+  if (severityOpt.present) {
+    result = filterAuditResultBySeverity(result, severityOpt.value);
+  }
+  if (summary) {
+    const summarized = summarizeAuditResult(result, { sampleLimit: 10 });
+    if (asJson) {
+      console.log(JSON.stringify(summarized, null, 2));
+    } else {
+      console.log(formatAuditSummaryReport(summarized));
+    }
+  } else if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(formatAuditReport(result));
@@ -1963,18 +2200,24 @@ const HELP_TEXT = {
     "  ske preflight --root ./my-app --strict",
   ].join("\n"),
   "secret-scan": [
-    "Usage: ske secret-scan [root] [--root <dir>] [--staged] [--files <f1,f2>] [--json]",
+    "Usage: ske secret-scan [root] [--root <dir>] [--staged] [--files <f1,f2>] [--include-build] [--json]",
     "",
     "Examples:",
     "  ske secret-scan --root ./my-app",
     "  ske secret-scan --staged --json",
   ].join("\n"),
   audit: [
-    "Usage: ske audit [root] [--root <dir>] [--domain <profile>] [--strict] [--json]",
+    "Usage: ske audit [root] [--root <dir>] [--domain <profile>] [--severity <high|medium|info>] [--summary] [--strict] [--json]",
+    "",
+    "Options:",
+    "  --severity <level>  Minimum severity to include (high, medium, info)",
+    "  --summary           Emit compact counts and up to 10 sample items",
+    "  --strict            Exit 1 when high-severity findings exist",
     "",
     "Examples:",
     "  ske audit ./my-app",
-    "  ske audit --root ./my-app --strict --json",
+    "  ske audit ./my-app --summary --json",
+    "  ske audit --root ./my-app --severity medium --strict --json",
   ].join("\n"),
   scan: [
     "Usage: ske scan [root] [--root <dir>] [--full] [--json]",
@@ -2008,10 +2251,11 @@ const HELP_TEXT = {
     '  ske e2e ./my-app --cmd "npm test" --timeout 60000',
   ].join("\n"),
   capabilities: [
-    "Usage: ske capabilities [root] [--root <dir>] [--json]",
+    "Usage: ske capabilities [root] [--root <dir>] [--strict] [--json]",
     "",
     "Examples:",
     "  ske capabilities --json",
+    "  ske capabilities --strict",
   ].join("\n"),
   list: [
     "Usage: ske list [root] [--root <dir>] [--kind <skill-pack|project-profile|all>] [--category <cat>] [--installed] [--json]",
@@ -2055,10 +2299,11 @@ const HELP_TEXT = {
     "  ske ci ./my-app --cd vercel --force",
   ].join("\n"),
   detect: [
-    "Usage: ske detect [root] [--root <dir>]",
+    "Usage: ske detect [root] [--root <dir>] [--json]",
     "",
     "Examples:",
     "  ske detect ./my-app",
+    "  ske detect ./my-app --json",
   ].join("\n"),
   sync: [
     "Usage: ske sync [root] [--root <dir>] [--dry-run] [--force]",
@@ -2217,14 +2462,35 @@ function runContext(args, defaultRoot) {
 }
 
 function runCapabilities(args, defaultRoot) {
+  const strict = args.includes("--strict");
+  const asJson = args.includes("--json");
+  const manifestPath = join(defaultRoot, REGISTRY_PATH);
+  if (!existsSync(manifestPath) && !strict) {
+    const note = `Optional capability registry not configured. Create ${REGISTRY_PATH} only when maintaining custom registered skills under .agents/skills/.`;
+    if (asJson) {
+      console.log(JSON.stringify({
+        ok: true,
+        status: "not_configured",
+        manifestPresent: false,
+        schema: SCHEMA_PATH,
+        count: 0,
+        capabilities: [],
+        note,
+      }, null, 2));
+    } else {
+      console.log(`capabilities: N/A — no ${REGISTRY_PATH} manifest yet`);
+      console.log(`Note: ${note}`);
+    }
+    return 0;
+  }
   const result = loadRegistry(defaultRoot);
   if (!result.ok) {
     for (const err of result.errors) console.error(`ERROR: ${err}`);
     console.error(`capabilities FAILED: ${result.errors.length} error(s)`);
     return 1;
   }
-  if (args.includes("--json")) {
-    console.log(JSON.stringify({ schema: "docs/schemas/capability.schema.json", count: result.capabilities.length, capabilities: result.capabilities }, null, 2));
+  if (asJson) {
+    console.log(JSON.stringify({ schema: SCHEMA_PATH, count: result.capabilities.length, capabilities: result.capabilities }, null, 2));
   } else {
     console.log(formatCapabilitiesTable(result.capabilities));
     console.log(`\ncapabilities OK: ${result.capabilities.length} registered`);
@@ -2988,7 +3254,7 @@ function main(argv) {
   if (cmd === "detect") {
     const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`detect ERROR: ${rootRes.error}`); return 2; }
-    return runDetect(rootRes.root);
+    return runDetect(rootRes.root, { asJson: rest.includes("--json") });
   }
   if (cmd === "scan") {
     const rootRes = extractRootArg(rest, cwdRoot);
@@ -3047,10 +3313,11 @@ function main(argv) {
       staged: rest.includes("--staged"),
       files,
       asJson: rest.includes("--json"),
+      includeBuild: rest.includes("--include-build"),
     });
   }
   if (cmd === "audit") {
-    const rootRes = extractRootArg(rest, cwdRoot, ["--domain"]);
+    const rootRes = extractRootArg(rest, cwdRoot, ["--domain", "--severity"]);
     if (!rootRes.ok) { console.error(`audit ERROR: ${rootRes.error}`); return 2; }
     return runAudit(rest, rootRes.root);
   }

@@ -26,6 +26,26 @@ const EXCLUDED_DIR_PREFIXES = [
   "bin/",
 ];
 
+const BUILD_DIRS = new Set([
+  ".next",
+  "dist",
+  "build",
+  "target",
+  "coverage",
+  "out",
+  ".turbo",
+  ".nuxt",
+  ".svelte-kit",
+]);
+
+const NEXT_APP_CONVENTION_RE = /(?:^|\/)app\/(?:.+\/)?(?:page|layout|loading|error|global-error|not-found|template|default|route)\.(?:ts|tsx|js|jsx|mjs|cjs)$/i;
+const NEXT_PAGES_RE = /(?:^|\/)pages\/.+\.(?:ts|tsx|js|jsx)$/i;
+const NEXT_HOOK_FILE_RE = /(?:^|\/)(?:src\/)?(?:middleware|instrumentation)\.(?:ts|js|mjs|cjs)$/i;
+const NEST_ENTRY_RE = /\.(?:controller|module)\.ts$/i;
+
+export const VALID_AUDIT_SEVERITIES = Object.freeze(["high", "medium", "info"]);
+const SEVERITY_RANK = Object.freeze({ high: 3, medium: 2, info: 1 });
+
 const EXCLUDED_CONFIG_FILES = new Set([
   "ske.config.json",
   "opencode.json",
@@ -58,6 +78,34 @@ const MARKER_RE = new RegExp(`\\b(FIX` + `ME|HA` + `CK|XX` + `X)\\b`);
 
 const ENV_FALLBACK_RE = /\b(?:process\.env\.|import\.meta\.env\.|os\.environ|os\.getenv|ENV\[)/;
 const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*|#|--)/;
+const LOOPBACK_GUARD_HELPER_RE = /\b(?:isInternalHost|isLocalHost|isLoopback|isLocalHostname|isAllowedHost|isPrivateHost|allowedHosts?|INTERNAL_HOSTS?|LOCAL_HOSTS?)\b/i;
+const LOOPBACK_NEGATED_INCLUDES_RE = new RegExp(`!\\s*[A-Za-z0-9_.?]+\\.includes\\(\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*\\)`);
+const LOOPBACK_COMPARISON_RE = new RegExp(`(?:[!=]==?\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']|["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*[!=]==?)`);
+const LOOPBACK_SUFFIX_CHECK_RE = new RegExp(`\\.endsWith\\(\\s*["']\\.?local` + `host["']\\s*\\)`);
+const LOOPBACK_ACTIVE_URL_RE = new RegExp(`https?:\\/\\/(?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)(?::\\d+)?\\b`, "i");
+
+function isBuildArtifactPath(rel) {
+  return rel.split("/").some((part) => BUILD_DIRS.has(part));
+}
+
+function isFrameworkEntryPoint(rel) {
+  return (
+    NEXT_APP_CONVENTION_RE.test(rel) ||
+    NEXT_PAGES_RE.test(rel) ||
+    NEXT_HOOK_FILE_RE.test(rel) ||
+    NEST_ENTRY_RE.test(rel)
+  );
+}
+
+function isDefensiveLoopbackGuard(line) {
+  if (LOOPBACK_ACTIVE_URL_RE.test(line)) return false;
+  return (
+    LOOPBACK_GUARD_HELPER_RE.test(line) ||
+    LOOPBACK_NEGATED_INCLUDES_RE.test(line) ||
+    LOOPBACK_COMPARISON_RE.test(line) ||
+    LOOPBACK_SUFFIX_CHECK_RE.test(line)
+  );
+}
 
 function compareStrings(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -68,6 +116,7 @@ function normalizeRel(filePath) {
 }
 
 function isDocOrMetaPath(rel) {
+  if (isBuildArtifactPath(rel)) return true;
   const ext = extname(rel).toLowerCase();
   if (DOC_EXTS.has(ext)) return true;
   if (EXCLUDED_CONFIG_FILES.has(basename(rel))) return true;
@@ -81,6 +130,7 @@ function isOrphanExcluded(rel, declaredEntries) {
   if (isDocOrMetaPath(rel)) return true;
   if (declaredEntries.has(rel)) return true;
   if (rel === "scripts/ske.mjs") return true;
+  if (isFrameworkEntryPoint(rel)) return true;
   const stem = posix.basename(rel, posix.extname(rel)).toLowerCase();
   if (ENTRY_STEMS.has(stem)) return true;
   if (getAdapterForFile(rel).name === "generic") return true;
@@ -172,7 +222,7 @@ function scanFileForTraps(root, rel) {
       }
 
       const loopbackMatch = line.match(LOOPBACK_RE);
-      if (loopbackMatch && !ENV_FALLBACK_RE.test(line)) {
+      if (loopbackMatch && !ENV_FALLBACK_RE.test(line) && !isDefensiveLoopbackGuard(line)) {
         findings.push({
           kind: "hardcoded_loopback",
           severity: "medium",
@@ -317,6 +367,109 @@ export function auditProject(root, { domainProfile = null } = {}) {
     recommendedTools,
     ...roboticsMeta,
   };
+}
+
+export function filterAuditResultBySeverity(result, minSeverity) {
+  if (!minSeverity || !(minSeverity in SEVERITY_RANK)) return result;
+  const threshold = SEVERITY_RANK[minSeverity];
+  const filteredFindings = (result.findings ?? []).filter((f) => (SEVERITY_RANK[f.severity] ?? 0) >= threshold);
+  const filteredOrphans = threshold <= SEVERITY_RANK.info ? (result.orphanCandidates ?? []) : [];
+  const bySeverity = { high: 0, medium: 0, info: 0 };
+  for (const f of filteredFindings) {
+    if (f.severity in bySeverity) bySeverity[f.severity] += 1;
+  }
+  bySeverity.info += filteredOrphans.length;
+
+  return {
+    ...result,
+    minSeverity,
+    hasHighSeverity: bySeverity.high > 0,
+    summary: {
+      ...result.summary,
+      orphanCandidates: filteredOrphans.length,
+      trapFindings: filteredFindings.length,
+      high: bySeverity.high,
+      medium: bySeverity.medium,
+      info: bySeverity.info,
+    },
+    orphanCandidates: filteredOrphans,
+    findings: filteredFindings,
+  };
+}
+
+export function summarizeAuditResult(result, { sampleLimit = 10 } = {}) {
+  const byKind = {};
+  for (const f of result.findings ?? []) {
+    byKind[f.kind] = (byKind[f.kind] ?? 0) + 1;
+  }
+  if ((result.orphanCandidates?.length ?? 0) > 0) {
+    byKind.orphan_candidate = result.orphanCandidates.length;
+  }
+  const sampleFindings = (result.findings ?? []).slice(0, sampleLimit);
+  const remainingOrphanSlots = Math.max(0, sampleLimit - sampleFindings.length);
+  const sampleOrphans = (result.orphanCandidates ?? []).slice(0, remainingOrphanSlots);
+
+  return {
+    ok: result.ok,
+    root: result.root,
+    scanned: result.scanned,
+    mode: "summary",
+    ...(result.minSeverity ? { minSeverity: result.minSeverity } : {}),
+    hasHighSeverity: result.hasHighSeverity,
+    summary: {
+      ...result.summary,
+      byKind,
+    },
+    sampleFindings,
+    sampleOrphans,
+    truncated: {
+      findings: Math.max(0, (result.findings?.length ?? 0) - sampleFindings.length),
+      orphanCandidates: Math.max(0, (result.orphanCandidates?.length ?? 0) - sampleOrphans.length),
+    },
+    recommendedTools: result.recommendedTools ?? [],
+    ...(result.domainProfile ? { domainProfile: result.domainProfile, robotics: result.robotics } : {}),
+  };
+}
+
+export function formatAuditSummaryReport(summaryResult) {
+  const s = summaryResult.summary;
+  const lines = [];
+  const sevTag = summaryResult.minSeverity ? ` minSeverity=${summaryResult.minSeverity}` : "";
+  lines.push(`audit (summary): files=${s.filesIndexed} orphans=${s.orphanCandidates} (candidate) traps=${s.trapFindings} (high=${s.high}, medium=${s.medium}, info=${s.info})${sevTag}${summaryResult.scanned ? " (auto-scanned)" : ""}`);
+
+  const kindEntries = Object.entries(s.byKind ?? {}).sort(([a], [b]) => compareStrings(a, b));
+  if (kindEntries.length > 0) {
+    lines.push(`categories: ${kindEntries.map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  }
+
+  if (summaryResult.sampleFindings.length > 0) {
+    lines.push("");
+    lines.push(`Sample trap findings (showing ${summaryResult.sampleFindings.length} of ${s.trapFindings}):`);
+    for (const f of summaryResult.sampleFindings) {
+      lines.push(`  - [${f.severity.toUpperCase()}] ${f.file}:${f.line} (${f.kind}) ${f.message}`);
+    }
+    if (summaryResult.truncated.findings > 0) {
+      lines.push(`  ... (${summaryResult.truncated.findings} more finding(s) omitted; run without --summary for full list)`);
+    }
+  }
+
+  if (summaryResult.sampleOrphans.length > 0) {
+    lines.push("");
+    lines.push(`Sample orphan candidates (showing ${summaryResult.sampleOrphans.length} of ${s.orphanCandidates}):`);
+    for (const c of summaryResult.sampleOrphans) {
+      lines.push(`  - [candidate] ${c.file}`);
+    }
+    if (summaryResult.truncated.orphanCandidates > 0) {
+      lines.push(`  ... (${summaryResult.truncated.orphanCandidates} more orphan candidate(s) omitted; run without --summary for full list)`);
+    }
+  }
+
+  if ((summaryResult.recommendedTools?.length ?? 0) > 0) {
+    lines.push("");
+    lines.push(`Recommended native tools: ${summaryResult.recommendedTools.map((t) => t.tool).join(", ")}`);
+  }
+
+  return lines.join("\n");
 }
 
 export function formatAuditReport(result) {
