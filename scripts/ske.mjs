@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
 import { scanProject } from "./intel/store.mjs";
-import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
+import { estimateTokens, formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
 import {
@@ -22,7 +22,7 @@ import {
 } from "./intel/audit.mjs";
 import { formatCapabilitiesTable, loadRegistry, REGISTRY_PATH, SCHEMA_PATH } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
-import { formatSecretReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
+import { formatSecretReport, parseGitleaksJsonReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
@@ -531,7 +531,7 @@ function testBudget(root, errs) {
   }
   let total = 0;
   for (const [rel, t] of files) {
-    const tok = Math.round(t.length / 4);
+    const tok = estimateTokens(t);
     const lines = t.trimEnd().split(/\r?\n/).length;
     total += tok;
     console.log(`budget: ${rel} ${lines} lines, ~${tok} tokens`);
@@ -1315,7 +1315,7 @@ function computeProjectTokenBudget(root, maxTokens = DEFAULT_BUDGET.alwaysLoaded
   for (const rel of ALWAYS_LOADED) {
     const text = readText(root, rel);
     if (text == null) continue;
-    const tokens = Math.round(text.length / 4);
+    const tokens = estimateTokens(text);
     const lines = text.trimEnd().split(/\r?\n/).length;
     coreTotal += tokens;
     coreFiles.push({ file: rel, lines, tokens });
@@ -1325,7 +1325,7 @@ function computeProjectTokenBudget(root, maxTokens = DEFAULT_BUDGET.alwaysLoaded
   for (const rel of PROJECT_COMPANION_FILES) {
     const text = readText(root, rel);
     if (text == null) continue;
-    const tokens = Math.round(text.length / 4);
+    const tokens = estimateTokens(text);
     const lines = text.trimEnd().split(/\r?\n/).length;
     companionTotal += tokens;
     companionFiles.push({ file: rel, lines, tokens });
@@ -1512,7 +1512,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
       console.log = origLog;
       if (errs.list.length > 0) {
         if (asJson) {
-          console.log(JSON.stringify({ ok: false, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list, warnings, budget }, null, 2));
+          console.log(JSON.stringify({ ok: false, schemaVersion: 1, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: errs.list, warnings, budget }, null, 2));
         } else {
           for (const e of errs.list) console.log(`ERROR: ${e}`);
           console.log(`Fix: re-run 'ske init "${root}" --preset ${preset}' to restore missing starter files (existing files are preserved).`);
@@ -1521,7 +1521,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
         return 1;
       }
       if (asJson) {
-        console.log(JSON.stringify({ ok: true, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [], warnings, budget }, null, 2));
+        console.log(JSON.stringify({ ok: true, schemaVersion: 1, mode: effectiveMode, preset, root, checksPassed: errs.count, errors: [], warnings, budget }, null, 2));
       } else {
         console.log(`SKE check OK: ${errs.count} checks passed${warnings.length ? ` (${warnings.length} warning(s))` : ""}`);
       }
@@ -1558,7 +1558,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
   }
   if (errs.list.length > 0) {
     if (asJson) {
-      console.log(JSON.stringify({ ok: false, mode: effectiveMode, root, checksPassed: errs.count, errors: errs.list }, null, 2));
+      console.log(JSON.stringify({ ok: false, schemaVersion: 1, mode: effectiveMode, root, checksPassed: errs.count, errors: errs.list, warnings }, null, 2));
     } else {
       for (const e of errs.list) console.log(`ERROR: ${e}`);
       console.log(`SKE check FAILED: ${errs.list.length} error(s)`);
@@ -1566,7 +1566,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     return 1;
   }
   if (asJson) {
-    console.log(JSON.stringify({ ok: true, mode: effectiveMode, root, checksPassed: errs.count, errors: [] }, null, 2));
+    console.log(JSON.stringify({ ok: true, schemaVersion: 1, mode: effectiveMode, root, checksPassed: errs.count, errors: [], warnings }, null, 2));
   } else {
     console.log(`SKE check OK: ${errs.count} checks passed`);
   }
@@ -1590,9 +1590,50 @@ function stagedFiles(root) {
   return r.stdout.split(/\r?\n/).filter(Boolean);
 }
 
+function runGitleaksJson(root, { staged = false } = {}) {
+  const args = staged
+    ? ["git", "--pre-commit", "--staged", "--redact", "--no-banner", "--report-format", "json", "--report-path", "-"]
+    : ["dir", "--no-banner", "--redact", "--report-format", "json", "--report-path", "-", "."];
+  const r = spawnSync("gitleaks", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (r.status !== 0 && r.status !== 1) return { available: false, error: (r.stderr || "").trim() || `exit ${r.status}` };
+  const findings = parseGitleaksJsonReport((r.stdout ?? "").trim() || "[]");
+  if (findings === null) return { available: false, error: "invalid gitleaks JSON output" };
+  return {
+    available: true,
+    ok: findings.length === 0 && r.status === 0,
+    schemaVersion: 1,
+    engine: "gitleaks",
+    findings,
+    warnings: [],
+    errors: [],
+  };
+}
+
 function runSecretScan(root, { staged = false, files = null, asJson = false, includeBuild = false } = {}) {
   const scanSkipDirs = getSecretScanSkipDirs(includeBuild);
+  const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
+  const hasGitleaks = gl.status === 0;
+  let fallbackReason = null;
+
   if (Array.isArray(files) || asJson) {
+    if (asJson && !Array.isArray(files) && hasGitleaks) {
+      const glRes = runGitleaksJson(root, { staged });
+      if (glRes.available) {
+        const { available: _drop, ...payload } = glRes;
+        console.log(JSON.stringify(payload, null, 2));
+        return payload.ok ? 0 : 1;
+      }
+      fallbackReason = `gitleaks JSON mode failed (${glRes.error})`;
+    } else if (Array.isArray(files) && hasGitleaks) {
+      fallbackReason = "explicit file list uses node-regex-fallback";
+    } else if (!hasGitleaks) {
+      fallbackReason = "gitleaks not installed";
+    }
+
     let targetFiles = files;
     if (!targetFiles) {
       targetFiles = staged
@@ -1600,7 +1641,7 @@ function runSecretScan(root, { staged = false, files = null, asJson = false, inc
         : walkFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
       if (targetFiles == null) {
         if (asJson) {
-          console.log(JSON.stringify({ ok: false, engine: "node-regex-fallback", error: "git failed (not a repo?)", findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
+          console.log(JSON.stringify({ ok: false, schemaVersion: 1, engine: "node-regex-fallback", error: "git failed (not a repo?)", warnings: fallbackReason ? [fallbackReason] : [], errors: ["git failed (not a repo?)"], findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
         } else {
           console.error("secret-scan: git failed (not a repo?)");
         }
@@ -1608,16 +1649,31 @@ function runSecretScan(root, { staged = false, files = null, asJson = false, inc
       }
     }
     const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
+    const warnings = [];
+    if (fallbackReason) {
+      const msg = `WARNING: ${fallbackReason}; using Node regex fallback (fewer rules).`;
+      warnings.push(msg);
+      console.warn(msg);
+    }
+    if ((result.skippedOversizedCount ?? 0) > 0) {
+      warnings.push(`Skipped ${result.skippedOversizedCount} oversized file(s) > 524288 bytes.`);
+    }
+    const jsonPayload = {
+      schemaVersion: 1,
+      ...result,
+      ...(fallbackReason ? { fallbackReason } : {}),
+      warnings,
+      errors: [],
+    };
     if (asJson) {
-      console.log(JSON.stringify(result, null, 2));
+      console.log(JSON.stringify(jsonPayload, null, 2));
     } else {
       console.log(formatSecretReport(result));
     }
     return result.ok ? 0 : 1;
   }
 
-  const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
-  if (gl.status === 0) {
+  if (hasGitleaks) {
     if (staged) {
       console.log("gitleaks found; running staged pre-commit scan (engine=gitleaks)");
       const r = spawnSync("gitleaks", ["git", "--pre-commit", "--staged", "--redact", "--no-banner"], { cwd: root, stdio: "inherit" });
@@ -2072,13 +2128,15 @@ const HELP_TEXT = {
     "  --version, -v  Print SKE tooling version from package.json",
     "  --help, -h     Show help text",
     "",
-    "Commands:",
+    "Core Commands (start here):",
     "  init          Initialize SKE starter files in a target project",
     "  next          Inspect project state and report exact phase, blockers, and next commands",
+    "  check         Validate a full SKE template repo or initialized project",
+    "",
+    "Advanced Commands:",
     "  docs          Manage 4 core + 4 conditional user-owned project docs (init/status/check)",
     "  review        Generate a read-only, reproducible review bundle from git diff",
     "  task          Single-host multi-agent task isolation (leases, worktrees, serial integration)",
-    "  check         Validate a full SKE template repo or initialized project",
     "  guard         Enforce TaskPacket scope, branch protection, and risk tiers",
     "  preflight     Validate .handoff/DISCOVERY.md HIGH-impact blocking rules",
     "  secret-scan   Scan files for hardcoded secrets (gitleaks or Node fallback)",
@@ -2474,11 +2532,14 @@ function runCapabilities(args, defaultRoot) {
     if (asJson) {
       console.log(JSON.stringify({
         ok: true,
+        schemaVersion: 1,
         status: "not_configured",
         manifestPresent: false,
         schema: SCHEMA_PATH,
         count: 0,
         capabilities: [],
+        warnings: [],
+        errors: [],
         note,
       }, null, 2));
     } else {
@@ -2494,7 +2555,7 @@ function runCapabilities(args, defaultRoot) {
     return 1;
   }
   if (asJson) {
-    console.log(JSON.stringify({ schema: SCHEMA_PATH, count: result.capabilities.length, capabilities: result.capabilities }, null, 2));
+    console.log(JSON.stringify({ ok: true, schemaVersion: 1, schema: SCHEMA_PATH, count: result.capabilities.length, capabilities: result.capabilities, warnings: [], errors: [] }, null, 2));
   } else {
     console.log(formatCapabilitiesTable(result.capabilities));
     console.log(`\ncapabilities OK: ${result.capabilities.length} registered`);

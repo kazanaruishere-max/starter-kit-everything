@@ -9,6 +9,7 @@ import { detectLanguage, isTestFile, isTextFile } from "./files.mjs";
 import { getAdapterForFile } from "./adapters/index.mjs";
 
 const EXTRACTOR = `ske-intel-scanner@${readPackageVersion()}`;
+export const SCANNER_EXTRACTOR = EXTRACTOR;
 
 const KNOWN_FRAMEWORKS = new Set([
   "react", "next", "vue", "nuxt", "svelte", "angular", "astro",

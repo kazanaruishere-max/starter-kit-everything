@@ -76,7 +76,7 @@ function compareStrings(a, b) {
 }
 
 export function estimateTokens(text) {
-  return Math.ceil(text.length / 4);
+  return Math.round(String(text ?? "").length / 4);
 }
 
 export function splitIdentifierTokens(text) {

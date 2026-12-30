@@ -15,7 +15,7 @@ import {
   hashFile,
   listRepoFiles,
 } from "./files.mjs";
-import { buildRepoSummaryFacts, scanFile } from "./scanner.mjs";
+import { buildRepoSummaryFacts, SCANNER_EXTRACTOR, scanFile } from "./scanner.mjs";
 
 export const SKE_PATHS = Object.freeze({
   project: ".ske/state/project.json",
@@ -122,50 +122,56 @@ export function scanProject(root, { full = false, extractedAt = new Date().toISO
     !Array.isArray(prevIndex.files);
 
   if (!full && hasValidPrevIndex && prevFacts) {
-    let candidates;
-    if (git.isRepo) {
-      const diffResult = getGitChangedFiles(root, prevIndex.headCommit, { currentCommit: git.commit });
-      if (diffResult.fallbackFull) {
-        fallbackReason = diffResult.reason;
+    if (!prevIndex.extractor || prevIndex.extractor !== SCANNER_EXTRACTOR) {
+      fallbackReason = prevIndex.extractor
+        ? `extractor changed (${prevIndex.extractor} -> ${SCANNER_EXTRACTOR})`
+        : `missing extractor metadata (expected ${SCANNER_EXTRACTOR})`;
+    } else {
+      let candidates;
+      if (git.isRepo) {
+        const diffResult = getGitChangedFiles(root, prevIndex.headCommit, { currentCommit: git.commit });
+        if (diffResult.fallbackFull) {
+          fallbackReason = diffResult.reason;
+        } else {
+          mode = "incremental";
+          candidates = new Set(diffResult.changedFiles);
+        }
       } else {
         mode = "incremental";
-        candidates = new Set(diffResult.changedFiles);
-      }
-    } else {
-      mode = "incremental";
-      candidates = new Set(currentFiles);
-    }
-
-    if (mode === "incremental") {
-      // Catch any added/removed files not listed by git diff (e.g. ignored changes).
-      for (const rel of currentFiles) {
-        if (!(rel in prevIndex.files)) candidates.add(rel);
-      }
-      for (const rel of Object.keys(prevIndex.files)) {
-        if (!currentSet.has(rel)) candidates.add(rel);
+        candidates = new Set(currentFiles);
       }
 
-      Object.assign(nextFiles, prevIndex.files);
-      for (const rel of [...candidates].sort(compareStrings)) {
-        if (!currentSet.has(rel)) {
-          delete nextFiles[rel];
-          invalidatedFiles.add(rel);
-          continue;
+      if (mode === "incremental") {
+        // Catch any added/removed files not listed by git diff (e.g. ignored changes).
+        for (const rel of currentFiles) {
+          if (!(rel in prevIndex.files)) candidates.add(rel);
         }
-        const { sha256, size } = hashFile(join(root, rel), rel);
-        const prev = prevIndex.files[rel];
-        if (!prev || prev.sha256 !== sha256) {
-          nextFiles[rel] = { sha256, size, language: detectLanguage(rel) };
-          rescanFiles.push(rel);
-          invalidatedFiles.add(rel);
+        for (const rel of Object.keys(prevIndex.files)) {
+          if (!currentSet.has(rel)) candidates.add(rel);
         }
-      }
 
-      for (const f of prevFacts) {
-        if (REPO_LEVEL_TYPES.has(f.type)) continue;
-        const fp = f.provenance?.filePath;
-        if (fp && invalidatedFiles.has(fp)) continue;
-        keptFacts.push(f);
+        Object.assign(nextFiles, prevIndex.files);
+        for (const rel of [...candidates].sort(compareStrings)) {
+          if (!currentSet.has(rel)) {
+            delete nextFiles[rel];
+            invalidatedFiles.add(rel);
+            continue;
+          }
+          const { sha256, size } = hashFile(join(root, rel), rel);
+          const prev = prevIndex.files[rel];
+          if (!prev || prev.sha256 !== sha256) {
+            nextFiles[rel] = { sha256, size, language: detectLanguage(rel) };
+            rescanFiles.push(rel);
+            invalidatedFiles.add(rel);
+          }
+        }
+
+        for (const f of prevFacts) {
+          if (REPO_LEVEL_TYPES.has(f.type)) continue;
+          const fp = f.provenance?.filePath;
+          if (fp && invalidatedFiles.has(fp)) continue;
+          keptFacts.push(f);
+        }
       }
     }
   }
@@ -190,6 +196,7 @@ export function scanProject(root, { full = false, extractedAt = new Date().toISO
 
   const indexDoc = {
     schemaVersion: 1,
+    extractor: SCANNER_EXTRACTOR,
     headCommit: git.commit,
     branch: git.branch,
     fileCount: Object.keys(sortedFiles).length,
@@ -199,6 +206,7 @@ export function scanProject(root, { full = false, extractedAt = new Date().toISO
 
   const projectDoc = {
     schemaVersion: 1,
+    extractor: SCANNER_EXTRACTOR,
     headCommit: git.commit,
     branch: git.branch,
     isGitRepo: git.isRepo,
