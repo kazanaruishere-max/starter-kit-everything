@@ -21,8 +21,21 @@ export const SECRET_SCAN_BUILD_DIRS = new Set([
   ".svelte-kit",
 ]);
 
-const PLACEHOLDER_RE = /(?:example|sample|placeholder|dummy|changeme|your_)/i;
-const TEMPLATE_WRAPPER_RE = /(?:<[^>]+>|\$\{[^}]+\})/;
+const PLACEHOLDER_MARKER_RE = /^(?:example|sample|placeholder|dummy|changeme|replace|your|redacted|masked|todo|tbd|xxx)$/i;
+const PLACEHOLDER_VOCAB = new Set([
+  "example", "sample", "placeholder", "dummy", "changeme", "change", "me",
+  "replace", "your", "actual", "api", "key", "secret", "token", "password",
+  "passwd", "pwd", "value", "val", "here", "for", "the", "with", "this",
+  "real", "my", "app", "test", "tests", "doc", "docs", "demo", "mock",
+  "fake", "dev", "local", "before", "deploy", "deploying", "only", "env",
+  "var", "name", "id", "cred", "credential", "auth", "bearer", "access",
+  "client", "private", "public", "set", "insert", "put", "enter", "fill",
+  "todo", "tbd", "xxx", "redacted", "masked", "none", "null", "empty",
+  "string", "str", "foo", "bar", "baz", "abc",
+]);
+const PLACEHOLDER_RE = new RegExp(`^(?:${[...PLACEHOLDER_VOCAB].join("|")})$`, "i");
+const SHORT_DIGITS_RE = /^\d{1,3}$/;
+const TEMPLATE_WRAPPER_RE = /^(?:<[^<>\r\n]+>|\$\{[^{}\r\n]+\})$/;
 const SQL_DELETE_WHERE_RE = /^\s*DELETE\s+FROM\b(?![^;]*(?:--|\/\*))[^;]*\bWHERE\b(?![^;]*(?:--|\/\*))[^;]*$/i;
 const SQL_PARAM_VALUE_RE = /^(?:\?|\$\d+|:[A-Za-z_][A-Za-z0-9_]*|@[A-Za-z_][A-Za-z0-9_]*|%\([A-Za-z_][A-Za-z0-9_]*\)s)$/;
 const MAX_OVERSIZED_REPORT = 20;
@@ -70,9 +83,12 @@ export function maskSecret(value) {
 export function isPlaceholderSecret(value) {
   const s = String(value ?? "").trim();
   if (!s) return true;
-  if (PLACEHOLDER_RE.test(s)) return true;
   if (TEMPLATE_WRAPPER_RE.test(s)) return true;
-  return false;
+  const parts = s.split(/[_.\-:/\s]+/).filter(Boolean);
+  if (parts.length === 0) return true;
+  const hasMarker = parts.some((p) => PLACEHOLDER_MARKER_RE.test(p));
+  if (!hasMarker) return false;
+  return parts.every((p) => PLACEHOLDER_RE.test(p) || SHORT_DIGITS_RE.test(p));
 }
 
 export function scanContentForSecrets(content, relPath = "<memory>") {
