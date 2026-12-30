@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "high-assurance-polyglot",
+  "kind": "project-profile",
+  "description": "Lazy-load checklist for safety-critical multi-language and local ML/quant systems (deterministic runtime vs offline LLM, kill switches, OOS validation, lineage, FFI/ONNX contract parity).",
+  "targetFiles": [
+    {
+      "path": "docs/profiles/high-assurance-polyglot.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/project-profiles/high-assurance-polyglot/PROFILE.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/project-profiles.json"]
+  }
+}

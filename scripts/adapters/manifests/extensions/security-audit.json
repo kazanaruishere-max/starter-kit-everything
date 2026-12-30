@@ -3,6 +3,18 @@
   "id": "security-audit",
   "version": "1.0.0",
   "type": "skill-pack",
+  "sourceUrl": "https://github.com/cloudflare/security-audit-skill",
+  "pinnedCommit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+  "integrity": null,
+  "license": "MIT",
+  "attributionRequired": null,
+  "loadMode": "reference-only",
+  "costTier": "heavy-paid-audit",
+  "runtimeWarning": "Multi-phase external audit is heavy (~$17-51 per medium repo, ~1-2.5 hours); static read is not runtime proof. Use on-demand pre-release, not per PR.",
+  "externalDependencies": [],
+  "trustLevel": "external-unverified",
+  "precedence": "ske-core-wins",
+  "conflictsWithCore": [],
   "requires": [],
   "conflictsWith": []
 }

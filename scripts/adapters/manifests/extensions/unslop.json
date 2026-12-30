@@ -3,6 +3,18 @@
   "id": "unslop",
   "version": "1.0.0",
   "type": "skill-pack",
+  "sourceUrl": "https://github.com/heydamir/unslop",
+  "pinnedCommit": "86c7e48a902b3ebab404a79489efdf16ae068773",
+  "integrity": null,
+  "license": "CC-BY-4.0",
+  "attributionRequired": "Damir Sokolovsky (@heydamir) — https://github.com/heydamir/unslop",
+  "loadMode": "lazy-load",
+  "costTier": "light",
+  "runtimeWarning": "Basic frontend discipline only; optional visual/video workflows in the upstream repo require extra tools or APIs.",
+  "externalDependencies": ["playwright", "chromium", "ffmpeg", "image-gen-api (optional)"],
+  "trustLevel": "external-unverified",
+  "precedence": "ske-core-wins",
+  "conflictsWithCore": [],
   "requires": [],
   "conflictsWith": []
 }

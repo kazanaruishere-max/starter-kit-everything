@@ -38,10 +38,10 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("all 8 project-profile manifests, templates, provenance, and CI templates are valid", () => {
+test("all 10 project-profile manifests, templates, provenance, and CI templates are valid", () => {
   const validation = validateProjectProfileCatalog(REPO_ROOT);
   assert.equal(validation.ok, true, validation.errors.join("\n"));
-  assert.equal(validation.count, 8);
+  assert.equal(validation.count, 10);
 
   const cat = loadProjectProfileCatalog(REPO_ROOT);
   assert.equal(cat.ok, true);
@@ -54,7 +54,9 @@ test("all 8 project-profile manifests, templates, provenance, and CI templates a
       "deploy-github-pages",
       "deploy-netlify",
       "deploy-vercel",
+      "high-assurance-polyglot",
       "mobile-app",
+      "saas-data-backend",
       "web-app",
     ],
   );
@@ -83,9 +85,9 @@ test("ske list --kind project-profile and add/remove work in local and team mode
     const listRes = runSke(["list", localDir, "--kind", "project-profile", "--json"], localDir);
     assert.equal(listRes.status, 0, listRes.stderr);
     const listJson = JSON.parse(listRes.stdout);
-    assert.equal(listJson.total, 8);
+    assert.equal(listJson.total, 10);
     assert.equal(listJson.packs.length, 0);
-    assert.equal(listJson.profiles.length, 8);
+    assert.equal(listJson.profiles.length, 10);
 
     const badKind = runSke(["list", localDir, "--kind", "bogus"], localDir);
     assert.equal(badKind.status, 2);

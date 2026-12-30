@@ -130,6 +130,38 @@
       "templateRef": "templates/project-profiles/backend-api/PROFILE.md",
       "targetPath": "docs/profiles/backend-api.md",
       "localTargetPath": ".ske/profiles/backend-api/PROFILE.md"
+    },
+    {
+      "id": "saas-data-backend",
+      "version": "1.0.0",
+      "kind": "project-profile",
+      "category": "domain",
+      "summary": "Production CRM, ORM, webapp, SaaS, and XaaS checklist covering multi-tenancy/RLS, RBAC, expand-and-contract migrations, webhook idempotency, billing lifecycle, and observability.",
+      "installMode": "external-guide",
+      "recommendedProfiles": ["standard"],
+      "conflictsWith": [],
+      "verificationStatus": "first-party-curated",
+      "sourceUrl": null,
+      "manifestRef": "scripts/adapters/manifests/profiles/saas-data-backend.json",
+      "templateRef": "templates/project-profiles/saas-data-backend/PROFILE.md",
+      "targetPath": "docs/profiles/saas-data-backend.md",
+      "localTargetPath": ".ske/profiles/saas-data-backend/PROFILE.md"
+    },
+    {
+      "id": "high-assurance-polyglot",
+      "version": "1.0.0",
+      "kind": "project-profile",
+      "category": "domain",
+      "summary": "High-assurance multi-language and ML/quant checklist covering deterministic runtime vs offline LLM, kill switches, OOS validation, data/model lineage, and FFI/ONNX contract verification.",
+      "installMode": "external-guide",
+      "recommendedProfiles": ["standard", "robotics"],
+      "conflictsWith": [],
+      "verificationStatus": "first-party-curated",
+      "sourceUrl": null,
+      "manifestRef": "scripts/adapters/manifests/profiles/high-assurance-polyglot.json",
+      "templateRef": "templates/project-profiles/high-assurance-polyglot/PROFILE.md",
+      "targetPath": "docs/profiles/high-assurance-polyglot.md",
+      "localTargetPath": ".ske/profiles/high-assurance-polyglot/PROFILE.md"
     }
   ]
 }

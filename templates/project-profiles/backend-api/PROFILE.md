@@ -16,3 +16,4 @@ Lightweight, framework-agnostic checklist for HTTP, RPC, or worker-backed backen
 - [ ] Run integration and contract tests against real route/schema behavior in `VERIFY.md`.
 - [ ] Cover error paths, auth rejection, rate limits, and empty/boundary payloads.
 - [ ] Maintain a factual Mermaid **sequence / dataflow** diagram from `docs/project/diagram-template.md` in `docs/architecture/` or your stack ADR.
+- For multi-tenant CRM/ORM/SaaS/billing systems, pair with `ske add saas-data-backend`.

@@ -6,6 +6,13 @@ export const EXTENSION_SCHEMA_VERSION = 1;
 export const EXTENSION_TYPES = Object.freeze(["skill-pack", "project-profile"]);
 export const EXTENSION_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const EXTENSION_VERSION_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+export const PINNED_COMMIT_RE = /^[0-9a-f]{40}$/;
+export const INTEGRITY_SHA256_RE = /^sha256-[0-9a-f]{64}$/;
+export const EXTENSION_LOAD_MODES = Object.freeze(["lazy-load", "reference-only"]);
+export const EXTENSION_COST_TIERS = Object.freeze(["light", "medium", "heavy-paid-audit", "subagent-swarm"]);
+export const EXTENSION_TRUST_LEVELS = Object.freeze(["first-party", "external-pinned", "external-unverified"]);
+export const EXTENSION_PRECEDENCES = Object.freeze(["advisory", "ske-core-wins"]);
+const ATTRIBUTION_REQUIRED_LICENSES = new Set(["CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0"]);
 
 export const CONDITION_CODES = Object.freeze({
   CONFLICT: "CONFLICT",
@@ -21,6 +28,18 @@ const ALLOWED_MANIFEST_KEYS = new Set([
   "id",
   "version",
   "type",
+  "sourceUrl",
+  "pinnedCommit",
+  "integrity",
+  "license",
+  "attributionRequired",
+  "loadMode",
+  "costTier",
+  "runtimeWarning",
+  "externalDependencies",
+  "trustLevel",
+  "precedence",
+  "conflictsWithCore",
   "requires",
   "conflictsWith",
 ]);
@@ -202,6 +221,81 @@ export function satisfiesRange(versionStr, rangeStr) {
   return { ok: true, match, error: null };
 }
 
+function isValidHttpsSourceUrl(value) {
+  if (typeof value !== "string" || !value.startsWith("https://")) return false;
+  try {
+    const u = new URL(value);
+    if (u.protocol !== "https:") return false;
+    if (u.username || u.password) return false;
+    if (!u.hostname) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function validateExtensionSourceMetadata(obj, label = "manifest") {
+  const errors = [];
+  if (obj.sourceUrl !== undefined && obj.sourceUrl !== null) {
+    if (!isValidHttpsSourceUrl(obj.sourceUrl)) {
+      errors.push(`${label}.sourceUrl must be an https:// URL without embedded credentials (got ${JSON.stringify(obj.sourceUrl)})`);
+    }
+  }
+  if (obj.pinnedCommit !== undefined && obj.pinnedCommit !== null) {
+    if (typeof obj.pinnedCommit !== "string" || !PINNED_COMMIT_RE.test(obj.pinnedCommit)) {
+      errors.push(`${label}.pinnedCommit must be a 40-char lowercase hex commit SHA or null (got ${JSON.stringify(obj.pinnedCommit)})`);
+    }
+  }
+  if (obj.integrity !== undefined && obj.integrity !== null) {
+    if (typeof obj.integrity !== "string" || !INTEGRITY_SHA256_RE.test(obj.integrity)) {
+      errors.push(`${label}.integrity must match sha256-<64-hex> or null (got ${JSON.stringify(obj.integrity)})`);
+    }
+  }
+  if (obj.license !== undefined && obj.license !== null) {
+    if (typeof obj.license !== "string" || !obj.license.trim()) {
+      errors.push(`${label}.license must be a non-empty string or null`);
+    }
+  }
+  if (obj.attributionRequired !== undefined && obj.attributionRequired !== null) {
+    if (typeof obj.attributionRequired !== "string" || !obj.attributionRequired.trim()) {
+      errors.push(`${label}.attributionRequired must be a non-empty string or null`);
+    }
+  }
+  if (typeof obj.license === "string" && ATTRIBUTION_REQUIRED_LICENSES.has(obj.license.trim())) {
+    if (typeof obj.attributionRequired !== "string" || !obj.attributionRequired.trim()) {
+      errors.push(`${label}.attributionRequired is required when license is '${obj.license}'`);
+    }
+  }
+  if (obj.loadMode !== undefined && !EXTENSION_LOAD_MODES.includes(obj.loadMode)) {
+    errors.push(`${label}.loadMode must be one of [${EXTENSION_LOAD_MODES.join(", ")}] (got ${JSON.stringify(obj.loadMode)})`);
+  }
+  if (obj.costTier !== undefined && !EXTENSION_COST_TIERS.includes(obj.costTier)) {
+    errors.push(`${label}.costTier must be one of [${EXTENSION_COST_TIERS.join(", ")}] (got ${JSON.stringify(obj.costTier)})`);
+  }
+  if (obj.runtimeWarning !== undefined && obj.runtimeWarning !== null) {
+    if (typeof obj.runtimeWarning !== "string" || !obj.runtimeWarning.trim()) {
+      errors.push(`${label}.runtimeWarning must be a non-empty string or null`);
+    }
+  }
+  if (obj.externalDependencies !== undefined) {
+    if (!Array.isArray(obj.externalDependencies) || obj.externalDependencies.some((d) => typeof d !== "string" || !d.trim())) {
+      errors.push(`${label}.externalDependencies must be an array of non-empty strings`);
+    }
+  }
+  if (obj.trustLevel !== undefined && !EXTENSION_TRUST_LEVELS.includes(obj.trustLevel)) {
+    errors.push(`${label}.trustLevel must be one of [${EXTENSION_TRUST_LEVELS.join(", ")}] (got ${JSON.stringify(obj.trustLevel)})`);
+  }
+  if (obj.precedence !== undefined && !EXTENSION_PRECEDENCES.includes(obj.precedence)) {
+    errors.push(`${label}.precedence must be one of [${EXTENSION_PRECEDENCES.join(", ")}] (got ${JSON.stringify(obj.precedence)})`);
+  }
+  if (obj.conflictsWithCore !== undefined) {
+    if (!Array.isArray(obj.conflictsWithCore) || obj.conflictsWithCore.some((c) => typeof c !== "string" || !c.trim())) {
+      errors.push(`${label}.conflictsWithCore must be an array of non-empty strings`);
+    }
+  }
+  return errors;
+}
+
 /**
  * Validate an extension manifest strictly against docs/schemas/extension-manifest.schema.json.
  */
@@ -233,6 +327,8 @@ export function validateExtensionManifest(manifest, label = "manifest") {
   if (!EXTENSION_TYPES.includes(manifest.type)) {
     errors.push(`${label}.type must be one of [${EXTENSION_TYPES.join(", ")}] (got ${JSON.stringify(manifest.type)})`);
   }
+
+  errors.push(...validateExtensionSourceMetadata(manifest, label));
 
   if (manifest.requires !== undefined) {
     if (!Array.isArray(manifest.requires)) {
