@@ -1,0 +1,4 @@
+# Exact historical false-positive fingerprints from synthetic test literals in PR #69 (commit 2b33692).
+# The test chunks were split into low-entropy segments in the follow-up commit; keep scoped strictly to 2b33692.
+2b336929d3cc5b272d0aeaf378a2a5d28130b9c1:tests/fieldtest-stabilization.test.mjs:generic-api-key:116
+2b336929d3cc5b272d0aeaf378a2a5d28130b9c1:tests/fieldtest-stabilization.test.mjs:generic-api-key:117

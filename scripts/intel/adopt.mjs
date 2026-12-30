@@ -13,6 +13,7 @@ const MAX_MANIFEST_READ_BYTES = 64 * 1024;
 const ADOPT_SKIP_DIRS = new Set([
   ".git",
   ".ske",
+  ".opencode",
   "node_modules",
   ".venv",
   "venv",
@@ -369,10 +370,11 @@ function buildRecommendations(checks, summary, robotics, aiLlmAdvisory) {
   return recs;
 }
 
-export function adoptProject(root, { domainProfile = null } = {}) {
+export function adoptProject(root, { domainProfile = null, persist = false } = {}) {
   const absRoot = resolve(root);
-  const scanResult = scanProject(absRoot);
-  const snapshot = readSnapshot(absRoot);
+  const shouldPersist = Boolean(persist);
+  const scanResult = scanProject(absRoot, { persist: shouldPersist });
+  const snapshot = shouldPersist ? readSnapshot(absRoot) : scanResult.snapshot;
   const facts = snapshot?.facts ?? [];
   const project = scanResult.project;
   const knownFiles = Object.keys(snapshot?.index?.files ?? {}).filter((rel) => !isSkippedRelPath(rel));
@@ -389,7 +391,7 @@ export function adoptProject(root, { domainProfile = null } = {}) {
   )].sort(compareStrings);
 
   const manifests = facts
-    .filter((f) => f.type === "manifest")
+    .filter((f) => f.type === "manifest" && !isSkippedRelPath(f.provenance?.filePath ?? f.id))
     .map((f) => ({
       path: f.provenance?.filePath ?? f.id,
       ecosystem: f.value?.ecosystem ?? "unknown",
@@ -480,8 +482,8 @@ export function adoptProject(root, { domainProfile = null } = {}) {
   return {
     ok: true,
     root: absRoot,
-    readOnly: true,
-    cacheWritten: ".ske/",
+    readOnly: !shouldPersist,
+    cacheWritten: shouldPersist ? ".ske/" : null,
     scanMode: scanResult.stats.mode,
     readiness: { status, passed: passedChecks, total: totalChecks },
     summary,
@@ -496,7 +498,8 @@ export function adoptProject(root, { domainProfile = null } = {}) {
 export function formatAdoptReport(result) {
   const lines = [];
   lines.push(`adopt: readiness=${result.readiness.status} (${result.readiness.passed}/${result.readiness.total}) root=${result.root}`);
-  lines.push(`adopt: mode=read-only (cache written: ${result.cacheWritten}, scan=${result.scanMode})`);
+  const cacheNote = result.cacheWritten ? `cache written: ${result.cacheWritten}` : "no cache written";
+  lines.push(`adopt: mode=${result.readOnly ? "read-only" : "persist"} (${cacheNote}, scan=${result.scanMode})`);
   lines.push(`adopt: files=${result.summary.fileCount} facts=${result.summary.factCount} testFiles=${result.summary.testFileCount}`);
 
   lines.push("");

@@ -2,8 +2,8 @@
 // High-signal regex rules with mandatory masking so raw secret values are never emitted.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import { extname, resolve, sep } from "node:path";
 import { isWithinRoot } from "./fs-safe.mjs";
 import { isTestFile } from "./intel/files.mjs";
 
@@ -21,18 +21,32 @@ export const SECRET_SCAN_BUILD_DIRS = new Set([
   ".svelte-kit",
 ]);
 
-const PLACEHOLDER_MARKER_RE = /^(?:example|sample|placeholder|dummy|changeme|replace|your|redacted|masked|todo|tbd|xxx)$/i;
+const BINARY_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".tiff",
+  ".pdf", ".onnx", ".pt", ".pth", ".safetensors", ".npz", ".npy", ".bin",
+  ".exe", ".dll", ".so", ".dylib", ".wasm", ".class", ".pyc", ".o", ".a",
+  ".traineddata", ".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar",
+  ".sqlite", ".sqlite3", ".db", ".wal", ".shm", ".parquet", ".feather", ".arrow",
+  ".woff", ".woff2", ".ttf", ".otf", ".mp3", ".mp4", ".wav", ".avi", ".mov",
+]);
+const BINARY_HEAD_CHECK_BYTES = 8 * 1024;
+
+const PLACEHOLDER_MARKER_RE = /^(?:example|sample|placeholder|dummy|changeme|replace|your|redacted|masked|todo|tbd|x{3,})$/i;
 const PLACEHOLDER_VOCAB = new Set([
   "example", "sample", "placeholder", "dummy", "changeme", "change", "me",
   "replace", "your", "actual", "api", "key", "secret", "token", "password",
-  "passwd", "pwd", "value", "val", "here", "for", "the", "with", "this",
-  "real", "my", "app", "test", "tests", "doc", "docs", "demo", "mock",
-  "fake", "dev", "local", "before", "deploy", "deploying", "only", "env",
+  "passwd", "pwd", "pass", "passphrase", "value", "val", "here", "for", "the",
+  "with", "this", "real", "my", "app", "test", "tests", "doc", "docs", "demo",
+  "mock", "fake", "dev", "local", "before", "deploy", "deploying", "only", "env",
   "var", "name", "id", "cred", "credential", "auth", "bearer", "access",
   "client", "private", "public", "set", "insert", "put", "enter", "fill",
   "todo", "tbd", "xxx", "redacted", "masked", "none", "null", "empty",
   "string", "str", "foo", "bar", "baz", "abc",
+  "bot", "account", "webhook", "service", "project", "user", "username",
+  "signing", "session", "db", "database", "config", "goes", "paste",
+  "own", "from", "dashboard", "console", "portal", "provider", "copy",
 ]);
+const REPEATED_X_RE = /^x{3,}$/i;
 const PLACEHOLDER_RE = new RegExp(`^(?:${[...PLACEHOLDER_VOCAB].join("|")})$`, "i");
 const SHORT_DIGITS_RE = /^\d{1,3}$/;
 const TEMPLATE_WRAPPER_RE = /^(?:<[^<>\r\n]+>|\$\{[^{}\r\n]+\})$/;
@@ -86,9 +100,30 @@ export function isPlaceholderSecret(value) {
   if (TEMPLATE_WRAPPER_RE.test(s)) return true;
   const parts = s.split(/[_.\-:/\s]+/).filter(Boolean);
   if (parts.length === 0) return true;
-  const hasMarker = parts.some((p) => PLACEHOLDER_MARKER_RE.test(p));
+  const hasMarker =
+    parts.some((p) => PLACEHOLDER_MARKER_RE.test(p)) ||
+    parts.some((p, i) => /^change$/i.test(p) && /^me$/i.test(parts[i + 1] ?? ""));
   if (!hasMarker) return false;
-  return parts.every((p) => PLACEHOLDER_RE.test(p) || SHORT_DIGITS_RE.test(p));
+  return parts.every((p) => PLACEHOLDER_RE.test(p) || REPEATED_X_RE.test(p) || SHORT_DIGITS_RE.test(p));
+}
+
+function isBinaryHead(fullPath, relPath, fileSize) {
+  if (BINARY_EXTS.has(extname(relPath).toLowerCase())) return true;
+  if (fileSize <= 0) return false;
+  let fd;
+  try {
+    const len = Math.min(fileSize, BINARY_HEAD_CHECK_BYTES);
+    fd = openSync(fullPath, "r");
+    const buf = Buffer.alloc(len);
+    const bytesRead = readSync(fd, buf, 0, len, 0);
+    return buf.subarray(0, bytesRead).includes(0);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* ignore close error */ }
+    }
+  }
 }
 
 export function scanContentForSecrets(content, relPath = "<memory>") {
@@ -197,6 +232,7 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
   const skippedOversized = [];
   let scannedFiles = 0;
   let skippedFiles = 0;
+  let skippedBinaryCount = 0;
   const resolvedRoot = resolve(root);
   let realRoot = resolvedRoot;
   try {
@@ -222,11 +258,6 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
       skippedFiles++;
       continue;
     }
-    if (stat.size > MAX_SCAN_FILE_BYTES) {
-      skippedFiles++;
-      skippedOversized.push(toPosix(rel));
-      continue;
-    }
     let realFull;
     try {
       realFull = realpathSync(full);
@@ -238,6 +269,17 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
       skippedFiles++;
       continue;
     }
+    // Check binary signature before oversized limit so large binary assets are not reported as oversized text.
+    if (isBinaryHead(realFull, rel, stat.size)) {
+      skippedFiles++;
+      skippedBinaryCount++;
+      continue;
+    }
+    if (stat.size > MAX_SCAN_FILE_BYTES) {
+      skippedFiles++;
+      skippedOversized.push(toPosix(rel));
+      continue;
+    }
     let buf;
     try {
       buf = readFileSync(full);
@@ -247,6 +289,7 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
     }
     if (buf.includes(0)) {
       skippedFiles++;
+      skippedBinaryCount++;
       continue;
     }
     scannedFiles++;
@@ -262,6 +305,7 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
     findings: finalFindings,
     scannedFiles,
     skippedFiles,
+    skippedBinaryCount,
     skippedOversizedCount: oversizedCount,
     skippedOversized: skippedOversized.slice(0, MAX_OVERSIZED_REPORT),
   };
