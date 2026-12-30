@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+> Minor release `v0.4.0` (`package.json` `"version": "0.4.0"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Foundation hardening release consolidating PR #60–#64. Deterministic verification: `ske check` (`880` checks passed, always-loaded `~1149 / 2000` tokens).
+
+### Known Limitations
+- **Blind quality score & Wave 3 A/B test:** `quality_score` remains `PENDING` and the Wave 3 blind A/B test (`W2-GF-01-v2`) has not been run yet; empirical LLM output quality improvements over a bare agent cannot be claimed yet.
+- **Large-repo scan & external adoption:** Scan performance on a full ~6 GB working tree (with data/build/`venv` artifacts) and external user adoption remain unverified.
+- **External GitHub skill sources:** Root `LICENSE` files and repository contents of the 5 external GitHub skill sources have not been reviewed locally (`trustLevel: "external-unverified"`, `integrity: null`).
+- **Go non-main cross-package orphans:** Go non-main files linked across packages without a `main.go` or `*_test.go` in the same directory are still conservatively flagged as `orphan_candidate`.
+- **`gitleaks` fallback:** When `gitleaks` is not installed locally, `secret-scan` uses `node-regex-fallback` with narrower rule coverage (explicitly reported via `warnings[]`/`fallbackReason`).
+- **Scheduled macOS CI:** The `macos-latest` job runs in `.github/workflows/ci-macos.yml` (daily / `workflow_dispatch`), so macOS-specific regressions may be detected up to ~24 hours later.
+- **EOL normalization deferred:** Line-ending normalization on older files outside PR #64 is intentionally deferred to avoid mass churn.
+- **Monolithic CLI & timing sensitivity:** `scripts/ske.mjs` remains monolithic (~3,299 LOC) and `tests/perf-budget.test.mjs` can be sensitive to parallel CPU contention.
+
+### Added & Changed
+- **Hardening & Token Diet (PR #60):** compressed `templates/core-instructions.json` + synced `AGENTS.md`/`GEMINI.md`/`CLAUDE.md` and `.handoff/STATE.md` (~1650 → ~1140–1160 / 2000 tokens, `DROPPED = 0` for safety/verification rules, risk-tiered fast path); added `AGENT_FRIENDLY_MAX_BYTES = 64000` warning in `scripts/review-bundle.mjs`; split `--help` into Core vs Advanced; hardened `parseGitleaksJsonReport` (redacts via `maskSecret`, drops raw metadata fields); added `skippedOversized` (> 512 KB) reporting; made `hooks/pre-commit` fail-closed when `node`/`gitleaks` are missing in strict/CI mode; invalidated `extractor` on incremental `ske scan`; improved Go (multi-line `import ( ... )`), Python (`__all__` & `_private`), and Rust (`pub`/`#[pyfunction]`) adapters; added canonical `estimateTokens()` helper; standardized JSON envelope fields (`ok`, `schemaVersion`, `warnings`, `errors`) in `check`/`secret-scan`/`capabilities`.
+- **Security & Core Contracts (PR #61):** removed `SQL_DELETE_WHERE_RE` bypass (`SQL_PARAM_VALUE_RE` + rejects `;`, `--`, `/*` before match); added fail-closed `parseGitleaksVersion()` + `runGitleaksJsonReport()` (`GITLEAKS_OUTPUT_INVALID`/`GITLEAKS_EXEC_ERROR`); eliminated `stderr` output under `--json`; added `schemaVersion: 1` on the 3 early `runCheck` error paths; expanded `testInternalPaths` to `.handoff/STATE.md` and `.agents/skills/**` (skipping `.agents/plugins/`); unified `EXTENSION_ID_RE` between `extension-resolver.mjs` and `extensions.mjs`.
+- **CI `gitleaks` E2E & Hygiene (PR #62):** added smoke E2E step running `ske secret-scan --json` against real `gitleaks` `8.30.1` in CI (`ubuntu-latest` & `windows-latest`, including an isolated positive leak probe in a temp dir); split `macos-latest` into `.github/workflows/ci-macos.yml` (daily `0 3 * * *` schedule + `workflow_dispatch`); set `timeout-minutes: 10` in `ci.yml`; normalized CRLF → LF in `estimateTokens()`; tightened anchored whole-value `PLACEHOLDER_RE` / `PLACEHOLDER_VOCAB`.
+- **External GitHub Skill Schema & Lazy-Load Templates (PR #63):** extended `docs/schemas/extension-manifest.schema.json` and `scripts/extension-resolver.mjs` (`sourceUrl`, `pinnedCommit`, `integrity`, `license`, `attributionRequired` required for `CC-BY-*`, `loadMode` excluding `always-loaded`, `costTier`, `runtimeWarning`, `externalDependencies`, `trustLevel`, `precedence`, `conflictsWithCore`); mapped 5 GitHub URLs in `docs/registry/skill-packs.json` + manifests with `pinnedCommit` from `git ls-remote` (`unslop` CC-BY-4.0, `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers`; all `trustLevel: "external-unverified"`, `integrity: null`, offline-only without vendoring); deepened `DATA_MODEL.md`, `API_SPEC.md`, `SECURITY.md`, `OPERATIONS.md`, and 4 `SKILL.md` files; added 2 profiles (`saas-data-backend`, `high-assurance-polyglot`; total 10 profiles, 16 manifests).
+- **Packaging, i18n Stubs, Trust Clarity, & CLI Split (PR #64):** removed duplicate `package.json` `files` entries and shipped `hooks/pre-commit`; added honest outdated stub notices on the 8 `docs/i18n/{ar,es,fr,hi,ja,pt,ru,zh-CN}/README.md` files (kept `synced_rev: v0.2.0`); displayed `Trust` alongside `Provenance` in `ske list`; added minimal `.gitattributes` (LF/CRLF) rules; extracted `scripts/commands/secret-scan.mjs` and `scripts/commands/hooks.mjs` (`scripts/ske.mjs` 3415 → 3299 LOC).
+
 ## [0.3.2] - 2026-12-30
 
 > Patch release `v0.3.2` (`package.json` `"version": "0.3.2"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Polyglot hardening release shipped in PR #58 (`4e3a511`). Deterministic verification: `ske check` (`813` checks passed, always-loaded `~1650 / 2000` tokens).
@@ -149,7 +170,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
 
-[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.2.0...v0.3.0

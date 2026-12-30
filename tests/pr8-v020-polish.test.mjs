@@ -30,8 +30,8 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("PR-8.1: package.json is 0.3.2, private: true, zero runtime deps, and ske --version matches", () => {
-  assert.equal(PKG.version, "0.3.2");
+test("PR-8.1: package.json is 0.4.0, private: true, zero runtime deps, and ske --version matches", () => {
+  assert.equal(PKG.version, "0.4.0");
   assert.equal(PKG.private, true);
   assert.equal(Object.keys(PKG.dependencies ?? {}).length, 0);
 
@@ -127,7 +127,7 @@ test("PR-8.4: 3 new domain profiles validate and install/remove via ske add/remo
   }
 });
 
-test("PR-8.5: docs/i18n READMEs are synced to v0.2.x/v0.3.x and local relative links resolve", () => {
+test("PR-8.5: docs/i18n READMEs are synced to v0.2.x/v0.3.x/v0.4.x and local relative links resolve", () => {
   const i18nDir = join(REPO_ROOT, "docs/i18n");
   const locales = readdirSync(i18nDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -142,7 +142,7 @@ test("PR-8.5: docs/i18n READMEs are synced to v0.2.x/v0.3.x and local relative l
     assert.ok(existsSync(file), `missing ${locale}/README.md`);
     const text = readFileSync(file, "utf8");
     assert.ok(text.trim().length > 100, `${locale}/README.md looks too short`);
-    assert.match(text, /synced_rev:\s*v0\.(?:2\.0|3\.[012])/);
+    assert.match(text, /synced_rev:\s*v0\.(?:2\.0|3\.[012]|4\.0)/);
     assert.match(text, /README\.md/);
 
     for (const match of text.matchAll(linkRe)) {
