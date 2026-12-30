@@ -232,3 +232,18 @@ test("always-loaded core files stay untouched and token budget stays <= 1200", (
   const totalTokens = Number.parseInt(budgetMatch[1], 10);
   assert.ok(totalTokens > 0 && totalTokens <= 1200, `expected 0 < totalTokens <= 1200, got ${totalTokens}`);
 });
+
+test("evergreen docs avoid brittle hardcoded check/token counts and team CI template is fail-closed", () => {
+  for (const rel of ["README.md", "docs/i18n/id/README.md"]) {
+    const text = readText(rel);
+    assert.ok(text.includes("node scripts/ske.mjs check"), `${rel} must point readers to live 'node scripts/ske.mjs check'`);
+    assert.ok(text.includes("<= 1200 / 2000"), `${rel} must document the stable '<= 1200 / 2000' token target`);
+    assert.doesNotMatch(text, /\b(?:880|889)\b\s+`?(?:template\s+checks|pemeriksaan\s+template|checks)/i, `${rel} must not hardcode stale check count`);
+    assert.doesNotMatch(text, /~11(?:49|50)\s*\/\s*2000/, `${rel} must not hardcode stale always-loaded token count`);
+  }
+
+  const teamCi = readText("templates/ci/ske-ci-team.yml");
+  assert.doesNotMatch(teamCi, /::warning::[^\n]*SKE_CLI_PATH/, "ske-ci-team.yml must not soft-skip missing SKE_CLI_PATH with ::warning::");
+  assert.match(teamCi, /::error::[^\n]*SKE_CLI_PATH/, "ske-ci-team.yml must emit ::error:: when SKE_CLI_PATH is unset or missing");
+  assert.match(teamCi, /\bexit 1\b/, "ske-ci-team.yml must exit 1 (fail-closed) when SKE_CLI_PATH is unset or missing");
+});

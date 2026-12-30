@@ -12,7 +12,7 @@ Use `--mode team` when two or more contributors share a repository and want SKE 
 | Core SKE files (`AGENTS.md`, `GEMINI.md`, `ske.config.json`, `VERIFY.md`) | Listed in `.git/info/exclude` (not committed) | Committed and shared via PR |
 | Runtime state (`.ske/`, `.handoff/STATE.md`) | Listed in `.git/info/exclude` | Ignored via managed `.gitignore` block |
 | Installed `project-profile` recipes | `.ske/profiles/<id>/PROFILE.md` (local-excluded) | `docs/profiles/<id>.md` (committable) |
-| CI workflow (`ske ci`) | Project verify + optional secret scan only | Project verify + SKE team contract checks |
+| CI workflow (`ske ci`) | Project verify + optional secret scan only | Project verify (`::warning::` placeholder until replaced) + fail-closed SKE team checks (`SKE_CLI_PATH` required) |
 
 ## Shareable vs Local Runtime Artifacts
 

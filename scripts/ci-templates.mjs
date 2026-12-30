@@ -122,6 +122,10 @@ export function generateCiWorkflows(
     warnings.push(
       "Mode is 'local': SKE artifacts (.handoff/, ske.config.json) are in .git/info/exclude and are NOT available on CI runners. Workflow runs project verification + optional secret scan only. Switch to --mode team to enforce SKE contract gates in CI.",
     );
+  } else if (effectiveMode === "team") {
+    warnings.push(
+      "Mode is 'team': replace the placeholder `project-verify` step with your real VERIFY.md commands and set repository variable SKE_CLI_PATH to scripts/ske.mjs (vendored copy or pinned local .tgz tarball). Missing SKE_CLI_PATH fails closed (exit 1).",
+    );
   }
 
   const plan = [];
