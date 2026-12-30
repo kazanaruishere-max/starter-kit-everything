@@ -383,7 +383,7 @@ test("9. atomic concurrency lock fails closed with LOCK_BUSY without corrupting 
 test("10. ske check validates template manifests and catches tampered project extension state", () => {
   const tplCheck = runSke(["check"]);
   assert.equal(tplCheck.status, 0, tplCheck.stdout + tplCheck.stderr);
-  assert.match(tplCheck.stdout, /extension-manifests: 14 schemaVersion:1 manifest\(s\) valid/);
+  assert.match(tplCheck.stdout, /extension-manifests: 16 schemaVersion:1 manifest\(s\) valid/);
 
   const proj = initProjectDir();
   try {

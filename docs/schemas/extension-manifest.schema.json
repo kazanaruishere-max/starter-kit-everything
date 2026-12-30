@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/extension-manifest.schema.json",
   "x-status": "implemented-v0.3.0-phase1",
-  "title": "SKE Extension Manifest (v0.3.0 Phase 1)",
-  "description": "Fail-closed contract for skill-pack and project-profile dependency/conflict resolution, enforced by scripts/extension-resolver.mjs and ske check.",
+  "title": "SKE Extension Manifest (v0.4.0)",
+  "description": "Fail-closed contract for skill-pack and project-profile dependency/conflict resolution and external GitHub source provenance, enforced by scripts/extension-resolver.mjs and ske check.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "version", "type"],
@@ -12,6 +12,57 @@
     "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
     "type": { "enum": ["skill-pack", "project-profile"] },
+    "sourceUrl": {
+      "type": ["string", "null"],
+      "pattern": "^https://[^\\s@/:?#][^\\s@#]*$",
+      "description": "Optional upstream HTTPS repository URL (no http://, file://, or embedded credentials)."
+    },
+    "pinnedCommit": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Exact 40-char lowercase Git commit SHA verified read-only, or null when unpinned."
+    },
+    "integrity": {
+      "type": ["string", "null"],
+      "pattern": "^sha256-[0-9a-f]{64}$",
+      "description": "Optional SHA-256 integrity digest of a local verified snapshot, or null."
+    },
+    "license": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "SPDX or descriptive license identifier (e.g. MIT, CC-BY-4.0, UNVERIFIED)."
+    },
+    "attributionRequired": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Required author attribution text for licenses like CC-BY-4.0, or null."
+    },
+    "loadMode": {
+      "enum": ["lazy-load", "reference-only"],
+      "description": "Extensions are never always-loaded to protect the core token budget."
+    },
+    "costTier": {
+      "enum": ["light", "medium", "heavy-paid-audit", "subagent-swarm"]
+    },
+    "runtimeWarning": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "externalDependencies": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "trustLevel": {
+      "enum": ["first-party", "external-pinned", "external-unverified"]
+    },
+    "precedence": {
+      "enum": ["advisory", "ske-core-wins"]
+    },
+    "conflictsWithCore": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "SKE core files/commands/budgets that this external workflow overlaps or conflicts with."
+    },
     "requires": {
       "type": "array",
       "items": {

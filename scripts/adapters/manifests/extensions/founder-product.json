@@ -3,6 +3,18 @@
   "id": "founder-product",
   "version": "1.0.0",
   "type": "skill-pack",
+  "sourceUrl": "https://github.com/Jakeschincariol/founder-skill",
+  "pinnedCommit": "fd9385b0cfe1b96bebce3898fbd506d73eff5a9d",
+  "integrity": null,
+  "license": "MIT",
+  "attributionRequired": null,
+  "loadMode": "reference-only",
+  "costTier": "subagent-swarm",
+  "runtimeWarning": "Pre-build/GTM workflow outside the coding loop; upstream /founder-consumer spawns 100 simulated sub-agents by default and biases agreeable — not a substitute for real customers.",
+  "externalDependencies": [],
+  "trustLevel": "external-unverified",
+  "precedence": "ske-core-wins",
+  "conflictsWithCore": [],
   "requires": [],
   "conflictsWith": []
 }

@@ -48,14 +48,18 @@ test("catalog, skill-pack manifests, templates, and provenance are valid", () =>
     ["ecc", "founder-product", "karpathy-engineering", "security-audit", "superpowers", "unslop"],
   );
 
-  // Strict provenance honesty checks
+  // Strict provenance honesty checks (v0.4.0 PR 2 external source metadata)
   assert.equal(byId.get("ecc").verificationStatus, "external-reference");
   assert.equal(byId.get("ecc").sourceUrl, "https://github.com/affaan-m/ECC");
   assert.equal(byId.get("superpowers").verificationStatus, "external-unverified");
-  assert.equal(byId.get("superpowers").sourceUrl, null);
+  assert.equal(byId.get("superpowers").sourceUrl, "https://github.com/obra/superpowers");
+  assert.equal(byId.get("unslop").sourceUrl, "https://github.com/heydamir/unslop");
+  assert.equal(byId.get("unslop").license, "CC-BY-4.0");
+  assert.equal(byId.get("karpathy-engineering").sourceUrl, "https://github.com/multica-ai/andrej-karpathy-skills");
+  assert.equal(byId.get("security-audit").sourceUrl, "https://github.com/cloudflare/security-audit-skill");
+  assert.equal(byId.get("founder-product").sourceUrl, "https://github.com/Jakeschincariol/founder-skill");
   for (const id of ["unslop", "karpathy-engineering", "security-audit", "founder-product"]) {
     assert.equal(byId.get(id).verificationStatus, "first-party-curated");
-    assert.equal(byId.get(id).sourceUrl, null);
     assert.equal(byId.get(id).installMode, "local-skill");
   }
 });
@@ -184,7 +188,7 @@ test("external-guide packs install offline with honest provenance and no network
     assert.equal(sp.status, 0, sp.stderr);
     const spJson = JSON.parse(sp.stdout);
     assert.equal(spJson.verificationStatus, "external-unverified");
-    assert.equal(spJson.sourceUrl, null);
+    assert.equal(spJson.sourceUrl, "https://github.com/obra/superpowers");
     assert.equal(spJson.offlineOnly, true);
 
     const ecc = runSke(["add", "ecc", dir, "--json"], dir);

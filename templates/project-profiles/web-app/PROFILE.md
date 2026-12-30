@@ -20,3 +20,4 @@ Lightweight, framework-agnostic checklist for frontend, SSR, or full-stack web a
 ## Recommended Skill Packs & Diagrams
 - Consider `ske add unslop` (visual/UI & copy hygiene) and `ske add security-audit`.
 - Maintain a factual Mermaid **request / component flow** diagram from `docs/project/diagram-template.md` in `docs/architecture/` or your stack ADR.
+- For multi-tenant CRM/ORM/SaaS/billing backends, pair with `ske add saas-data-backend`.

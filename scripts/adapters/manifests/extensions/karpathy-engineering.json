@@ -3,6 +3,18 @@
   "id": "karpathy-engineering",
   "version": "1.0.0",
   "type": "skill-pack",
+  "sourceUrl": "https://github.com/multica-ai/andrej-karpathy-skills",
+  "pinnedCommit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+  "integrity": null,
+  "license": "MIT",
+  "attributionRequired": null,
+  "loadMode": "reference-only",
+  "costTier": "light",
+  "runtimeWarning": "MIT noted in upstream metadata; verify root LICENSE file manually before redistributing external content.",
+  "externalDependencies": [],
+  "trustLevel": "external-unverified",
+  "precedence": "ske-core-wins",
+  "conflictsWithCore": [],
   "requires": [],
   "conflictsWith": []
 }

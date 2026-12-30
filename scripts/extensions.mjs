@@ -25,6 +25,7 @@ import {
   normalizeToExtensionManifest,
   resolveExtensionPlan,
   validateExtensionManifest,
+  validateExtensionSourceMetadata,
 } from "./extension-resolver.mjs";
 import { checkSafePathInRoot, SKE_PACKAGE_ROOT, toPosix } from "./fs-safe.mjs";
 import {
@@ -210,13 +211,10 @@ export function validateSkillPackCatalog(skeRoot = SKE_PACKAGE_ROOT) {
     if (!VALID_VERIFICATION_STATUSES.includes(pack.verificationStatus)) {
       errors.push(`${label}.verificationStatus must be one of [${VALID_VERIFICATION_STATUSES.join(", ")}]`);
     }
-    if (pack.verificationStatus === "external-reference") {
-      if (typeof pack.sourceUrl !== "string" || !/^https?:\/\/\S+/.test(pack.sourceUrl)) {
-        errors.push(`${label}.sourceUrl must be an http(s) URL when verificationStatus is 'external-reference'`);
-      }
-    } else if (pack.sourceUrl !== null) {
-      errors.push(`${label}.sourceUrl must be null when verificationStatus is '${pack.verificationStatus}'`);
+    if (pack.verificationStatus === "external-reference" && (typeof pack.sourceUrl !== "string" || !pack.sourceUrl.trim())) {
+      errors.push(`${label}.sourceUrl must be an https:// URL when verificationStatus is 'external-reference'`);
     }
+    errors.push(...validateExtensionSourceMetadata(pack, label));
 
     const mEntry = manifestById.get(pack.id);
     if (!mEntry) {
@@ -851,6 +849,17 @@ export function listSkillPacks(
       conflictsWith: p.conflictsWith ?? [],
       verificationStatus: p.verificationStatus,
       sourceUrl: p.sourceUrl ?? null,
+      pinnedCommit: p.pinnedCommit ?? null,
+      integrity: p.integrity ?? null,
+      license: p.license ?? null,
+      attributionRequired: p.attributionRequired ?? null,
+      loadMode: p.loadMode ?? "lazy-load",
+      costTier: p.costTier ?? "light",
+      runtimeWarning: p.runtimeWarning ?? null,
+      externalDependencies: p.externalDependencies ?? [],
+      trustLevel: p.trustLevel ?? (p.verificationStatus === "first-party-curated" ? "first-party" : "external-unverified"),
+      precedence: p.precedence ?? "ske-core-wins",
+      conflictsWithCore: p.conflictsWithCore ?? [],
       targetPath: effectiveTarget,
       installed: Boolean(rec),
       installedVersion: rec?.version ?? null,
@@ -1213,6 +1222,20 @@ export function addSkillPack(
 
     const primaryInstall = preparedInstalls.find((p) => p.item.id === pack.id) ?? preparedInstalls[preparedInstalls.length - 1];
     const warnings = [];
+    if (Array.isArray(pack.conflictsWithCore) && pack.conflictsWithCore.length > 0) {
+      warnings.push(
+        `Conflicts with SKE core (${pack.conflictsWithCore.join(", ")}). Reference/opt-in only; precedence=${pack.precedence ?? "ske-core-wins"}.`,
+      );
+    }
+    if (pack.costTier === "heavy-paid-audit" || pack.costTier === "subagent-swarm") {
+      warnings.push(`High cost tier (${pack.costTier}): run on-demand only, not on every PR.`);
+    }
+    if (pack.runtimeWarning) {
+      warnings.push(pack.runtimeWarning);
+    }
+    if (pack.attributionRequired) {
+      warnings.push(`Attribution required (${pack.license ?? "license"}): ${pack.attributionRequired}`);
+    }
 
     if (!dryRun) {
       const backups = new Map();
@@ -1318,6 +1341,17 @@ export function addSkillPack(
       installMode: pack.installMode,
       verificationStatus: pack.verificationStatus,
       sourceUrl: pack.sourceUrl ?? null,
+      pinnedCommit: pack.pinnedCommit ?? null,
+      integrity: pack.integrity ?? null,
+      license: pack.license ?? null,
+      attributionRequired: pack.attributionRequired ?? null,
+      loadMode: pack.loadMode ?? "lazy-load",
+      costTier: pack.costTier ?? "light",
+      runtimeWarning: pack.runtimeWarning ?? null,
+      externalDependencies: pack.externalDependencies ?? [],
+      trustLevel: pack.trustLevel ?? (pack.verificationStatus === "first-party-curated" ? "first-party" : "external-unverified"),
+      precedence: pack.precedence ?? "ske-core-wins",
+      conflictsWithCore: pack.conflictsWithCore ?? [],
       targetPath: primaryInstall.effectiveTargetPath,
       installOrder: plan.installOrder,
       replaced,
@@ -1361,13 +1395,21 @@ export function formatSkillPacksList(result) {
   if (packs.length > 0) {
     const lines = [
       "## Skill Packs (skill-pack)",
-      "ID | Category | Mode | Provenance | Profiles | Installed",
-      "--- | --- | --- | --- | --- | ---",
+      "ID | Category | Load | Cost | License | Pin | Provenance | Installed",
+      "--- | --- | --- | --- | --- | --- | --- | ---",
     ];
     for (const p of packs) {
+      const pin = p.pinnedCommit ? p.pinnedCommit.slice(0, 7) : "unpinned";
+      const lic = p.license ?? "-";
       lines.push(
-        `${p.id} | ${p.category} | ${p.installMode} | ${p.verificationStatus} | ${p.recommendedProfiles.join(",")} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
+        `${p.id} | ${p.category} | ${p.loadMode ?? "lazy-load"} | ${p.costTier ?? "light"} | ${lic} | ${pin} | ${p.verificationStatus} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
       );
+      if (p.conflictsWithCore?.length) {
+        lines.push(`  core-conflicts (${p.precedence ?? "ske-core-wins"}): ${p.conflictsWithCore.join(", ")}`);
+      }
+      if (p.attributionRequired) {
+        lines.push(`  attribution: ${p.attributionRequired}`);
+      }
     }
     sections.push(lines.join("\n"));
   }
@@ -1400,6 +1442,17 @@ export function formatAddReport(result) {
   ];
   if (result.installOrder?.length > 1) lines.push(`  installOrder: ${result.installOrder.join(" -> ")}`);
   if (result.sourceUrl) lines.push(`  sourceUrl: ${result.sourceUrl}`);
+  if (result.kind === "skill-pack") {
+    lines.push(`  pinnedCommit: ${result.pinnedCommit ?? "unpinned"}`);
+    if (result.license) lines.push(`  license: ${result.license}`);
+    if (result.attributionRequired) lines.push(`  attributionRequired: ${result.attributionRequired}`);
+    if (result.loadMode) lines.push(`  loadMode: ${result.loadMode}`);
+    if (result.costTier) lines.push(`  costTier: ${result.costTier}`);
+    if (result.externalDependencies?.length) lines.push(`  externalDependencies: ${result.externalDependencies.join(", ")}`);
+    if (result.conflictsWithCore?.length) {
+      lines.push(`  conflictsWithCore: ${result.conflictsWithCore.join(", ")} (precedence: ${result.precedence ?? "ske-core-wins"})`);
+    }
+  }
   if (result.replaced?.length) lines.push(`  replaced: ${result.replaced.join(", ")}`);
   if (result.installMode === "external-guide") {
     lines.push("  note: offline guide only (no network fetch or external script executed).");

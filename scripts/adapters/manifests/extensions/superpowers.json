@@ -3,6 +3,23 @@
   "id": "superpowers",
   "version": "1.0.0",
   "type": "skill-pack",
+  "sourceUrl": "https://github.com/obra/superpowers",
+  "pinnedCommit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+  "integrity": null,
+  "license": "MIT",
+  "attributionRequired": null,
+  "loadMode": "reference-only",
+  "costTier": "heavy-paid-audit",
+  "runtimeWarning": "Verify root LICENSE file when pinning. Do not auto-enable: overlaps SKE core bootstrap, task worktrees, review flow, and token budget.",
+  "externalDependencies": [],
+  "trustLevel": "external-unverified",
+  "precedence": "ske-core-wins",
+  "conflictsWithCore": [
+    "AGENTS.md",
+    "ske-task (using-git-worktrees)",
+    "ske-review (requesting-code-review)",
+    "token-budget"
+  ],
   "requires": [],
   "conflictsWith": []
 }
