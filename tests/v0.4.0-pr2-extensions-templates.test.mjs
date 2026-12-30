@@ -191,10 +191,35 @@ test("new profiles exist, are listed by ske list, and deepened project-docs keep
 });
 
 test("always-loaded core instruction files stay untouched relative to main", () => {
-  const diff = spawnSync("git", ["diff", "main", "--", "AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
+  const coreFiles = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"];
+  const candidates = ["origin/main", "main"];
+  const baseRef = candidates.find((ref) => {
+    const check = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    return check.status === 0;
   });
-  assert.equal(diff.status, 0, diff.stderr);
-  assert.equal(diff.stdout, "", "always-loaded core files must have 0 bytes changed");
+  if (baseRef) {
+    const diff = spawnSync("git", ["diff", baseRef, "--", ...coreFiles], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(diff.status, 0, diff.stderr);
+    assert.equal(diff.stdout, "", `always-loaded core files must have 0 bytes changed vs ${baseRef}`);
+  } else {
+    // Shallow CI checkouts may only fetch the PR merge commit with no local main ref.
+    const status = spawnSync("git", ["status", "--short", "--", ...coreFiles], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(status.status, 0, status.stderr);
+    assert.equal(status.stdout.trim(), "", "always-loaded core files must stay clean in working tree");
+    const chk = spawnSync(process.execPath, [SKE_BIN, "check"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(chk.status, 0, chk.stdout + chk.stderr);
+    assert.match(chk.stdout, /budget: total ~1161 \/ 2000 tokens/);
+  }
 });
