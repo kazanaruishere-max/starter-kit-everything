@@ -34,9 +34,32 @@ export function stagedFiles(root) {
   return r.stdout.split(/\r?\n/).filter(Boolean);
 }
 
+export function listGitAwareFiles(root, skipDirs = new Set()) {
+  const r = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0 || typeof r.stdout !== "string") return null;
+  return r.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map(toPosix)
+    .filter((rel) => !rel.split("/").some((part) => skipDirs.has(part)));
+}
+
+function discoverSecretScanFiles(root, { staged = false, includeIgnored = false, scanSkipDirs = new Set() } = {}) {
+  if (staged) return stagedFiles(root);
+  if (!includeIgnored) {
+    const gitFiles = listGitAwareFiles(root, scanSkipDirs);
+    if (gitFiles !== null) return gitFiles;
+  }
+  return walkSharedFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
+}
+
 export function runSecretScan(
   root,
-  { staged = false, files = null, asJson = false, includeBuild = false, skipDirs = new Set() } = {},
+  { staged = false, files = null, asJson = false, includeBuild = false, includeIgnored = false, skipDirs = new Set() } = {},
 ) {
   const scanSkipDirs = getSecretScanSkipDirs(skipDirs, includeBuild);
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
@@ -68,9 +91,7 @@ export function runSecretScan(
 
     let targetFiles = files;
     if (!targetFiles) {
-      targetFiles = staged
-        ? stagedFiles(root)
-        : walkSharedFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
+      targetFiles = discoverSecretScanFiles(root, { staged, includeIgnored, scanSkipDirs });
       if (targetFiles == null) {
         if (asJson) {
           console.log(
@@ -135,9 +156,7 @@ export function runSecretScan(
     return r.status ?? 1;
   }
   console.warn(formatFallbackWarning("gitleaks not installed", { includeJsonHint: true }));
-  const targetFiles = staged
-    ? stagedFiles(root)
-    : walkSharedFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
+  const targetFiles = discoverSecretScanFiles(root, { staged, includeIgnored, scanSkipDirs });
   if (targetFiles == null) {
     console.error("secret-scan: git failed (not a repo?)");
     return 2;

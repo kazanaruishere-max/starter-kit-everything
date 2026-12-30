@@ -70,12 +70,19 @@ test("Fix 1: secret-scan ignores build dirs, classifies gitStatus, reports engin
     assert.ok(byFile.has("scratch/probe.mjs"), "must catch untracked scratch literal assignment");
     assert.equal(byFile.get("scratch/probe.mjs").gitStatus, "untracked");
 
-    assert.ok(byFile.has(".env.local"), "must still flag gitignored local env when walked");
-    assert.equal(byFile.get(".env.local").gitStatus, "gitignored");
+    assert.ok(!byFile.has(".env.local"), "must skip gitignored local env by default");
 
     assert.ok(!byFile.has(".next/server/app.js"), "must skip .next build artifacts by default");
     assert.ok(!byFile.has("target/debug/out.js"), "must skip target build artifacts by default");
     assert.ok(!byFile.has("supabase/migrations/015_cleanup.sql"), "must not flag parameterized SQL DELETE WHERE predicate");
+
+    // Opt-in --include-ignored scans gitignored local env files again and classifies gitStatus.
+    const withIgnored = runSke(["secret-scan", root, "--include-ignored", "--json"]);
+    assert.equal(withIgnored.status, 1);
+    const withIgnoredParsed = JSON.parse(withIgnored.stdout);
+    const envFinding = withIgnoredParsed.findings.find((f) => f.file === ".env.local");
+    assert.ok(envFinding, "must flag gitignored local env when --include-ignored is passed");
+    assert.equal(envFinding.gitStatus, "gitignored");
 
     // Opt-in --include-build scans build dirs again.
     const withBuild = runSke(["secret-scan", root, "--include-build", "--json"]);

@@ -88,7 +88,7 @@ test("analyzeImpact detects 1-hop and 2-hop reverse dependencies and affected te
   }
 });
 
-test("ske adopt is read-only outside .ske/ and reports brownfield readiness", () => {
+test("ske adopt is zero-write by default and reports brownfield readiness", () => {
   const { root } = makeChainRepo();
   try {
     const before = snapshotTree(root);
@@ -102,7 +102,7 @@ test("ske adopt is read-only outside .ske/ and reports brownfield readiness", ()
 
     assert.equal(report.ok, true);
     assert.equal(report.readOnly, true);
-    assert.equal(report.cacheWritten, ".ske/");
+    assert.equal(report.cacheWritten, null);
     assert.equal(report.readiness.status, "NEEDS_SETUP");
     assert.equal(report.readiness.passed, 0);
     assert.equal(report.readiness.total, 4);
@@ -114,8 +114,8 @@ test("ske adopt is read-only outside .ske/ and reports brownfield readiness", ()
     assert.ok(report.summary.testRunners.some((r) => r.command === "npm run test"));
     assert.ok(report.recommendations.length >= 4);
 
-    // Local cache .ske/ was written
-    assert.equal(existsSync(join(root, ".ske", "memory", "project-facts.jsonl")), true);
+    // Zero-write default: .ske/ must NOT be created
+    assert.equal(existsSync(join(root, ".ske")), false);
 
     // No file outside .ske/ was created, deleted, or modified
     const after = snapshotTree(root);

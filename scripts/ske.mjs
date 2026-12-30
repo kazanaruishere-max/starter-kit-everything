@@ -9,6 +9,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
 import { scanProject } from "./intel/store.mjs";
+import { SKIP_DIRS as INTEL_SKIP_DIRS } from "./intel/files.mjs";
 import { estimateTokens, formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
@@ -847,18 +848,11 @@ function testTbdVerify(root, errs) {
 // ---- command detection ---------------------------------------------------
 
 const DETECT_SKIP_DIRS = new Set([
-  "node_modules",
-  ".git",
+  ...INTEL_SKIP_DIRS,
   ".next",
-  "dist",
-  "build",
-  "target",
-  "coverage",
   "venv",
-  ".venv",
-  "__pycache__",
-  ".ske",
   ".handoff",
+  ".opencode",
 ]);
 
 function detectPackageFrameworksAndCommands(pkg) {
@@ -1595,8 +1589,9 @@ const HELP_TEXT = {
     "  ske preflight --root ./my-app --strict",
   ].join("\n"),
   "secret-scan": [
-    "Usage: ske secret-scan [root] [--root <dir>] [--staged] [--files <f1,f2>] [--include-build] [--json]",
+    "Usage: ske secret-scan [root] [--root <dir>] [--staged] [--files <f1,f2>] [--include-build] [--include-ignored] [--json]",
     "",
+    "Respects .gitignore in git repos by default; pass --include-ignored to scan gitignored files too.",
     "JSON findings include: file, line, rule, gitStatus, isTestFixture, preview (masked).",
     "",
     "Examples:",
@@ -1638,10 +1633,13 @@ const HELP_TEXT = {
     "  ske impact --files scripts/ske.mjs --json",
   ].join("\n"),
   adopt: [
-    "Usage: ske adopt [root] [--root <dir>] [--domain <profile>] [--json]",
+    "Usage: ske adopt [root] [--root <dir>] [--domain <profile>] [--persist] [--json]",
+    "",
+    "Zero-write by default. Pass --persist to write the .ske/ intelligence cache.",
     "",
     "Examples:",
     "  ske adopt ./my-app --json",
+    "  ske adopt ./my-app --persist --json",
   ].join("\n"),
   e2e: [
     "Usage: ske e2e [root] [--root <dir>] [--cmd <command>] [--timeout <ms>] [--json]",
@@ -2427,7 +2425,11 @@ function runAdopt(args, defaultRoot) {
     console.error(`adopt ERROR: ${domainOpt.error} Example: --domain robotics`);
     return 2;
   }
-  const result = adoptProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
+  const persist = args.includes("--persist");
+  const result = adoptProject(defaultRoot, {
+    domainProfile: domainOpt.present ? domainOpt.value : null,
+    persist,
+  });
   if (args.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {
@@ -2566,6 +2568,7 @@ function main(argv) {
       files,
       asJson: rest.includes("--json"),
       includeBuild: rest.includes("--include-build"),
+      includeIgnored: rest.includes("--include-ignored"),
       skipDirs: SKIP_DIRS,
     });
   }

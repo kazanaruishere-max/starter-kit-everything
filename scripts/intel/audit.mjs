@@ -10,6 +10,7 @@ import { getAdapterForFile } from "./adapters/index.mjs";
 import { isTestFile, isTextFile, toPosix } from "./files.mjs";
 import { buildReverseGraph } from "./impact.mjs";
 import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
+import { SCANNER_EXTRACTOR } from "./scanner.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
 const MAX_AUDIT_FILE_BYTES = 512 * 1024; // 512 KB
@@ -85,8 +86,11 @@ const ENV_FALLBACK_RE = /\b(?:process\.env\.|import\.meta\.env\.|os\.environ|os\
 const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*|#|--)/;
 const LOOPBACK_GUARD_HELPER_RE = /\b(?:isInternalHost|isLocalHost|isLoopback|isLocalHostname|isAllowedHost|isPrivateHost|allowedHosts?|INTERNAL_HOSTS?|LOCAL_HOSTS?)\b/i;
 const LOOPBACK_NEGATED_INCLUDES_RE = new RegExp(`!\\s*[A-Za-z0-9_.?]+\\.includes\\(\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*\\)`);
+const LOOPBACK_INCLUDES_CHECK_RE = new RegExp(`\\.includes\\(\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*\\)`);
+const LOOPBACK_PREFIX_CHECK_RE = new RegExp(`\\.startsWith\\(\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*\\)`);
 const LOOPBACK_COMPARISON_RE = new RegExp(`(?:[!=]==?\\s*["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']|["'](?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)["']\\s*[!=]==?)`);
 const LOOPBACK_SUFFIX_CHECK_RE = new RegExp(`\\.endsWith\\(\\s*["']\\.?local` + `host["']\\s*\\)`);
+const LOOPBACK_CLI_HELP_RE = new RegExp(`\\bflag\\.(?:String|StringVar|Bool|BoolVar|Int|IntVar|Float64|Float64Var)\\s*\\([^,]+,\\s*[^,]+,\\s*[^,]+,\\s*["'][^"']*\\b(?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)\\b[^"']*["']\\s*\\)`);
 const LOOPBACK_ACTIVE_URL_RE = new RegExp(`https?:\\/\\/(?:local` + `host|127\\.0\\.0\\.1|0\\.0\\.0\\.0)(?::\\d+)?\\b`, "i");
 
 function isBuildArtifactPath(rel) {
@@ -178,13 +182,16 @@ function buildConnectedGoSamePackageFiles(root, knownFiles, reverseDeps) {
   return connected;
 }
 
-function isDefensiveLoopbackGuard(line) {
+export function isDefensiveLoopbackGuard(line) {
   if (LOOPBACK_ACTIVE_URL_RE.test(line)) return false;
   return (
     LOOPBACK_GUARD_HELPER_RE.test(line) ||
     LOOPBACK_NEGATED_INCLUDES_RE.test(line) ||
+    LOOPBACK_INCLUDES_CHECK_RE.test(line) ||
+    LOOPBACK_PREFIX_CHECK_RE.test(line) ||
     LOOPBACK_COMPARISON_RE.test(line) ||
-    LOOPBACK_SUFFIX_CHECK_RE.test(line)
+    LOOPBACK_SUFFIX_CHECK_RE.test(line) ||
+    LOOPBACK_CLI_HELP_RE.test(line)
   );
 }
 
@@ -294,12 +301,38 @@ function scanFileForTraps(root, rel) {
   const lines = text.split("\n");
   const findings = [];
 
+  const isPython = rel.endsWith(".py");
+  let inPyDocstring = false;
+  let pyDocDelim = "";
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const lineNumber = i + 1;
     const isComment = COMMENT_LINE_RE.test(line);
+    let isPyDocLine = false;
 
-    if (!isComment) {
+    if (isPython && !isComment) {
+      if (inPyDocstring) {
+        isPyDocLine = true;
+        if (line.includes(pyDocDelim)) {
+          inPyDocstring = false;
+          pyDocDelim = "";
+        }
+      } else {
+        const trimmed = line.trimStart();
+        const delim = trimmed.startsWith('"""') ? '"""' : trimmed.startsWith("'''") ? "'''" : "";
+        if (delim) {
+          isPyDocLine = true;
+          const rest = trimmed.slice(3);
+          if (!rest.includes(delim)) {
+            inPyDocstring = true;
+            pyDocDelim = delim;
+          }
+        }
+      }
+    }
+
+    if (!isComment && !isPyDocLine) {
       const localMatch =
         line.match(LOCAL_PATH_WIN_RE) ??
         line.match(LOCAL_PATH_MAC_RE) ??
@@ -405,6 +438,20 @@ export function auditProject(root, { domainProfile = null } = {}) {
   const absRoot = resolve(root);
   let snapshot = readSnapshot(absRoot);
   let scanned = false;
+  let staleSnapshotDetected = false;
+  const warnings = [];
+  if (snapshot) {
+    const snapExtractor = snapshot.index?.extractor ?? snapshot.project?.extractor ?? null;
+    if (!snapExtractor || snapExtractor !== SCANNER_EXTRACTOR) {
+      staleSnapshotDetected = true;
+      warnings.push(
+        snapExtractor
+          ? `Stale .ske/ snapshot detected (extractor=${snapExtractor}, expected=${SCANNER_EXTRACTOR}); re-scanned in memory without writing to disk.`
+          : `Stale .ske/ snapshot detected (missing extractor metadata, expected=${SCANNER_EXTRACTOR}); re-scanned in memory without writing to disk.`,
+      );
+      snapshot = null;
+    }
+  }
   if (!snapshot) {
     const scanResult = scanProject(absRoot, { persist: false });
     snapshot = scanResult.snapshot;
@@ -446,6 +493,8 @@ export function auditProject(root, { domainProfile = null } = {}) {
     ok: true,
     root: absRoot,
     scanned,
+    ...(staleSnapshotDetected ? { staleSnapshotDetected: true } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     hasHighSeverity,
     summary: {
       filesIndexed: knownFiles.size,
@@ -491,7 +540,7 @@ export function filterAuditResultBySeverity(result, minSeverity) {
   };
 }
 
-export function summarizeAuditResult(result, { sampleLimit = 10 } = {}) {
+export function summarizeAuditResult(result, { sampleLimit = 10, orphanSampleLimit = 5 } = {}) {
   const byKind = {};
   for (const f of result.findings ?? []) {
     byKind[f.kind] = (byKind[f.kind] ?? 0) + 1;
@@ -500,13 +549,14 @@ export function summarizeAuditResult(result, { sampleLimit = 10 } = {}) {
     byKind.orphan_candidate = result.orphanCandidates.length;
   }
   const sampleFindings = (result.findings ?? []).slice(0, sampleLimit);
-  const remainingOrphanSlots = Math.max(0, sampleLimit - sampleFindings.length);
-  const sampleOrphans = (result.orphanCandidates ?? []).slice(0, remainingOrphanSlots);
+  const sampleOrphans = (result.orphanCandidates ?? []).slice(0, orphanSampleLimit);
 
   return {
     ok: result.ok,
     root: result.root,
     scanned: result.scanned,
+    ...(result.staleSnapshotDetected ? { staleSnapshotDetected: true } : {}),
+    ...(result.warnings?.length ? { warnings: result.warnings } : {}),
     mode: "summary",
     ...(result.minSeverity ? { minSeverity: result.minSeverity } : {}),
     hasHighSeverity: result.hasHighSeverity,
@@ -530,6 +580,9 @@ export function formatAuditSummaryReport(summaryResult) {
   const lines = [];
   const sevTag = summaryResult.minSeverity ? ` minSeverity=${summaryResult.minSeverity}` : "";
   lines.push(`audit (summary): files=${s.filesIndexed} orphans=${s.orphanCandidates} (candidate) traps=${s.trapFindings} (high=${s.high}, medium=${s.medium}, info=${s.info})${sevTag}${summaryResult.scanned ? " (auto-scanned)" : ""}`);
+  for (const w of summaryResult.warnings ?? []) {
+    lines.push(`WARNING: ${w}`);
+  }
 
   const kindEntries = Object.entries(s.byKind ?? {}).sort(([a], [b]) => compareStrings(a, b));
   if (kindEntries.length > 0) {
@@ -569,6 +622,9 @@ export function formatAuditSummaryReport(summaryResult) {
 export function formatAuditReport(result) {
   const lines = [];
   lines.push(`audit: files=${result.summary.filesIndexed} orphans=${result.summary.orphanCandidates} (candidate) traps=${result.summary.trapFindings} (high=${result.summary.high}, medium=${result.summary.medium}, info=${result.summary.info})${result.scanned ? " (auto-scanned)" : ""}`);
+  for (const w of result.warnings ?? []) {
+    lines.push(`WARNING: ${w}`);
+  }
 
   lines.push("");
   lines.push("Orphan candidates (not absolute dead-code verdict):");
