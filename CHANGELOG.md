@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Fixed (`v0.3.0` Phase 4.1 — All 15/15 Benchmark Graders Verification)
+- **`benchmarks/fixtures/RS-04/grade.mjs`**: fixed an unescaped single quote inside the embedded `escapeHtml` assertion string (`'<script>"&'</script>'` → `'<script>"&\'</script>'`) that caused a `SyntaxError` on valid solutions; acceptance criteria unchanged.
+- **`tests/v0.3-phase4-all-graders.test.mjs`**: verified all 15/15 graders (`GF-01..05`, `BF-01..05`, `RS-01..05`) fail on unmodified snapshots, pass on minimal reference solutions defined strictly under `tests/`, and reject scope violations and regressions across all three categories.
+
 ### Added (`v0.3.0` Phase 4 — Benchmark Fixtures Lock, Cross-Phase Integration Test, & Validation Harness)
 - **Locked benchmark fixtures (`benchmarks/fixtures/`)**: replaced all `*-tbd` placeholders with 15 zero-network, deterministic pure-ESM task snapshots across 3 categories (`GF-01..05`, `BF-01..05`, `RS-01..05`), shared `grader-utils.mjs`, neutral `prompt-base.md`, `control-group-c-instructions.md`, and objective `grade.mjs` evaluators with LF-normalized `snapshotSha256` hashes.
 - **Isolation, grading, & blind-packet helper (`scripts/benchmark-runner.mjs`)**: zero-dependency `prepare` (isolated temp workspace + `git archive` extraction for Group `B`), `grade` (timeout-bounded `execFileSync`, leaves token/wall-clock fields `null` / `UNVERIFIED` when no `--usage-log` is provided), and deterministic `blind-pack` (seeded shuffle, strips group labels/ref markers, writes separate `mapping.private.json`).

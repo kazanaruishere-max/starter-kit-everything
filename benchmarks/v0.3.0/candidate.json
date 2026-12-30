@@ -29,8 +29,10 @@
       "notes": "Measured on main HEAD 6f442f349994763f37d0dfde2516b01efc06f827 prior to Phase 4 additions"
     },
     "npmTest": {
-      "status": "PENDING",
-      "notes": "Update after Phase 4 verification run; see PR verification output"
+      "status": "PASS",
+      "passed": 189,
+      "total": 189,
+      "notes": "Verified on test/v0.3-phase4-verify-all-graders (187 pre-existing tests + 2 new 15/15 grader verification tests); LLM benchmark remains PENDING"
     },
     "llmBenchmark": {
       "status": "PENDING",
