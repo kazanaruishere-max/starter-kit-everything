@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+> Release `v0.3.0` (`package.json` `"version": "0.3.0"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Deterministic verification: `ske check` (`815` checks passed, always-loaded `~1650 / 2000` tokens) and `npm test` (`204/204` pass). Wave 1 pilot (`PILOT_INVALIDATED_NO_SKE_ACTIVATION`) and Wave 2 results (`A-B-C` `n=3`, `B-only` `W2-SKE-01` `n=1`, `quality_score: PENDING`) are documented honestly in `benchmarks/v0.3.0/`.
+
+### Known Limitations
+- **`W2-GF-01` spec ambiguity:** `benchmarks/wave2-fixtures/W2-GF-01/snapshot/SPEC.md` omits exact flat-map shapes for `catalog.json`/`state.json` and the `"CONFLICT"` error code checked by `grade.mjs` (snapshot intentionally frozen for Wave 2 hash reproducibility; planned `W2-GF-01-v2` in a future release).
+- **Blind quality score:** `quality_score` for Wave 2 remains `null` / `PENDING` awaiting human/rater blind-rubric evaluation across the 7 anonymized packets.
+- **Single-turn token overhead:** On Wave 2 single-turn `A-B-C` tasks (`n=3`), SKE added `+49.7%` to `+66.4%` `total_prompt_tokens` vs Group `A`. Position SKE as a deterministic control plane, not a single-turn token-saving claim.
+- **Static orphan candidate:** `scripts/intel/benchmark.mjs` remains reported as an info-level orphan candidate (`0` incoming static imports).
+
 ### Changed (`v0.3.0` Phase 4.4 — Pre-Release Validation Closeout)
 - Extended `docs/schemas/benchmark-run.schema.json` and `scripts/benchmark-report.mjs` to accept Wave 2 categories (`greenfield-hard`, `brownfield-security-docs`, `brownfield-scope-integration`, `ske-capability-probe`), read fallback `version` metadata (avoiding `unknown vs unknown`), and reject mixing `B-only` / `ske-capability-probe` runs into `A-B-C` aggregates.
 - Hardened `blind-pack --strip-ske-overhead` in `scripts/benchmark-runner.mjs` to redact inline SKE toolkit paths (`.handoff/...`, `.ske/...`, `ske.config.json`, `ske-ref/...`) as `[REDACTED_TOOLKIT_PATH]` (logged in `mapping.private.json`) and conditionally strip `VERIFY.md`, `docs/project/`, and `docs/adr/` when absent from the original task snapshot.
@@ -102,4 +112,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - i18n policy with derived-translation headers; Indonesian example (`docs/i18n/id/README.md`).
 - ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
+
+[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.1.0-beta.1...v0.2.0
 

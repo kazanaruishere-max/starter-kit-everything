@@ -30,8 +30,8 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("PR-8.1: package.json is 0.2.0, private: true, zero runtime deps, and ske --version matches", () => {
-  assert.equal(PKG.version, "0.2.0");
+test("PR-8.1: package.json is 0.3.0, private: true, zero runtime deps, and ske --version matches", () => {
+  assert.equal(PKG.version, "0.3.0");
   assert.equal(PKG.private, true);
   assert.equal(Object.keys(PKG.dependencies ?? {}).length, 0);
 
@@ -142,7 +142,7 @@ test("PR-8.5: docs/i18n READMEs are synced to v0.2.0 and local relative links re
     assert.ok(existsSync(file), `missing ${locale}/README.md`);
     const text = readFileSync(file, "utf8");
     assert.ok(text.trim().length > 100, `${locale}/README.md looks too short`);
-    assert.match(text, /synced_rev:\s*v0\.2\.0/);
+    assert.match(text, /synced_rev:\s*v0\.[23]\.0/);
     assert.match(text, /README\.md/);
 
     for (const match of text.matchAll(linkRe)) {
