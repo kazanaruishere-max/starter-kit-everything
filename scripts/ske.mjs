@@ -37,6 +37,22 @@ import {
 } from "./docs-engine.mjs";
 import { evaluateNext, formatNextReport } from "./next.mjs";
 import { buildReviewBundle, formatReviewSummary, writeReviewBundleAtomic } from "./review-bundle.mjs";
+import {
+  claimTask,
+  createTask,
+  DEFAULT_LEASE_TTL_MS,
+  formatTaskResult,
+  getTaskStatus,
+  heartbeatTask,
+  integrateTask,
+  listTasks,
+  markTaskReady,
+  migrateLegacyTask,
+  reclaimTask,
+  releaseTask,
+  startTask,
+  validateIsolatedTasks,
+} from "./task-isolation.mjs";
 import { startMcpServer } from "./mcp-server.mjs";
 import {
   addSkillPack,
@@ -1212,6 +1228,16 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
     errs.bump();
   }
 
+  const isolatedRes = validateIsolatedTasks(root);
+  if (!isolatedRes.ok) {
+    for (const e of isolatedRes.errors) errs.add(e);
+  }
+  for (const w of isolatedRes.warnings) {
+    warnings.push(w);
+    console.log(`WARNING: ${w}`);
+  }
+  if (isolatedRes.exists) errs.bump(isolatedRes.count);
+
   const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
   if (artifactMode === "local") {
     const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
@@ -1814,6 +1840,7 @@ const HELP_TEXT = {
     "  next          Inspect project state and report exact phase, blockers, and next commands",
     "  docs          Manage 4 core + 4 conditional user-owned project docs (init/status/check)",
     "  review        Generate a read-only, reproducible review bundle from git diff",
+    "  task          Single-host multi-agent task isolation (leases, worktrees, serial integration)",
     "  check         Validate a full SKE template repo or initialized project",
     "  guard         Enforce TaskPacket scope, branch protection, and risk tiers",
     "  preflight     Validate .handoff/DISCOVERY.md HIGH-impact blocking rules",
@@ -1884,6 +1911,25 @@ const HELP_TEXT = {
     "  ske review --diff",
     "  ske review --diff main --max-bytes 200000",
     "  ske review --diff main...feat --output .handoff/reviews/review-001.json --json",
+  ].join("\n"),
+  task: [
+    "Usage: ske task <subcommand> [TASK-ID] [options]",
+    "",
+    "Single-host multi-agent task isolation using atomic leases, sharedPaths guard,",
+    "git worktrees, and serial integration locking.",
+    "",
+    "Subcommands:",
+    "  create <TASK-ID> --allowed <p1,p2> [--shared <p1,p2>] [--depends <id1,id2>] [--title <t>] [--base <branch>] [--dry-run]",
+    "  list [--json]",
+    "  status <TASK-ID> [--json]",
+    "  claim <TASK-ID> [--owner <id>] [--ttl-ms <ms>] [--dry-run] [--json]",
+    "  start <TASK-ID> --token <uuid> [--dry-run] [--json]",
+    "  heartbeat <TASK-ID> --token <uuid> [--ttl-ms <ms>] [--json]",
+    "  ready <TASK-ID> --token <uuid> [--cmd <label>] [--exit-code <n>] [--status <PASS|FAIL|UNVERIFIED>] [--json]",
+    "  release <TASK-ID> --token <uuid> [--cleanup-worktree] [--force] [--json]",
+    "  reclaim <TASK-ID> [--owner <id>] [--ttl-ms <ms>] [--json]",
+    "  integrate <TASK-ID> --token <uuid> [--verify-cmd <cmd>] [--cleanup-worktree] [--force] [--json]",
+    "  migrate <TASK-ID> [--dry-run] [--json]",
   ].join("\n"),
   init: [
     "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
@@ -2722,6 +2768,149 @@ function runReviewCli(args, defaultRoot) {
   return 0;
 }
 
+function splitCsvOption(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  return value.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function runTaskCli(args, defaultRoot) {
+  const [sub, ...rest] = args;
+  const asJson = args.includes("--json");
+  const dryRun = args.includes("--dry-run");
+  const force = args.includes("--force");
+  const cleanupWorktree = args.includes("--cleanup-worktree");
+
+  if (!sub || sub === "--help" || sub === "-h" || sub === "help") {
+    console.log(HELP_TEXT.task);
+    return sub ? 0 : 2;
+  }
+
+  const valueFlags = [
+    "--root", "--owner", "--ttl-ms", "--token", "--allowed", "--shared",
+    "--depends", "--title", "--base", "--verify-cmd", "--cmd", "--exit-code", "--status",
+  ];
+  const rootOpt = resolveOptionWithError(rest, "--root");
+  if (rootOpt.error) {
+    console.error(`task ERROR: ${rootOpt.error}`);
+    return 2;
+  }
+  const targetRoot = rootOpt.present ? resolve(rootOpt.value) : defaultRoot;
+
+  // Find first positional argument (TASK-ID) skipping known flags and their values.
+  let taskId = null;
+  for (let i = 0; i < rest.length; i += 1) {
+    const a = rest[i];
+    if (valueFlags.includes(a)) { i += 1; continue; }
+    if (a.startsWith("--")) continue;
+    taskId = a;
+    break;
+  }
+
+  const ownerOpt = resolveOptionWithError(rest, "--owner");
+  const ttlOpt = resolveOptionWithError(rest, "--ttl-ms");
+  const tokenOpt = resolveOptionWithError(rest, "--token");
+  const allowedOpt = resolveOptionWithError(rest, "--allowed");
+  const sharedOpt = resolveOptionWithError(rest, "--shared");
+  const dependsOpt = resolveOptionWithError(rest, "--depends");
+  const titleOpt = resolveOptionWithError(rest, "--title");
+  const baseOpt = resolveOptionWithError(rest, "--base");
+  const verifyCmdOpt = resolveOptionWithError(rest, "--verify-cmd");
+  const cmdOpt = resolveOptionWithError(rest, "--cmd");
+  const exitCodeOpt = resolveOptionWithError(rest, "--exit-code");
+  const statusOpt = resolveOptionWithError(rest, "--status");
+
+  for (const opt of [ownerOpt, ttlOpt, tokenOpt, allowedOpt, sharedOpt, dependsOpt, titleOpt, baseOpt, verifyCmdOpt, cmdOpt, exitCodeOpt, statusOpt]) {
+    if (opt.error) {
+      const msg = opt.error;
+      if (asJson) console.log(JSON.stringify({ ok: false, code: "INVALID_TASK_MANIFEST", error: msg }, null, 2));
+      else console.error(`task ERROR: ${msg}`);
+      return 2;
+    }
+  }
+
+  const ttlMs = ttlOpt.present ? Number(ttlOpt.value) : DEFAULT_LEASE_TTL_MS;
+  let result;
+
+  if (sub === "list") {
+    result = listTasks(targetRoot);
+  } else if (sub === "status") {
+    if (!taskId) { console.error("task ERROR: status requires <TASK-ID>."); return 2; }
+    result = getTaskStatus(targetRoot, taskId);
+  } else if (sub === "create") {
+    if (!taskId) { console.error("task ERROR: create requires <TASK-ID>."); return 2; }
+    result = createTask(targetRoot, {
+      taskId,
+      title: titleOpt.present ? titleOpt.value : taskId,
+      allowedPaths: splitCsvOption(allowedOpt.value),
+      sharedPaths: splitCsvOption(sharedOpt.value),
+      dependsOn: splitCsvOption(dependsOpt.value),
+      baseBranch: baseOpt.present ? baseOpt.value : undefined,
+      dryRun,
+    });
+  } else if (sub === "claim") {
+    if (!taskId) { console.error("task ERROR: claim requires <TASK-ID>."); return 2; }
+    result = claimTask(targetRoot, taskId, {
+      ownerId: ownerOpt.present ? ownerOpt.value : "agent",
+      ttlMs,
+      dryRun,
+    });
+  } else if (sub === "start") {
+    if (!taskId) { console.error("task ERROR: start requires <TASK-ID>."); return 2; }
+    result = startTask(targetRoot, taskId, {
+      leaseToken: tokenOpt.value,
+      dryRun,
+    });
+  } else if (sub === "heartbeat") {
+    if (!taskId) { console.error("task ERROR: heartbeat requires <TASK-ID>."); return 2; }
+    result = heartbeatTask(targetRoot, taskId, {
+      leaseToken: tokenOpt.value,
+      ttlMs,
+    });
+  } else if (sub === "ready") {
+    if (!taskId) { console.error("task ERROR: ready requires <TASK-ID>."); return 2; }
+    result = markTaskReady(targetRoot, taskId, {
+      leaseToken: tokenOpt.value,
+      command: cmdOpt.present ? cmdOpt.value : "manual",
+      exitCode: exitCodeOpt.present ? Number(exitCodeOpt.value) : 0,
+      status: statusOpt.present ? statusOpt.value : "PASS",
+    });
+  } else if (sub === "release") {
+    if (!taskId) { console.error("task ERROR: release requires <TASK-ID>."); return 2; }
+    result = releaseTask(targetRoot, taskId, {
+      leaseToken: tokenOpt.value,
+      cleanupWorktree,
+      force,
+    });
+  } else if (sub === "reclaim") {
+    if (!taskId) { console.error("task ERROR: reclaim requires <TASK-ID>."); return 2; }
+    result = reclaimTask(targetRoot, taskId, {
+      ownerId: ownerOpt.present ? ownerOpt.value : "agent",
+      ttlMs,
+    });
+  } else if (sub === "integrate") {
+    if (!taskId) { console.error("task ERROR: integrate requires <TASK-ID>."); return 2; }
+    result = integrateTask(targetRoot, taskId, {
+      leaseToken: tokenOpt.value,
+      verifyCmd: verifyCmdOpt.present ? verifyCmdOpt.value : null,
+      cleanupWorktree,
+      force,
+    });
+  } else if (sub === "migrate") {
+    if (!taskId) { console.error("task ERROR: migrate requires <TASK-ID>."); return 2; }
+    result = migrateLegacyTask(targetRoot, taskId, { dryRun });
+  } else {
+    console.error(`task ERROR: unknown subcommand '${sub}'. Run 'ske task --help'.`);
+    return 2;
+  }
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log(formatTaskResult(result));
+  }
+  return result.ok ? 0 : 1;
+}
+
 function runAdopt(args, defaultRoot) {
   const domainOpt = resolveOptionWithError(args, "--domain");
   if (domainOpt.error) {
@@ -2792,6 +2981,9 @@ function main(argv) {
   }
   if (cmd === "review") {
     return runReviewCli(rest, cwdRoot);
+  }
+  if (cmd === "task") {
+    return runTaskCli(rest, cwdRoot);
   }
   if (cmd === "detect") {
     const rootRes = extractRootArg(rest, cwdRoot);

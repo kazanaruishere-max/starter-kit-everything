@@ -121,8 +121,8 @@ test("3-layer reference docs, JSON schemas, and v0.2.0 baseline freeze are valid
   );
   assert.equal(
     JSON.parse(read("docs/schemas/task-lease.schema.json"))["x-status"],
-    "draft-v0.3.0",
-    "docs/schemas/task-lease.schema.json missing draft-v0.3.0 status",
+    "implemented-v0.3.0-phase3",
+    "docs/schemas/task-lease.schema.json should reflect v0.3.0 Phase 3 implementation status",
   );
 
   const baseline = JSON.parse(read("benchmarks/v0.2.0/baseline.json"));

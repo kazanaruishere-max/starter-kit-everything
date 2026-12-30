@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { inspectProjectDocs } from "./docs-engine.mjs";
 import { PENDING_EXCLUDE_REL } from "./exclude.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
+import { summarizeIsolatedTasksForNext } from "./task-isolation.mjs";
 
 function readTextSafe(fullPath) {
   if (!existsSync(fullPath)) return null;
@@ -83,6 +84,7 @@ export function evaluateNext(root) {
   const preflight = evaluatePreflight(resolvedRoot);
   const activeTask = parseActiveTask(resolvedRoot);
   const taskPackets = countTaskPackets(resolvedRoot);
+  const isolatedTasks = summarizeIsolatedTasksForNext(resolvedRoot);
   const docs = inspectProjectDocs(resolvedRoot);
   const tbdVerifyCount = countTbdVerify(resolvedRoot);
 
@@ -199,6 +201,15 @@ export function evaluateNext(root) {
     humanAction = "Ready for human review, manual merge, or optional release-prep.";
   }
 
+  if (isolatedTasks && isolatedTasks.activeCount > 0) {
+    if (isolatedTasks.expiredCount > 0) {
+      blockers.push(`${isolatedTasks.expiredCount} isolated task lease(s) expired; inspect with 'ske task list'`);
+    }
+    if (!agentCommands.includes("ske task list")) {
+      agentCommands.push("ske task list");
+    }
+  }
+
   return {
     ok: true,
     root: resolvedRoot,
@@ -218,6 +229,7 @@ export function evaluateNext(root) {
       preflightStatus: preflight.status,
       activeTask,
       taskPackets,
+      ...(isolatedTasks ? { isolatedTasks } : {}),
       docsOk: docs.ok,
       docsCore: `${docs.summary.presentCore}/${docs.summary.requiredCore}`,
       docsPlaceholders: docs.summary.remainingPlaceholders,

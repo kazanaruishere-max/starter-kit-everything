@@ -1,6 +1,6 @@
-# Task Isolation & Local Worktree Coordination (`draft-v0.3.0`)
+# Task Isolation & Local Worktree Coordination (`implemented-v0.3.0-phase3`)
 
-> **Status:** Design specification (`draft-v0.3.0`). Not yet implemented in the `v0.2.0` CLI.
+> **Status:** Implemented (`implemented-v0.3.0-phase3`) via `scripts/task-isolation.mjs` and `ske task`.
 > **Layer:** On-demand reference (Layer 2). Do **not** inline into always-loaded files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md`).
 > **Decision Locked:** **Single-host local** worktree coordination only (no distributed lock server, no remote scheduler).
 
@@ -20,7 +20,7 @@ Allow multiple local tasks or worktrees to execute cleanly on one machine withou
   evidence.json   # Verification outputs bound to commit SHA
 ```
 
-Schema for lease: [`docs/schemas/task-lease.schema.json`](../schemas/task-lease.schema.json) (`x-status: "draft-v0.3.0"`).
+Schema for lease: [`docs/schemas/task-lease.schema.json`](../schemas/task-lease.schema.json) (`x-status: "implemented-v0.3.0-phase3"`).
 
 **Compatibility with `v0.2.0`:**
 - Existing flat files `.handoff/tasks/<TASK-ID>.json` remain readable by `v0.3.0` as read-only legacy tasks.
