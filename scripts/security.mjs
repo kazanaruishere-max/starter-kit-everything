@@ -23,7 +23,8 @@ export const SECRET_SCAN_BUILD_DIRS = new Set([
 
 const PLACEHOLDER_RE = /(?:example|sample|placeholder|dummy|changeme|your_)/i;
 const TEMPLATE_WRAPPER_RE = /(?:<[^>]+>|\$\{[^}]+\})/;
-const SQL_DELETE_WHERE_RE = /\bDELETE\b[^;]*\bWHERE\b[^;]*$/i;
+const SQL_DELETE_WHERE_RE = /^\s*DELETE\s+FROM\b[^;]*\bWHERE\b[^;]*$/i;
+const MAX_OVERSIZED_REPORT = 20;
 
 const HIGH_SIGNAL_PATTERNS = [
   {
@@ -176,6 +177,7 @@ export function classifyFindingsGitStatus(root, findings) {
 
 export function scanFilesForSecrets(root, files, { classifyGit = false, engine = "node-regex-fallback" } = {}) {
   const findings = [];
+  const skippedOversized = [];
   let scannedFiles = 0;
   let skippedFiles = 0;
   const resolvedRoot = resolve(root);
@@ -199,8 +201,13 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
       skippedFiles++;
       continue;
     }
-    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_SCAN_FILE_BYTES) {
+    if (stat.isSymbolicLink() || !stat.isFile()) {
       skippedFiles++;
+      continue;
+    }
+    if (stat.size > MAX_SCAN_FILE_BYTES) {
+      skippedFiles++;
+      skippedOversized.push(toPosix(rel));
       continue;
     }
     let realFull;
@@ -231,13 +238,38 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
   }
 
   const finalFindings = classifyGit ? classifyFindingsGitStatus(resolvedRoot, findings) : findings;
+  const oversizedCount = skippedOversized.length;
   return {
     ok: finalFindings.length === 0,
     engine,
     findings: finalFindings,
     scannedFiles,
     skippedFiles,
+    skippedOversizedCount: oversizedCount,
+    skippedOversized: skippedOversized.slice(0, MAX_OVERSIZED_REPORT),
   };
+}
+
+export function parseGitleaksJsonReport(rawJson) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(rawJson ?? ""));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  return parsed.map((item) => {
+    const rawSecret = typeof item?.Secret === "string" ? item.Secret : "";
+    const file = toPosix(String(item?.File ?? "<unknown>"));
+    const line = Number.isInteger(item?.StartLine) && item.StartLine > 0 ? item.StartLine : 1;
+    const rule = typeof item?.RuleID === "string" && item.RuleID ? item.RuleID : "gitleaks-finding";
+    return {
+      file,
+      line,
+      rule,
+      preview: rawSecret ? maskSecret(rawSecret) : "***",
+    };
+  });
 }
 
 export function formatSecretReport(result) {
@@ -248,6 +280,11 @@ export function formatSecretReport(result) {
     const fixtureTag = f.isTestFixture ? " [test-fixture]" : "";
     if (f.isTestFixture) testFixtureCount++;
     lines.push(`SECRET [${f.rule}]${statusTag}${fixtureTag} ${f.file}:${f.line} (${f.preview})`);
+  }
+  const oversizedCount = result.skippedOversizedCount ?? result.skippedOversized?.length ?? 0;
+  if (oversizedCount > 0) {
+    const sample = (result.skippedOversized ?? []).slice(0, 5).join(", ");
+    lines.push(`WARNING: skipped ${oversizedCount} oversized file(s) > ${MAX_SCAN_FILE_BYTES} bytes${sample ? `: ${sample}` : ""}`);
   }
   const engineTag = result.engine ? ` engine=${result.engine}` : "";
   const fixtureSummary = testFixtureCount > 0 ? ` testFixtures=${testFixtureCount}` : "";

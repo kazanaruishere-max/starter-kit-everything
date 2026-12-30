@@ -21,6 +21,7 @@ import { scanContentForSecrets } from "./security.mjs";
 
 export const REVIEW_BUNDLE_SCHEMA_VERSION = 1;
 export const DEFAULT_MAX_BYTES = 500000;
+export const AGENT_FRIENDLY_MAX_BYTES = 64000;
 export const MAX_GIT_BUFFER_BYTES = 32 * 1024 * 1024;
 export const EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -1098,6 +1099,11 @@ export function buildReviewBundle(
   };
 
   applyMaxBytesBudget(bundle, maxCheck.value);
+  if (bundle.byteSize > AGENT_FRIENDLY_MAX_BYTES) {
+    bundle.limitations.push(
+      `LARGE_BUNDLE_WARNING: bundle size (${bundle.byteSize} bytes, ~${bundle.estimatedTokens} est. tokens) exceeds agent-friendly threshold (${AGENT_FRIENDLY_MAX_BYTES} bytes). Re-run with --max-bytes ${AGENT_FRIENDLY_MAX_BYTES} for lean context.`,
+    );
+  }
   bundle.contentHash = computeContentHash(bundle);
   if (!(typeof reviewId === "string" && reviewId.trim())) {
     bundle.reviewId = `review-${(headCommit || "unborn").slice(0, 12)}-${bundle.contentHash.slice(0, 8)}`;
@@ -1128,14 +1134,21 @@ export function buildReviewBundle(
 
 export function formatReviewSummary(bundle, outputPath = null) {
   const s = bundle.changeSummary;
+  const hasTruncated =
+    bundle.files.some((f) => f.truncated) ||
+    bundle.relevantDocs.some((d) => d.truncated) ||
+    bundle.limitations.some((l) => String(l).includes("TRUNCATED_MAX_BYTES"));
   const lines = [
     `review: ${bundle.reviewId} (${bundle.targetMode}: ${bundle.diffSpec})`,
     `  head: ${bundle.headCommit ?? "unborn"}  dirty: ${bundle.repository.dirty}  hash: ${bundle.contentHash.slice(0, 12)}`,
     `  changes: files=${s.filesChanged} (+${s.insertions}/-${s.deletions}) added=${s.added} modified=${s.modified} deleted=${s.deleted} renamed=${s.renamed} untracked=${s.untracked} binary=${s.binary}`,
     `  secret-scan: tool=${bundle.secretScan.tool} findings=${bundle.secretScan.findings}`,
     `  context: docs=${bundle.relevantDocs.length} evidence=${bundle.evidence.length} limitations=${bundle.limitations.length}`,
-    `  size: ${bundle.byteSize} / ${bundle.maxBytes} bytes (~${bundle.estimatedTokens} tokens est.)`,
+    `  size: ${bundle.byteSize} / ${bundle.maxBytes} bytes (~${bundle.estimatedTokens} tokens est.)${hasTruncated ? " [truncated]" : ""}`,
   ];
+  if (bundle.byteSize > AGENT_FRIENDLY_MAX_BYTES) {
+    lines.push(`  WARNING: bundle exceeds agent-friendly ${AGENT_FRIENDLY_MAX_BYTES} bytes (~${bundle.estimatedTokens} est. tokens). Consider --max-bytes ${AGENT_FRIENDLY_MAX_BYTES}.`);
+  }
   if (outputPath) lines.push(`  output: ${outputPath}`);
   return lines.join("\n");
 }

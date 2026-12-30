@@ -1,11 +1,10 @@
-<!-- ske-generated: adapter=gemini-antigravity renderer=gemini-pointer source=templates/core-instructions.json hash=a92f9423070e06a6 -->
+<!-- ske-generated: adapter=gemini-antigravity renderer=gemini-pointer source=templates/core-instructions.json hash=9a7a9f877c91c244 -->
 # Gemini / Antigravity Entry
 
 Generated pointer from `templates/core-instructions.json`. SSOT: `AGENTS.md`.
 
 Read in order:
-1. `AGENTS.md` (contract, autonomy, verification rules)
-2. `.handoff/STATE.md`, `.handoff/DISCOVERY.md` (`ske next`, `ske preflight`)
-3. Active task packet in `STATE.md` and `VERIFY.md` before coding
+1. `AGENTS.md`, `.handoff/STATE.md` (`ske next`, `ske preflight`)
+2. Active task packet & `VERIFY.md` before coding
 
-Run `ske next` each session/phase. Offer A/B/C + 1 default, 1 brief Project Plan, and wait for approval before coding (even in YOLO mode). After approval run `ske docs init`, tailor docs, and pass `ske docs check` + `ske check`. Avoid SKE jargon; phrase Tier C/D in plain language; never self-add `--approve-tier-c`. Canonical docs English; reply in operator language. Never merge, push to `main`, or commit secrets.
+Avoid SKE jargon; plain language. Offer A/B/C + 1 Project Plan approval before coding. Use `ske docs` on multi-file/high-risk work. Tier C/D: ask first, never self-add `--approve-tier-c`. Docs English; reply in operator language. Never commit secrets, merge, or push to `main`.

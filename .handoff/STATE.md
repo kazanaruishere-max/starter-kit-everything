@@ -1,27 +1,17 @@
 # SKE State
 
-> The only mandatory read at session start. Keep <= 60 lines. Rotate older entries into `.handoff/archive/` with a <= 10-line `SUMMARY.md`.
+> Mandatory session-start read. Keep <= 60 lines; archive older notes to `.handoff/archive/`.
 
-- Updated: 2026-12-29
+- Updated: 2026-12-30
 - Project: Starter Kit Everything (SKE)
-- Phase: v0.2.0 P0 cleanup (post v0.1.0-beta.1)
+- Baseline: `v0.3.2` (`ef6acb3`)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
-- Task packet: none
 
-## Done
-- P1 merged: skills canonical in `.agents/skills/` (ADR-007); `.opencode/` thin adapter; `.claude/skills/` generated via `ske sync` + hash check. Evidence `.handoff/evidence/TASK-P1-001.md`.
-- Pre-release baseline `v0.1.0-beta.1` tagged (`71e0942`); cross-OS CI recorded in `docs/releases/v0.1.0-beta.1.md`.
-
-## In Progress
-- `fix/v0.2-pr1-audit-cleanup` — PR-1 deadcode cleanup, CLI/root/security bug fixes, and version/contract drift alignment.
-
-## Next
-- Human review & merge PR-1, then execute `v0.2.0` PR-2 (`--mode local|team`, `.git/info/exclude`, CLI-aware `upgrade`), PR-3 (`Adapter Contract v1`, `GEMINI.md`, Two-Way Brainstorming), PR-4 (`--profile hackathon`, fresh-install conformance).
-- Sync `docs/i18n/*` after PR-4 completes.
+## Status
+- Released: `v0.3.2` (`ske check` 813 checks, 0 runtime deps).
+- Branch: `feat/v0.4.0-hardening-token-diet` (security hardening, polyglot adapters, token diet).
 
 ## Blockers
-- Release tag/publish waits for human action (agents never merge/release).
-
-## Open Questions
-- none
+- Release/merge/tag require human approval (agents never merge/release).
+- Wave 2 blind quality score remains `PENDING`; Wave 3 A/B test pending.

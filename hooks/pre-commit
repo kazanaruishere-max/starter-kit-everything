@@ -1,17 +1,33 @@
 #!/usr/bin/env sh
 # SKE pre-commit hook (works on macOS/Linux/Windows via git hooksPath).
 # Uses gitleaks when installed; otherwise the zero-dep Node regex fallback.
+# Fail-closed by default when neither scanner is available.
 set -u
 
+STRICT_MODE=0
+if [ "${SKE_STRICT_PRECOMMIT:-0}" = "1" ] || [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ]; then
+  STRICT_MODE=1
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --redact --staged --no-banner
+  exit $?
+fi
+
 if command -v node >/dev/null 2>&1; then
+  if [ "$STRICT_MODE" = "1" ]; then
+    echo "ERROR: gitleaks is required in strict/CI mode (SKE_STRICT_PRECOMMIT=1 or CI=true). Commit blocked." >&2
+    exit 1
+  fi
+  echo "WARNING: gitleaks not installed; falling back to Node regex scanner (narrower rule coverage)." >&2
   node "$(dirname "$0")/../scripts/ske.mjs" secret-scan --staged
   exit $?
 fi
 
-if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks git --pre-commit --redact --staged --verbose
-  exit $?
+if [ "${SKE_ALLOW_UNSCANNED_COMMIT:-0}" = "1" ]; then
+  echo "WARNING: neither gitleaks nor node found; proceeding because SKE_ALLOW_UNSCANNED_COMMIT=1." >&2
+  exit 0
 fi
 
-echo "WARNING: neither node nor gitleaks found; skipping secret scan (install Node >= 18 or gitleaks)." >&2
-exit 0
+echo "ERROR: neither gitleaks nor node found; secret scan cannot run. Install gitleaks or Node >= 18 (or set SKE_ALLOW_UNSCANNED_COMMIT=1 to override)." >&2
+exit 1
