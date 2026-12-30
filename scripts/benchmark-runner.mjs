@@ -48,6 +48,12 @@ const SKE_BLIND_STRIP_ALLOWLIST = [
   "CLAUDE.md",
 ];
 
+const SKE_CONDITIONAL_BLIND_STRIP_ALLOWLIST = [
+  "VERIFY.md",
+  "docs/project/",
+  "docs/adr/",
+];
+
 const DEFAULT_MAX_UNTRACKED_BYTES = 65536;
 const DEFAULT_MAX_PACKET_BYTES = 262144;
 const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
@@ -463,22 +469,39 @@ function deterministicShuffle(items, seed) {
   return arr;
 }
 
-function sanitizeBlindText(text, extraRedactions = []) {
+function sanitizeBlindText(text, extraRedactions = [], options = {}) {
+  const { stripToolkitPaths = false } = options;
+  const redactedToolkitPaths = [];
   let out = String(text ?? "")
     .replace(/\bB-v0\.[23]\.0\b/gi, "[REDACTED_VARIANT]")
     .replace(/\b[Gg]roup\s+[ABC]\b/g, "[REDACTED_GROUP]")
     .replace(/\bkelompok\s+[ABC]\b/gi, "[REDACTED_GROUP]")
-    .replace(/\bske-ref\b/gi, "[REDACTED_REF]")
     .replace(/\bv0\.[23]\.0(?:-[A-Za-z0-9.]+)?\b/g, "[REDACTED_VERSION]")
     .replace(/\bske\s+(?:init|next|docs|add|task|review|check|audit|guard|preflight|sync)\b/gi, "[REDACTED_CMD]")
     .replace(/\bSTARTER-KIT\s+EVERYTHING\b/gi, "[REDACTED_KIT]")
     .replace(/\bstarter-kit-everything\b/gi, "[REDACTED_KIT]");
+  if (stripToolkitPaths) {
+    const toolkitPatterns = [
+      /(?:\.handoff[\\/][A-Za-z0-9._\\/-]+|\.handoff[\\/]?)/gi,
+      /(?:\.ske[\\/][A-Za-z0-9._\\/-]+|\.ske[\\/]?)/gi,
+      /\bske\.config\.json\b/gi,
+      /(?:\bske-ref[\\/][A-Za-z0-9._\\/-]+|\bske-ref\b)/gi,
+    ];
+    for (const pattern of toolkitPatterns) {
+      out = out.replace(pattern, (match) => {
+        redactedToolkitPaths.push(match);
+        return "[REDACTED_TOOLKIT_PATH]";
+      });
+    }
+  } else {
+    out = out.replace(/\bske-ref\b/gi, "[REDACTED_REF]");
+  }
   for (const token of extraRedactions) {
     if (token && typeof token === "string" && token.length >= 4) {
       out = out.split(token).join("[REDACTED_ID]");
     }
   }
-  return out;
+  return { text: out, redactedToolkitPaths: [...new Set(redactedToolkitPaths)].sort() };
 }
 
 function isSensitiveBlindPath(relPath) {
@@ -526,7 +549,18 @@ function readUntrackedFileChunk(fullPath, maxBytes) {
   }
 }
 
-function filterStatusLines(statusOut, stripSkeOverhead, strippedSet) {
+function shouldStripBlindPath(relPath, stripSkeOverhead, snapshotDir = null) {
+  if (!stripSkeOverhead || !relPath) return false;
+  if (matchesAllowedPath(relPath, SKE_BLIND_STRIP_ALLOWLIST)) return true;
+  if (matchesAllowedPath(relPath, SKE_CONDITIONAL_BLIND_STRIP_ALLOWLIST)) {
+    // Only strip VERIFY.md, docs/project/, docs/adr/ if not part of the original task snapshot.
+    if (!snapshotDir) return true;
+    return !existsSync(join(snapshotDir, relPath));
+  }
+  return false;
+}
+
+function filterStatusLines(statusOut, stripSkeOverhead, strippedSet, snapshotDir = null) {
   const kept = [];
   for (const line of statusOut.split(/\r?\n/)) {
     if (!line.trim()) continue;
@@ -534,7 +568,7 @@ function filterStatusLines(statusOut, stripSkeOverhead, strippedSet) {
     const actual = (filePart.includes(" -> ") ? filePart.split(" -> ").pop().trim() : filePart)
       .replace(/^"|"$/g, "")
       .replace(/\\/g, "/");
-    if (stripSkeOverhead && actual && matchesAllowedPath(actual, SKE_BLIND_STRIP_ALLOWLIST)) {
+    if (shouldStripBlindPath(actual, stripSkeOverhead, snapshotDir)) {
       strippedSet.add(actual);
       continue;
     }
@@ -543,7 +577,7 @@ function filterStatusLines(statusOut, stripSkeOverhead, strippedSet) {
   return kept.join("\n");
 }
 
-function filterUnifiedDiff(diffOut, stripSkeOverhead, strippedSet) {
+function filterUnifiedDiff(diffOut, stripSkeOverhead, strippedSet, snapshotDir = null) {
   if (!stripSkeOverhead || !diffOut.trim()) return diffOut.trim();
   const sections = diffOut.split(/(?=^diff --git )/m);
   const kept = [];
@@ -553,7 +587,7 @@ function filterUnifiedDiff(diffOut, stripSkeOverhead, strippedSet) {
     const m = firstLine.match(/^diff --git a\/(.+?) b\/(.+)$/);
     if (m) {
       const targetPath = m[2].replace(/^"|"$/g, "").replace(/\\/g, "/");
-      if (matchesAllowedPath(targetPath, SKE_BLIND_STRIP_ALLOWLIST)) {
+      if (shouldStripBlindPath(targetPath, stripSkeOverhead, snapshotDir)) {
         strippedSet.add(targetPath);
         continue;
       }
@@ -566,6 +600,7 @@ function filterUnifiedDiff(diffOut, stripSkeOverhead, strippedSet) {
 function extractWorkspaceDiff(workspaceDir, options = {}) {
   const {
     stripSkeOverhead = false,
+    snapshotDir = null,
     maxUntrackedBytes = DEFAULT_MAX_UNTRACKED_BYTES,
     maxTotalBytes = DEFAULT_MAX_PACKET_BYTES,
   } = options;
@@ -588,7 +623,7 @@ function extractWorkspaceDiff(workspaceDir, options = {}) {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const status = filterStatusLines(rawStatus, stripSkeOverhead, strippedSet);
+    const status = filterStatusLines(rawStatus, stripSkeOverhead, strippedSet, snapshotDir);
     if (status) pushChunk(`## Status\n\`\`\`\n${status}\n\`\`\``);
 
     const rawDiff = execFileSync("git", ["diff"], {
@@ -596,7 +631,7 @@ function extractWorkspaceDiff(workspaceDir, options = {}) {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const diff = filterUnifiedDiff(rawDiff, stripSkeOverhead, strippedSet);
+    const diff = filterUnifiedDiff(rawDiff, stripSkeOverhead, strippedSet, snapshotDir);
     if (diff) pushChunk(`## Working Diff\n\`\`\`diff\n${diff}\n\`\`\``);
 
     try {
@@ -605,7 +640,7 @@ function extractWorkspaceDiff(workspaceDir, options = {}) {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
       });
-      const commitDiff = filterUnifiedDiff(rawCommitDiff, stripSkeOverhead, strippedSet);
+      const commitDiff = filterUnifiedDiff(rawCommitDiff, stripSkeOverhead, strippedSet, snapshotDir);
       if (commitDiff) pushChunk(`## Commit Diff\n\`\`\`diff\n${commitDiff}\n\`\`\``);
     } catch {
       // Single commit repo.
@@ -625,7 +660,7 @@ function extractWorkspaceDiff(workspaceDir, options = {}) {
     if (untrackedFiles.length > 0) {
       const untrackedBlocks = [];
       for (const rel of untrackedFiles) {
-        if (stripSkeOverhead && matchesAllowedPath(rel, SKE_BLIND_STRIP_ALLOWLIST)) {
+        if (shouldStripBlindPath(rel, stripSkeOverhead, snapshotDir)) {
           strippedSet.add(rel);
           continue;
         }
@@ -687,7 +722,7 @@ export function createBlindPacket({
   if (!outDir) {
     throw new Error("Missing required --out directory for blind packet.");
   }
-  loadTaskFixture(taskId, repoRoot, fixturesDir);
+  const { snapshotDir } = loadTaskFixture(taskId, repoRoot, fixturesDir);
 
   const entries = ["A", "B", "C"].map((group) => {
     const dir = dirs[group];
@@ -710,17 +745,23 @@ export function createBlindPacket({
     const blindId = `blind-${String(idx + 1).padStart(2, "0")}`;
     const extracted = extractWorkspaceDiff(entry.dir, {
       stripSkeOverhead,
+      snapshotDir,
       maxUntrackedBytes,
       maxTotalBytes,
+    });
+    const sanitized = sanitizeBlindText(extracted.text, redactions, {
+      stripToolkitPaths: stripSkeOverhead,
     });
     mapping[blindId] = {
       group: entry.group,
       sourceDir: entry.dir,
       ...(stripSkeOverhead ? { strippedPaths: extracted.strippedPaths } : {}),
+      ...(sanitized.redactedToolkitPaths.length > 0
+        ? { redactedToolkitPaths: sanitized.redactedToolkitPaths }
+        : {}),
     };
-    const cleanDiff = sanitizeBlindText(extracted.text, redactions);
     const outPath = join(packetDir, `${blindId}.md`);
-    writeFileSync(outPath, `# ${blindId} (${taskId})\n\n${cleanDiff}\n`, "utf8");
+    writeFileSync(outPath, `# ${blindId} (${taskId})\n\n${sanitized.text}\n`, "utf8");
     files.push(outPath);
   });
 

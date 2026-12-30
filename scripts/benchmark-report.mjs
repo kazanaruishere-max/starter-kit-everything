@@ -12,7 +12,12 @@ const VALID_CATEGORIES = new Set([
   "greenfield-mvp",
   "brownfield-feature-bugfix",
   "refactor-security-docs",
+  "greenfield-hard",
+  "brownfield-security-docs",
+  "brownfield-scope-integration",
+  "ske-capability-probe",
 ]);
+const B_ONLY_CATEGORIES = new Set(["ske-capability-probe"]);
 const HEX_SHA_RE = /^[0-9a-f]{7,40}$/;
 
 const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
@@ -274,6 +279,17 @@ export function validateBenchmarkFile(data) {
   }
   runs.forEach((r, i) => errors.push(...validateRun(r, i)));
   errors.push(...checkControlledVariables(runs));
+  const hasBOnlyRun = runs.some(
+    (r) => r && (B_ONLY_CATEGORIES.has(r.category) || r.comparisonScope === "B-only"),
+  );
+  const hasAbcRun = runs.some(
+    (r) => r && !B_ONLY_CATEGORIES.has(r.category) && r.comparisonScope !== "B-only",
+  );
+  if (hasBOnlyRun && (hasAbcRun || (!Array.isArray(data) && data.comparisonScope === "A-B-C"))) {
+    errors.push(
+      "Mixed comparisonScope: B-only / ske-capability-probe runs must not be aggregated with A-B-C runs",
+    );
+  }
   const summary = aggregateRuns(runs);
   const warnings = collectHonestyWarnings(summary, runs);
   return { ok: errors.length === 0, errors, warnings, runs, summary };
@@ -449,13 +465,13 @@ export function compareBenchmarkFiles(baselineData, candidateData) {
     errors,
     warnings,
     baseline: {
-      version: baselineData?.baselineVersion ?? "unknown",
+      version: baselineData?.baselineVersion ?? baselineData?.version ?? "UNSPECIFIED_VERSION",
       commitSha: baselineData?.commitSha ?? "unknown",
       status: baselineData?.status ?? "UNVERIFIED",
       summary: baseRes.summary,
     },
     candidate: {
-      version: candidateData?.baselineVersion ?? "unknown",
+      version: candidateData?.baselineVersion ?? candidateData?.version ?? "UNSPECIFIED_VERSION",
       commitSha: candidateData?.commitSha ?? "unknown",
       status: candidateData?.status ?? "UNVERIFIED",
       summary: candRes.summary,

@@ -36,7 +36,15 @@
     "runId": { "type": "string", "minLength": 1 },
     "taskId": { "type": "string", "minLength": 1 },
     "category": {
-      "enum": ["greenfield-mvp", "brownfield-feature-bugfix", "refactor-security-docs"]
+      "enum": [
+        "greenfield-mvp",
+        "brownfield-feature-bugfix",
+        "refactor-security-docs",
+        "greenfield-hard",
+        "brownfield-security-docs",
+        "brownfield-scope-integration",
+        "ske-capability-probe"
+      ]
     },
     "group": { "enum": ["A", "B", "C"] },
     "status": { "enum": ["PENDING", "VERIFIED", "FAILED"] },

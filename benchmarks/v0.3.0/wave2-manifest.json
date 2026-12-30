@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "wave": 2,
-  "status": "PENDING",
-  "evidenceStatus": "UNVERIFIED",
+  "status": "RECORDED_PENDING_BLIND_QUALITY",
+  "evidenceStatus": "UNVERIFIED_BLIND_QUALITY",
   "baselineVersion": "0.2.0",
   "baselineCommit": "614b0b5194b3f39ca117419206f81ee63deabd93",
   "candidateVersion": "0.3.0-candidate",
-  "candidateCommit": "ef6d8b46493ac3d81ff472f534e15b95724e80f0",
+  "candidateCommit": "fc3ec705215bda9fab005b822aced026d2373ba9",
   "fixturesDir": "benchmarks/wave2-fixtures",
   "tasks": [
     {

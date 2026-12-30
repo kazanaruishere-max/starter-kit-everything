@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed (`v0.3.0` Phase 4.4 — Pre-Release Validation Closeout)
+- Extended `docs/schemas/benchmark-run.schema.json` and `scripts/benchmark-report.mjs` to accept Wave 2 categories (`greenfield-hard`, `brownfield-security-docs`, `brownfield-scope-integration`, `ske-capability-probe`), read fallback `version` metadata (avoiding `unknown vs unknown`), and reject mixing `B-only` / `ske-capability-probe` runs into `A-B-C` aggregates.
+- Hardened `blind-pack --strip-ske-overhead` in `scripts/benchmark-runner.mjs` to redact inline SKE toolkit paths (`.handoff/...`, `.ske/...`, `ske.config.json`, `ske-ref/...`) as `[REDACTED_TOOLKIT_PATH]` (logged in `mapping.private.json`) and conditionally strip `VERIFY.md`, `docs/project/`, and `docs/adr/` when absent from the original task snapshot.
+- Updated `benchmarks/v0.3.0/wave2-manifest.json` (`candidateCommit` synced to `fc3ec705215bda9fab005b822aced026d2373ba9`, `status: RECORDED_PENDING_BLIND_QUALITY`, `runs: []`), added sanitized `benchmarks/v0.3.0/wave2-results-note.md` (including `W2-GF-01` spec audit), and aligned benchmark positioning in `README.md`, `docs/i18n/id/README.md`, and `benchmarks/README.md`.
+
 ### Added (`v0.3.0` Phase 4.3 — Wave 2 Benchmark Prep & Instrumentation Hardening)
 - Fixed `blind-pack` in `scripts/benchmark-runner.mjs` to safely include untracked text files (`git ls-files --others --exclude-standard -z`), omit binary files, exclude sensitive files (`.env`, `.pem`, `.key`, `id_rsa*`), truncate deterministically with explicit markers, sanitize untracked content, and strip internal SKE artifacts via `--strip-ske-overhead` (logged only in `mapping.private.json`).
 - Extended `docs/schemas/benchmark-run.schema.json`, `scripts/benchmark-runner.mjs`, and `scripts/benchmark-report.mjs` with `ske_substantive_commands_executed`, `ske_info_only_commands`, `ske_commands_list`, `MANIPULATION_CHECK_INFO_ONLY` detail for `--help`/`--version`-only runs, `CACHE_VARIANCE_MODERATE` (`15pp–25pp`), `--fixtures-dir`, and `--pre-init-ske` (Group `B` only).

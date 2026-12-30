@@ -84,7 +84,7 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 | Always-Loaded Token Budget | `PASS` | `~1650 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
-| Benchmark LLM A/B/C | `UNVERIFIED` / `PENDING` | Baseline beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); protokol di [`docs/references/benchmark-protocol.md`](../../../docs/references/benchmark-protocol.md) |
+| Benchmark LLM A/B/C | `PENDING_BLIND_QUALITY` | Baseline Wave 1 beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); ringkasan Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) di [`benchmarks/v0.3.0/wave2-results-note.md`](../../../benchmarks/v0.3.0/wave2-results-note.md). SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`) — bukan klaim hemat token di tugas single-turn |
 
 ---
 
