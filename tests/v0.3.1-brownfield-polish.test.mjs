@@ -51,7 +51,7 @@ test("Fix 1: secret-scan ignores build dirs, classifies gitStatus, reports engin
     writeRel(
       root,
       "supabase/migrations/015_cleanup.sql",
-      `DELETE FROM api_keys WHERE ${SYNTH_SQL_KEY} = '${SYNTH_SQL_VAL}';\n`,
+      `DELETE FROM api_keys WHERE ${SYNTH_SQL_KEY} = $1;\n`,
     );
 
     runGit(root, ["add", "scripts/deploy.js", ".gitignore", "supabase/migrations/015_cleanup.sql"]);
@@ -75,7 +75,7 @@ test("Fix 1: secret-scan ignores build dirs, classifies gitStatus, reports engin
 
     assert.ok(!byFile.has(".next/server/app.js"), "must skip .next build artifacts by default");
     assert.ok(!byFile.has("target/debug/out.js"), "must skip target build artifacts by default");
-    assert.ok(!byFile.has("supabase/migrations/015_cleanup.sql"), "must not flag SQL DELETE WHERE predicate");
+    assert.ok(!byFile.has("supabase/migrations/015_cleanup.sql"), "must not flag parameterized SQL DELETE WHERE predicate");
 
     // Opt-in --include-build scans build dirs again.
     const withBuild = runSke(["secret-scan", root, "--include-build", "--json"]);

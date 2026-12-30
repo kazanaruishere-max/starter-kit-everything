@@ -20,6 +20,7 @@ import { validateAdapterManifest } from "./adapters/manifest.mjs";
 import { writeManagedExclude } from "./exclude.mjs";
 import {
   CONDITION_CODES,
+  EXTENSION_ID_RE,
   formatResolverBlocker,
   normalizeToExtensionManifest,
   resolveExtensionPlan,
@@ -68,10 +69,8 @@ export const VALID_VERIFICATION_STATUSES = Object.freeze([
   "external-unverified",
 ]);
 
-const PACK_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
-
 export function isValidPackId(id) {
-  return typeof id === "string" && PACK_ID_RE.test(id);
+  return typeof id === "string" && EXTENSION_ID_RE.test(id);
 }
 
 function readJsonFile(path) {
@@ -184,7 +183,7 @@ export function validateSkillPackCatalog(skeRoot = SKE_PACKAGE_ROOT) {
       continue;
     }
     if (!isValidPackId(pack.id)) {
-      errors.push(`${label}.id must be kebab-case matching ${PACK_ID_RE} (got ${JSON.stringify(pack.id)})`);
+      errors.push(`${label}.id must be kebab-case matching ${EXTENSION_ID_RE} (got ${JSON.stringify(pack.id)})`);
       continue;
     }
     if (seenIds.has(pack.id)) {
@@ -336,7 +335,7 @@ export function validateProjectProfileCatalog(skeRoot = SKE_PACKAGE_ROOT) {
       continue;
     }
     if (!isValidPackId(profile.id)) {
-      errors.push(`${label}.id must be kebab-case matching ${PACK_ID_RE} (got ${JSON.stringify(profile.id)})`);
+      errors.push(`${label}.id must be kebab-case matching ${EXTENSION_ID_RE} (got ${JSON.stringify(profile.id)})`);
       continue;
     }
     if (seenIds.has(profile.id)) {

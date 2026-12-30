@@ -22,7 +22,7 @@ import {
 } from "./intel/audit.mjs";
 import { formatCapabilitiesTable, loadRegistry, REGISTRY_PATH, SCHEMA_PATH } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
-import { formatSecretReport, parseGitleaksJsonReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
+import { formatSecretReport, parseGitleaksVersion, runGitleaksJsonReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
@@ -309,7 +309,9 @@ function mdFiles(root) {
     const p = join(root, n);
     if (existsSync(p)) out.push(p);
   }
-  return out.concat(walkMd(root, ["docs", ".opencode", ".github", "examples"]));
+  const statePath = join(root, ".handoff/STATE.md");
+  if (existsSync(statePath)) out.push(statePath);
+  return out.concat(walkMd(root, ["docs", ".opencode", ".github", "examples", ".agents/skills"]));
 }
 
 function testFrontmatter(root, errs) {
@@ -1475,7 +1477,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
   const emit = (msg) => { if (!asJson) console.log(msg); };
   if (!existsSync(root)) {
     if (asJson) {
-      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target directory does not exist: ${root}`], warnings: [] }, null, 2));
+      console.log(JSON.stringify({ ok: false, schemaVersion: 1, mode: mode || "unknown", root, checksPassed: 0, errors: [`target directory does not exist: ${root}`], warnings: [] }, null, 2));
     } else {
       console.error(`check ERROR: target directory does not exist: ${root}`);
       console.error("Fix: pass an existing directory path (e.g. ske check ./my-project) or run 'ske init ./my-project' first.");
@@ -1485,7 +1487,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
   try {
     if (!statSync(root).isDirectory()) {
       if (asJson) {
-        console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`target path is not a directory: ${root}`], warnings: [] }, null, 2));
+        console.log(JSON.stringify({ ok: false, schemaVersion: 1, mode: mode || "unknown", root, checksPassed: 0, errors: [`target path is not a directory: ${root}`], warnings: [] }, null, 2));
       } else {
         console.error(`check ERROR: target path is not a directory: ${root}`);
         console.error("Fix: pass a directory path (e.g. ske check ./my-project).");
@@ -1494,7 +1496,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     }
   } catch (err) {
     if (asJson) {
-      console.log(JSON.stringify({ ok: false, mode: mode || "unknown", root, checksPassed: 0, errors: [`cannot access '${root}': ${err.message}`], warnings: [] }, null, 2));
+      console.log(JSON.stringify({ ok: false, schemaVersion: 1, mode: mode || "unknown", root, checksPassed: 0, errors: [`cannot access '${root}': ${err.message}`], warnings: [] }, null, 2));
     } else {
       console.error(`check ERROR: cannot access '${root}': ${err.message}`);
     }
@@ -1591,43 +1593,32 @@ function stagedFiles(root) {
 }
 
 function runGitleaksJson(root, { staged = false } = {}) {
-  const args = staged
-    ? ["git", "--pre-commit", "--staged", "--redact", "--no-banner", "--report-format", "json", "--report-path", "-"]
-    : ["dir", "--no-banner", "--redact", "--report-format", "json", "--report-path", "-", "."];
-  const r = spawnSync("gitleaks", args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  if (r.status !== 0 && r.status !== 1) return { available: false, error: (r.stderr || "").trim() || `exit ${r.status}` };
-  const findings = parseGitleaksJsonReport((r.stdout ?? "").trim() || "[]");
-  if (findings === null) return { available: false, error: "invalid gitleaks JSON output" };
-  return {
-    available: true,
-    ok: findings.length === 0 && r.status === 0,
-    schemaVersion: 1,
-    engine: "gitleaks",
-    findings,
-    warnings: [],
-    errors: [],
-  };
+  return runGitleaksJsonReport(root, { staged });
 }
 
 function runSecretScan(root, { staged = false, files = null, asJson = false, includeBuild = false } = {}) {
   const scanSkipDirs = getSecretScanSkipDirs(includeBuild);
   const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
   const hasGitleaks = gl.status === 0;
+  const glVersion = hasGitleaks ? parseGitleaksVersion(gl.stdout) : null;
+  const preWarnings = [];
+  if (hasGitleaks && !glVersion.readable) {
+    preWarnings.push("WARNING: could not parse gitleaks version output; assuming JSON report flags are supported.");
+  } else if (hasGitleaks && !glVersion.supportsJsonStdin) {
+    preWarnings.push(`WARNING: gitleaks v${glVersion.version} is older than v8 and may not support --report-format json --report-path -.`);
+  }
   let fallbackReason = null;
 
   if (Array.isArray(files) || asJson) {
     if (asJson && !Array.isArray(files) && hasGitleaks) {
       const glRes = runGitleaksJson(root, { staged });
-      if (glRes.available) {
-        const { available: _drop, ...payload } = glRes;
-        console.log(JSON.stringify(payload, null, 2));
-        return payload.ok ? 0 : 1;
-      }
-      fallbackReason = `gitleaks JSON mode failed (${glRes.error})`;
+      const payload = {
+        ...glRes,
+        ...(glVersion?.version ? { gitleaksVersion: glVersion.version } : {}),
+        warnings: [...preWarnings, ...(glRes.warnings ?? [])],
+      };
+      console.log(JSON.stringify(payload, null, 2));
+      return payload.ok ? 0 : 1;
     } else if (Array.isArray(files) && hasGitleaks) {
       fallbackReason = "explicit file list uses node-regex-fallback";
     } else if (!hasGitleaks) {
@@ -1649,11 +1640,11 @@ function runSecretScan(root, { staged = false, files = null, asJson = false, inc
       }
     }
     const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
-    const warnings = [];
+    const warnings = [...preWarnings];
     if (fallbackReason) {
       const msg = `WARNING: ${fallbackReason}; using Node regex fallback (fewer rules).`;
       warnings.push(msg);
-      console.warn(msg);
+      if (!asJson) console.warn(msg);
     }
     if ((result.skippedOversizedCount ?? 0) > 0) {
       warnings.push(`Skipped ${result.skippedOversizedCount} oversized file(s) > 524288 bytes.`);

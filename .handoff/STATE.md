@@ -4,13 +4,13 @@
 
 - Updated: 2026-12-30
 - Project: Starter Kit Everything (SKE)
-- Baseline: `v0.3.2` (`ef6acb3`)
+- Baseline: `main` (`795fab0`, PR #60 merged; pkg `v0.3.2`)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
 
 ## Status
-- Released: `v0.3.2` (`ske check` 813 checks, 0 runtime deps).
-- Branch: `feat/v0.4.0-hardening-token-diet` (security hardening, polyglot adapters, token diet).
+- `main` (`795fab0`): `v0.3.2` pkg + PR #60 hardening (`ske check` 860 checks, 0 runtime deps).
+- Branch: `fix/v0.4.0-pr1-security-core-contracts` (v0.4.0 PR 1: security gates & core contracts).
 
 ## Blockers
 - Release/merge/tag require human approval (agents never merge/release).

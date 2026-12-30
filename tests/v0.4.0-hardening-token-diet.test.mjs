@@ -147,9 +147,12 @@ test("v0.4.0 hooks/pre-commit is fail-closed when scanners are missing or strict
   }
 });
 
-test("v0.4.0 SQL_DELETE_WHERE_RE allows pure single-statement SQL DELETE FROM ... WHERE but catches embedded/multi-statement leaks", () => {
-  const pureSql = `DELETE FROM sessions WHERE ${SYNTH_SQL_KEY} = '${SYNTH_SQL_VAL}';`;
-  assert.equal(scanContentForSecrets(pureSql, "migrations/cleanup.sql").length, 0);
+test("v0.4.0 SQL_DELETE_WHERE_RE allows parameterized SQL DELETE FROM ... WHERE but catches literal/multi-statement leaks", () => {
+  const paramSql = `DELETE FROM sessions WHERE ${SYNTH_SQL_KEY} = $1;`;
+  assert.equal(scanContentForSecrets(paramSql, "migrations/cleanup.sql").length, 0);
+
+  const literalSql = `DELETE FROM sessions WHERE ${SYNTH_SQL_KEY} = '${SYNTH_SQL_VAL}';`;
+  assert.ok(scanContentForSecrets(literalSql, "migrations/literal_cleanup.sql").length > 0);
 
   const multiStmt = `DELETE FROM t WHERE k = 'x'; const ${SYNTH_KEY_NAME} = "${SYNTH_CRED_VAL}";`;
   assert.ok(scanContentForSecrets(multiStmt, "src/bad.js").length > 0);

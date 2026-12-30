@@ -267,6 +267,11 @@ test("Fix 4: scanner version matches package.json, secret-scan tags isTestFixtur
     writeRel(
       root,
       "migrations/pure_delete.sql",
+      `DELETE FROM api_keys WHERE ${SYNTH_SQL_KEY} = ?;\n`,
+    );
+    writeRel(
+      root,
+      "migrations/literal_delete.sql",
       `DELETE FROM api_keys WHERE ${SYNTH_SQL_KEY} = '${SYNTH_SQL_VAL}';\n`,
     );
     writeRel(
@@ -293,7 +298,8 @@ test("Fix 4: scanner version matches package.json, secret-scan tags isTestFixtur
 
     assert.equal(byFile.get("src/app.js")?.isTestFixture, false);
     assert.equal(byFile.get("tests/test_sample.py")?.isTestFixture, true);
-    assert.ok(!byFile.has("migrations/pure_delete.sql"), "pure SQL DELETE WHERE must remain skipped");
+    assert.ok(!byFile.has("migrations/pure_delete.sql"), "parameterized SQL DELETE WHERE must remain skipped");
+    assert.ok(byFile.has("migrations/literal_delete.sql"), "SQL DELETE WHERE with long literal must be caught fail-closed");
     assert.ok(byFile.has("src/multi_stmt_raw.js"), "multi-statement line after ';' must still be caught");
     assert.ok(!secRes.stdout.includes(SYNTH_CRED_VAL), "raw synthetic value must never be emitted");
   } finally {
