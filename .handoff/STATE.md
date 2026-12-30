@@ -4,13 +4,13 @@
 
 - Updated: 2026-12-30
 - Project: Starter Kit Everything (SKE)
-- Baseline: `main` (`795fab0`, PR #60 merged; pkg `v0.3.2`)
+- Baseline: `main` (`e51ee1e`, PR #61 merged; pkg `v0.3.2`)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
 
 ## Status
-- `main` (`795fab0`): `v0.3.2` pkg + PR #60 hardening (`ske check` 860 checks, 0 runtime deps).
-- Branch: `fix/v0.4.0-pr1-security-core-contracts` (v0.4.0 PR 1: security gates & core contracts).
+- `main` (`e51ee1e`): `v0.3.2` pkg + PR #61 security gates (`~1151 / 2000` LF-normalized tokens, 0 runtime deps).
+- Branch: `fix/v0.4.0-pr1.5-ci-hygiene` (v0.4.0 PR 1.5: CI gitleaks E2E, macOS split, CRLF tokens, placeholder regex).
 
 ## Blockers
 - Release/merge/tag require human approval (agents never merge/release).

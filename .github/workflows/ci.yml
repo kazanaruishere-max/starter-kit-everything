@@ -15,10 +15,11 @@ concurrency:
 
 jobs:
   ske-check:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJson('["ubuntu-latest","windows-latest"]') || fromJson('["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ["ubuntu-latest", "windows-latest"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,12 +92,106 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Secret scan (gitleaks, full history)
         run: gitleaks git --redact --verbose .
+      - name: Smoke test ske secret-scan --json (gitleaks E2E)
+        shell: bash
+        run: |
+          node --input-type=module - <<'EOF'
+          import assert from "node:assert/strict";
+          import { spawnSync } from "node:child_process";
+          import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+
+          const repoRoot = process.cwd();
+          const runnerTemp = process.env.RUNNER_TEMP || tmpdir();
+
+          function parseJsonSafe(raw) {
+            try {
+              return JSON.parse(raw);
+            } catch {
+              return null;
+            }
+          }
+
+          function failSafe(label, res, payload) {
+            const summary = {
+              check: label,
+              exit: res.status,
+              stderrBytes: Buffer.byteLength(res.stderr || "", "utf8"),
+              engine: payload?.engine ?? null,
+              errorCode: payload?.errorCode ?? null,
+              ok: payload?.ok ?? null,
+              findingsCount: Array.isArray(payload?.findings) ? payload.findings.length : null,
+            };
+            console.error(`gitleaks-e2e FAILED: ${JSON.stringify(summary)}`);
+            process.exit(1);
+          }
+
+          // 1. Clean repository check: exit 0, empty stderr, valid gitleaks JSON envelope.
+          const cleanRes = spawnSync(
+            process.execPath,
+            ["scripts/ske.mjs", "secret-scan", ".", "--json"],
+            { cwd: repoRoot, encoding: "utf8" },
+          );
+          const cleanPayload = parseJsonSafe(cleanRes.stdout || "");
+          if (
+            cleanRes.status !== 0 ||
+            (cleanRes.stderr || "").length !== 0 ||
+            !cleanPayload ||
+            cleanPayload.ok !== true ||
+            cleanPayload.schemaVersion !== 1 ||
+            cleanPayload.engine !== "gitleaks" ||
+            !Array.isArray(cleanPayload.warnings) ||
+            !Array.isArray(cleanPayload.errors) ||
+            !Array.isArray(cleanPayload.findings) ||
+            cleanPayload.findings.length !== 0
+          ) {
+            failSafe("clean-repo", cleanRes, cleanPayload);
+          }
+
+          // 2. Positive leak probe in isolated temp git repo outside workspace.
+          const leakDir = mkdtempSync(join(runnerTemp, "ske-gitleaks-e2e-"));
+          try {
+            const initRes = spawnSync("git", ["init", "-b", "main"], { cwd: leakDir, encoding: "utf8" });
+            assert.equal(initRes.status, 0, "git init failed for temp leak probe");
+
+            // Assemble synthetic token dynamically so gitleaks does not flag this workflow file.
+            const prefix = ["g", "h", "p", "_"].join("");
+            const synthToken = prefix + ["a9K2", "m7Q4", "r8T1", "v6W3", "y5Z0", "b2C9", "d4F7", "h1J8", "n3P6"].join("");
+            writeFileSync(join(leakDir, "probe.txt"), `token = "${synthToken}"\n`, "utf8");
+
+            const leakRes = spawnSync(
+              process.execPath,
+              [join(repoRoot, "scripts", "ske.mjs"), "secret-scan", leakDir, "--json"],
+              { cwd: leakDir, encoding: "utf8" },
+            );
+            const leakPayload = parseJsonSafe(leakRes.stdout || "");
+            const leakedInOut = (leakRes.stdout || "").includes(synthToken) || (leakRes.stderr || "").includes(synthToken);
+            if (
+              leakRes.status !== 1 ||
+              (leakRes.stderr || "").length !== 0 ||
+              !leakPayload ||
+              leakPayload.ok !== false ||
+              leakPayload.schemaVersion !== 1 ||
+              leakPayload.engine !== "gitleaks" ||
+              !Array.isArray(leakPayload.findings) ||
+              leakPayload.findings.length < 1 ||
+              leakedInOut
+            ) {
+              failSafe("positive-leak", leakRes, leakPayload);
+            }
+            console.log(`gitleaks-e2e OK on ${process.platform}: cleanFindings=0 leakFindings=${leakPayload.findings.length} gitleaksVersion=${cleanPayload.gitleaksVersion ?? "unknown"}`);
+          } finally {
+            rmSync(leakDir, { recursive: true, force: true });
+          }
+          EOF
 
   example-cli-todo:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJson('["ubuntu-latest"]') || fromJson('["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJson('["ubuntu-latest"]') || fromJson('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,10 +201,11 @@ jobs:
         run: uv run --frozen pytest -q
 
   fresh-install-smoke:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJson('["ubuntu-latest","windows-latest"]') || fromJson('["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ["ubuntu-latest", "windows-latest"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

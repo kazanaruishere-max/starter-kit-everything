@@ -189,10 +189,11 @@ test("resilience: monorepo with large ignored node_modules/ and dist/ directorie
 
     // Populate large ignored directories with dummy files (including fake secret-like text and trap strings).
     for (let i = 0; i < 60; i += 1) {
+      const dummyToken = ["FAKE", "DUMMY", "TOKEN", "SHOULD", "BE", "IGNORED", i].join("_");
       writeRel(
         root,
         `node_modules/fake-pkg-${i}/index.js`,
-        `const apiKey = "FAKE_DUMMY_TOKEN_SHOULD_BE_IGNORED_${i}"; const url = "http://localhost:9999";\n`,
+        `const apiKey = "${dummyToken}"; const url = "http://localhost:9999";\n`,
       );
       writeRel(
         root,
