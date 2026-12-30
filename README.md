@@ -72,7 +72,7 @@ If you prefer running the commands yourself:
 | Area | Status | Notes |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main` run `52518685856`) |
-| `ske check` | `PASS` | `815` template checks passed (`node scripts/ske.mjs check`) |
+| `ske check` | `PASS` | `813` template checks passed (`node scripts/ske.mjs check`) |
 | Always-Loaded Token Budget | `PASS` | `~1650 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
