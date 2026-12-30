@@ -15,13 +15,15 @@ The deprecated `--preset` flag remains supported as a backward-compatible alias 
 
 | Concern | `hackathon` (alias: `minimal`) | `standard` (default) | `robotics` |
 | :--- | :--- | :--- | :--- |
-| Starter files | `AGENTS.md`, `GEMINI.md`, `VERIFY.md`, `ske.config.json`, `.handoff/STATE.md`, `.handoff/DISCOVERY.md` | All `hackathon` files + `docs/project/task-packet-template.md` + `docs/project/task-packet.example.json` | All `standard` files |
+| Starter files | `AGENTS.md`, `GEMINI.md`, `VERIFY.md`, `ske.config.json`, `.handoff/STATE.md`, `.handoff/DISCOVERY.md` | All `hackathon` files + `docs/project/task-packet-template.md` + `docs/project/task-packet.example.json` + `docs/project/diagram-template.md` | All `standard` files |
 | `domainProfile` | `"default"` | `"default"` | `"robotics"` (`ROBOTICS_TIER_C/D_PATTERNS` active) |
 | `features.audit` / `features.e2e` | `false` (optional) | `true` | `true` |
 | `gates.protectedBranchPolicy` | `"warn"` (enforced as `"warn"` **only** in `--mode local`; `--mode team` still enforces `"block"`) | `"block"` | `"block"` |
 | Tier D (`.env*`, `.pem`, `.key`, secrets, robotics safety) | Always `BLOCKED` | Always `BLOCKED` | Always `BLOCKED` |
 
 > **Adapter Contract v1:** `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` are deterministically rendered from `templates/core-instructions.json` via `scripts/adapters/renderer.mjs` and verified by `ske check` / `ske sync`.
+
+> **Note:** Init `--profile` selects a repository scale profile (`hackathon`, `standard`, `robotics`). Opt-in `project-profile` checklist recipes (10 curated entries in `docs/registry/project-profiles.json`, including `saas-data-backend` and `high-assurance-polyglot`) are installed separately via `ske add` — see [`EXTENSIONS.md`](EXTENSIONS.md).
 
 ## Template Lifecycle Profiles (`mvp` vs `production`)
 
