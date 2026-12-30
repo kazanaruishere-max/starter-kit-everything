@@ -22,14 +22,14 @@
   <a href="docs/i18n/pt/README.md">Português</a>
 </p>
 
-[![Version: 0.3.1](https://img.shields.io/badge/version-0.3.1%20(private)-yellow)](package.json)
+[![Version: 0.3.2](https://img.shields.io/badge/version-0.3.2%20(private)-yellow)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.3.1`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack`.
+> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.3.2`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack`.
 
 ---
 
@@ -67,7 +67,7 @@ If you prefer running the commands yourself:
 
 ---
 
-## Verification & Current Status (`v0.3.1`)
+## Verification & Current Status (`v0.3.2`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ flowchart LR
 
 ---
 
-## Core `v0.3.1` Features
+## Core `v0.3.2` Features
 
 ### 1. Scale Profiles (`ske init --profile`)
 - **`hackathon`** — lightweight starter (minimal files, `warn` on protected branch in `--mode local`).
@@ -137,7 +137,7 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 - **Manual token tracking:** The local CLI has no access to IDE/harness billing telemetry; token usage must be logged manually using `docs/project/token-log-template.md`.
 - **`gitleaks` fallback:** `ske secret-scan` prefers `gitleaks` when installed; otherwise it falls back to narrower built-in Node regex rules.
 - **Static heuristics:** `ske audit` and `ske scan` use deterministic regex extraction (not full AST parsers); orphan findings are labeled `candidate`.
-- **Private distribution:** `package.json` remains `"private": true` in `v0.3.1` until a maintainer publishes a public release.
+- **Private distribution:** `package.json` remains `"private": true` in `v0.3.2` until a maintainer publishes a public release.
 - **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.
 
 ---

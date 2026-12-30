@@ -1,7 +1,7 @@
 ---
 derived_from: README.md
 lang: id
-synced_rev: v0.3.1
+synced_rev: v0.3.2
 ---
 
 <div align="center">
@@ -28,7 +28,7 @@ synced_rev: v0.3.1
   <a href="../pt/README.md">Português</a>
 </p>
 
-[![Version: 0.3.1](https://img.shields.io/badge/version-0.3.1%20(private)-yellow)](../../../package.json)
+[![Version: 0.3.2](https://img.shields.io/badge/version-0.3.2%20(private)-yellow)](../../../package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../../../LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](../../../package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](../../../package.json)
@@ -37,7 +37,7 @@ synced_rev: v0.3.1
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](../../../README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](../README.md).
 >
-> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.3.1`). SKE belum dipublikasikan ke registry npm publik. Pasang secara lokal dari satu folder clone (`npm link`) atau tarball `.tgz` dari GitHub Release / `npm pack`.
+> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.3.2`). SKE belum dipublikasikan ke registry npm publik. Pasang secara lokal dari satu folder clone (`npm link`) atau tarball `.tgz` dari GitHub Release / `npm pack`.
 
 ---
 
@@ -75,7 +75,7 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.3.1`)
+## Verifikasi & Status Saat Ini (`v0.3.2`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ flowchart LR
 
 ---
 
-## Fitur Inti `v0.3.1`
+## Fitur Inti `v0.3.2`
 
 ### 1. Profil Skala (`ske init --profile`)
 - **`hackathon`** — starter ringan (file minimal, `warn` pada protected branch di `--mode local`).
@@ -145,7 +145,7 @@ Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjag
 - **Pencatatan token manual:** CLI lokal tidak membaca telemetry billing IDE/harness; penggunaan token harus dicatat manual memakai `docs/project/token-log-template.md`.
 - **Fallback `gitleaks`:** `ske secret-scan` memprioritaskan `gitleaks` bila terpasang; jika tidak, beralih ke aturan regex bawaan Node yang cakupannya lebih sempit.
 - **Heuristik statis:** `ske audit` dan `ske scan` memakai ekstraksi regex deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`.
-- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.3.1` sampai maintainer menerbitkan rilis publik.
+- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.3.2` sampai maintainer menerbitkan rilis publik.
 - **Benchmark agent nyata:** Blind `quality_score` Wave 2 masih `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE diposisikan sebagai deterministic control plane, bukan klaim hemat token di tugas single-turn.
 
 ---

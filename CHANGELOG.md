@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-30
+
+> Patch release `v0.3.2` (`package.json` `"version": "0.3.2"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Polyglot hardening release shipped in PR #58 (`4e3a511`). Deterministic verification: `ske check` (`813` checks passed, always-loaded `~1650 / 2000` tokens).
+
+### Known Limitations
+- **`ske scan` incremental `provenance.extractor`:** Incremental scans do not rewrite the `provenance.extractor` version string on unchanged kept facts until `--full` is run or the source file changes.
+- **Go non-main cross-package orphans:** Go non-main files linked across packages without a `main.go` or `*_test.go` in the same directory may still be flagged conservatively as `orphan_candidate`.
+- **`SQL_DELETE_WHERE_RE` line-based check:** Single-line multi-statement `DELETE ... WHERE ...;` lines are now caught fail-closed, though multi-line SQL queries can still produce minor false positives.
+- **`tests/perf-budget.test.mjs` CPU sensitivity:** Under parallel test execution or heavy CPU contention, timing budgets can be sensitive (rerun standalone if contended).
+- **Blind quality score & unverified large-repo checks:** Wave 2 `quality_score` remains `null` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`) and `W2-GF-01-v2` is not yet opened; scan performance on a full ~6 GB working tree (with data/build/`venv` artifacts) and local `gitleaks` are unverified.
+
+### Changed (PR #58 — Polyglot Hardening)
+- **`ske context` (`scripts/intel/context.mjs`):** filters `PYTHON_STDLIB_IMPORTS` (`isStdlibNoiseFact`, unless explicitly requested by the query) and applies deterministic cross-language round-robin ordering (`orderDirectCrossLanguage`) when results span `>= 2` languages; single-language repository behavior remains unchanged.
+- **`ske audit` & import graph (`scripts/intel/audit.mjs`, `scripts/intel/impact.mjs`):** resolves Rust `mod:<name>` declarations (`<dir>/<name>.rs`, `<dir>/<name>/mod.rs`, Rust 2018+ subdirectories), recognizes Rust crate roots and PyO3 attributes (`#[pymodule]`, `#[pyfunction]`, `#[pyclass]`, `#[pymethods]`), supports Go same-package visibility (anchored by `package main`, `main.go`, `*_test.go`, or imported sibling), and recognizes Python entry points (`__init__.py`, `__main__.py`, `conftest.py`, `manage.py`, and `if __name__ == "__main__":`); active `hardcoded_loopback` detection is preserved.
+- **`ske task` (`scripts/task-isolation.mjs`):** deduplicates `SHARED_PATH_CONFLICT` entries using sorted canonical POSIX keys (`exit 1` remains fail-closed).
+- **`ske scan` / `ske secret-scan` / `--help` (`scripts/intel/scanner.mjs`, `scripts/security.mjs`, `scripts/ske.mjs`):** `EXTRACTOR` now reads the active version from `package.json` (`readPackageVersion()`); adds boolean `isTestFixture` + `[test-fixture]`/`testFixtures=N` summaries in `secret-scan` (`tests/` remains scanned and `exit 1` fail-closed); tightens `SQL_DELETE_WHERE_RE` (`/\bDELETE\b[^;]*\bWHERE\b[^;]*$/i`) so single-line multi-statement assignments are caught; documents JSON output fields in `ske audit --help` and `ske secret-scan --help`.
+- **Tests (`tests/v0.3.2-polyglot-hardening.test.mjs`):** adds regression coverage for polyglot context, Rust/Go/Python audit entry points, `SHARED_PATH_CONFLICT` deduplication, `isTestFixture`, and tightened `SQL_DELETE_WHERE_RE`.
+
 ## [0.3.1] - 2026-12-30
 
 > Patch release `v0.3.1` (`package.json` `"version": "0.3.1"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Brownfield polish release shipped in PR #56 (`a945a30`). Deterministic verification: `ske check` (`813` checks passed, always-loaded `~1650 / 2000` tokens) and `npm test` (`210/210` pass on PR #56 cross-OS CI).
@@ -131,7 +149,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
 
-[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.1.0-beta.1...v0.2.0
