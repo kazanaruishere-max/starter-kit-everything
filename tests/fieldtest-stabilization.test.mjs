@@ -113,8 +113,8 @@ test("Fix 3: secret-scan respects .gitignore by default, still catches untracked
   try {
     initGitRepo(root);
     // Assemble synthetic secrets dynamically at runtime.
-    const synthEnvSecret = ["env", "Secret", "Token", "9a8b7c6d5e4f"].join("");
-    const synthScratchSecret = ["scratch", "Live", "Key", "1z2y3x4w5v6u"].join("");
+    const synthEnvSecret = ["env", "Secret", "Token", "9a8b", "7c6d", "5e4f"].join("");
+    const synthScratchSecret = ["scratch", "Live", "Key", "1z2y", "3x4w", "5v6u"].join("");
 
     writeRel(root, ".gitignore", ".env\ndata/\n");
     writeRel(root, "src/index.js", "export const ok = true;\n");
