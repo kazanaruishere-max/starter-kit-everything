@@ -23,7 +23,8 @@ export const SECRET_SCAN_BUILD_DIRS = new Set([
 
 const PLACEHOLDER_RE = /(?:example|sample|placeholder|dummy|changeme|your_)/i;
 const TEMPLATE_WRAPPER_RE = /(?:<[^>]+>|\$\{[^}]+\})/;
-const SQL_DELETE_WHERE_RE = /^\s*DELETE\s+FROM\b[^;]*\bWHERE\b[^;]*$/i;
+const SQL_DELETE_WHERE_RE = /^\s*DELETE\s+FROM\b(?![^;]*(?:--|\/\*))[^;]*\bWHERE\b(?![^;]*(?:--|\/\*))[^;]*$/i;
+const SQL_PARAM_VALUE_RE = /^(?:\?|\$\d+|:[A-Za-z_][A-Za-z0-9_]*|@[A-Za-z_][A-Za-z0-9_]*|%\([A-Za-z_][A-Za-z0-9_]*\)s)$/;
 const MAX_OVERSIZED_REPORT = 20;
 
 const HIGH_SIGNAL_PATTERNS = [
@@ -105,9 +106,9 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
     let assignMatch;
     while ((assignMatch = ASSIGNMENT_RE.exec(line)) !== null) {
       const beforeMatch = line.slice(0, assignMatch.index);
-      if (SQL_DELETE_WHERE_RE.test(beforeMatch)) continue;
       const literalValue = assignMatch[2];
       if (isPlaceholderSecret(literalValue)) continue;
+      if (SQL_DELETE_WHERE_RE.test(beforeMatch) && SQL_PARAM_VALUE_RE.test(literalValue.trim())) continue;
       findings.push({
         file,
         line: lineNumber,
@@ -247,6 +248,68 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
     skippedFiles,
     skippedOversizedCount: oversizedCount,
     skippedOversized: skippedOversized.slice(0, MAX_OVERSIZED_REPORT),
+  };
+}
+
+export function parseGitleaksVersion(rawVersion) {
+  const text = String(rawVersion ?? "").trim();
+  if (!text) return { raw: "", version: null, major: null, readable: false, supportsJsonStdin: false };
+  const m = /\bv?(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z0-9.-]+)?\b/.exec(text);
+  if (!m) return { raw: text, version: null, major: null, readable: false, supportsJsonStdin: false };
+  const major = Number(m[1]);
+  const version = `${m[1]}.${m[2]}.${m[3]}`;
+  return {
+    raw: text,
+    version,
+    major,
+    readable: true,
+    supportsJsonStdin: major >= 8,
+  };
+}
+
+export function runGitleaksJsonReport(root, { staged = false, exec = spawnSync } = {}) {
+  const args = staged
+    ? ["git", "--pre-commit", "--staged", "--redact", "--no-banner", "--report-format", "json", "--report-path", "-"]
+    : ["dir", "--no-banner", "--redact", "--report-format", "json", "--report-path", "-", "."];
+  const r = exec("gitleaks", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (r.error || (r.status !== 0 && r.status !== 1)) {
+    const errDetail = r.error?.message || (r.stderr || "").trim() || `exit ${r.status}`;
+    return {
+      ok: false,
+      schemaVersion: 1,
+      engine: "gitleaks",
+      errorCode: "GITLEAKS_EXEC_ERROR",
+      error: `gitleaks execution failed: ${errDetail}`,
+      findings: [],
+      warnings: [],
+      errors: [`gitleaks execution failed: ${errDetail}`],
+    };
+  }
+  const findings = parseGitleaksJsonReport((r.stdout ?? "").trim() || "[]");
+  if (findings === null) {
+    const msg = "gitleaks returned invalid JSON output (raw stdout suppressed for safety)";
+    return {
+      ok: false,
+      schemaVersion: 1,
+      engine: "gitleaks",
+      errorCode: "GITLEAKS_OUTPUT_INVALID",
+      error: msg,
+      findings: [],
+      warnings: [],
+      errors: [msg],
+    };
+  }
+  return {
+    ok: findings.length === 0 && r.status === 0,
+    schemaVersion: 1,
+    engine: "gitleaks",
+    findings,
+    warnings: [],
+    errors: [],
   };
 }
 
