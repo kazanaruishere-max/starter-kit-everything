@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
+> Patch release `v0.3.1` (`package.json` `"version": "0.3.1"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Brownfield polish release shipped in PR #56 (`a945a30`). Deterministic verification: `ske check` (`813` checks passed, always-loaded `~1650 / 2000` tokens) and `npm test` (`210/210` pass on PR #56 cross-OS CI).
+
+### Known Limitations
+- **`SQL_DELETE_WHERE_RE` line-based check:** `scripts/security.mjs` evaluates `/\bDELETE\b[\s\S]*\bWHERE\b/i` across the single-line prefix before an assignment match; a single line containing `DELETE ... WHERE` followed by `;` and a literal credential assignment would be skipped.
+- **`tests/perf-budget.test.mjs` CPU sensitivity:** Under parallel test execution or heavy CPU contention, timing budgets can be sensitive (PR #56 CI passed at `76.8ms`/`69.9ms` on Ubuntu and `301.0ms`/`384.1ms` on Windows; rerun standalone if contended).
+- **`W2-GF-01` spec ambiguity:** Frozen Wave 2 snapshot omits exact flat-map shapes and `"CONFLICT"` error code (`W2-GF-01-v2` deferred).
+- **Blind quality score:** Wave 2 `quality_score` remains `null` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`).
+
+### Changed (PR #56 — Brownfield Polish)
+- **`ske secret-scan` (`scripts/security.mjs`, `scripts/ske.mjs`):** ignores build output directories by default (`.next/`, `dist/`, `build/`, `target/`, `coverage/`, `out/`, `.turbo/`, `.nuxt/`, `.svelte-kit/`), adds `--include-build`, classifies findings with `gitStatus` (`tracked` / `gitignored` / `untracked` / `unknown`), emits `engine` metadata, and adds a conservative SQL `DELETE ... WHERE` filter.
+- **`ske audit` (`scripts/intel/audit.mjs`, `scripts/ske.mjs`):** adds framework-aware entry points (Next.js App Router/Pages/`middleware.*`/`instrumentation.*`, NestJS), defensive loopback guard detection, and `--summary` / `--severity` flags.
+- **`ske detect` (`scripts/ske.mjs`):** adds bounded-depth polyglot `subProjects` detection (`package.json`, `Cargo.toml`, `pyproject.toml`/`requirements.txt`, `go.mod`).
+- **`ske init --mode local` (`scripts/exclude.mjs`, `scripts/init.mjs`):** skips already-tracked files when updating `.git/info/exclude`.
+- **`ske capabilities` (`scripts/ske.mjs`):** reports friendly `N/A` with exit `0` when no manifest exists yet (remains fail-closed with `--strict` or malformed manifests).
+- **`ske check` (`scripts/ske.mjs`):** reports always-loaded token budget and emits a non-fatal warning on brownfield projects exceeding `2000` estimated tokens.
+
 ## [0.3.0] - 2026-12-30
 
 > Release `v0.3.0` (`package.json` `"version": "0.3.0"`, `"private": true`, `0` runtime dependencies, Node.js `>= 18`). Deterministic verification: `ske check` (`815` checks passed, always-loaded `~1650 / 2000` tokens) and `npm test` (`204/204` pass). Wave 1 pilot (`PILOT_INVALIDATED_NO_SKE_ACTIVATION`) and Wave 2 results (`A-B-C` `n=3`, `B-only` `W2-SKE-01` `n=1`, `quality_score: PENDING`) are documented honestly in `benchmarks/v0.3.0/`.
@@ -113,7 +131,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - ADR template + ADR-001 (SKE meta-architecture), architecture SSOT, template integrity validator.
 - One-command initializers, runnable `examples/cli-todo`, steering transcript, issue/PR templates, MIT `LICENSE`, adoption README.
 
-[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kazanaruishere-max/starter-kit-everything/compare/v0.1.0-beta.1...v0.2.0
 
