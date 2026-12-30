@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/extension-manifest.schema.json",
-  "x-status": "draft-v0.3.0",
-  "title": "SKE Extension Manifest (draft-v0.3.0)",
-  "description": "Draft fail-closed contract for skill-pack and project-profile dependency/conflict resolution. Not yet enforced by the v0.2.0 CLI.",
+  "x-status": "implemented-v0.3.0-phase1",
+  "title": "SKE Extension Manifest (v0.3.0 Phase 1)",
+  "description": "Fail-closed contract for skill-pack and project-profile dependency/conflict resolution, enforced by scripts/extension-resolver.mjs and ske check.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "version", "type"],

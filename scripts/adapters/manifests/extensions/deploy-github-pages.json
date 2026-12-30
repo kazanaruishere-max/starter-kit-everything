@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "deploy-github-pages",
+  "version": "1.0.0",
+  "type": "project-profile",
+  "requires": [],
+  "conflictsWith": []
+}

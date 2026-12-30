@@ -109,8 +109,12 @@ test("3-layer reference docs, JSON schemas, and v0.2.0 baseline freeze are valid
     const parsed = JSON.parse(read(rel));
     assert.equal(parsed.$schema, "https://json-schema.org/draft/2020-12/schema", `${rel} wrong $schema`);
   }
+  assert.equal(
+    JSON.parse(read("docs/schemas/extension-manifest.schema.json"))["x-status"],
+    "implemented-v0.3.0-phase1",
+    "docs/schemas/extension-manifest.schema.json should reflect v0.3.0 Phase 1 implementation status",
+  );
   for (const draft of [
-    "docs/schemas/extension-manifest.schema.json",
     "docs/schemas/review-bundle.schema.json",
     "docs/schemas/task-lease.schema.json",
   ]) {

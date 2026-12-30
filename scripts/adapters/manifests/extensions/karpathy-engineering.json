@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "karpathy-engineering",
+  "version": "1.0.0",
+  "type": "skill-pack",
+  "requires": [],
+  "conflictsWith": []
+}
