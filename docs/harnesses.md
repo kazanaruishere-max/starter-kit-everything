@@ -2,7 +2,7 @@
 
 - **Verified:** 2026-12-19 against official docs (re-check before changing an adapter; agent CLIs change fast).
 - **Rule:** `templates/core-instructions.json` is the single source of truth for rendered entrypoint instructions (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`); `.agents/skills/<name>/SKILL.md` is the canonical skill home (ADR-007). Harness adapters (`.opencode/`, `opencode.json`, `GEMINI.md`, `CLAUDE.md`, `.claude/skills/`) only point to, register, or generate copies of that core. Never restate contract rules in an adapter.
-- **Adapter/Extension Contract v1:** Defined in `docs/schemas/adapter-manifest.schema.json` and validated by `scripts/adapters/manifest.mjs` + `scripts/adapters/renderer.mjs`. The `kind` enum (`"harness-adapter" | "skill-pack" | "project-profile"`) reserves extension slots for future packs without modifying SKE core.
+- **Adapter/Extension Contract v1:** Defined in `docs/schemas/adapter-manifest.schema.json` and validated by `scripts/adapters/manifest.mjs` + `scripts/adapters/renderer.mjs`. The `kind` enum (`"harness-adapter" | "skill-pack" | "project-profile"`) is populated in `v0.4.0` with 3 built-in harness adapters, 6 `skill-pack` entries, and 10 `project-profile` entries (16 `schemaVersion: 1` extension manifests validated against `docs/schemas/extension-manifest.schema.json`).
 - **No symlinks:** managed skill paths are plain files. Harness-specific skill locations are byte-identical generated copies created by `ske sync` and verified by hash in `ske check` (see `docs/adr/ADR-007-neutral-skill-home.md`).
 
 ## 1. Matrix

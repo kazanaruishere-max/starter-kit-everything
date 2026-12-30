@@ -1,5 +1,7 @@
 # Beta Test Kit (A1) — Test SKE Like a New User
 
+> **Historical note:** This A1 beta test kit was authored for `v0.1.0-beta.1`. Current template version is `v0.4.0`; see [`README.md`](../README.md) and [`docs/FEATURE_MATRIX.md`](FEATURE_MATRIX.md) for current status.
+
 SKE is in **beta pre-release (`v0.1.0-beta.1`)**: template, validator, and cross-OS CI are green, and the core loop is ready for broader real-project testing (see "Known Limitations" in `docs/releases/v0.1.0-beta.1.md`). This kit turns community testing into that proof.
 
 ## The test (30–60 minutes)

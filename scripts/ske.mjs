@@ -4,8 +4,8 @@
 // Node is SKE tooling only — never a dependency of user projects.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, rmSync, rmdirSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
 import { scanProject } from "./intel/store.mjs";
@@ -23,12 +23,16 @@ import {
 import { formatCapabilitiesTable, loadRegistry, REGISTRY_PATH, SCHEMA_PATH } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
 import { runHooks } from "./commands/hooks.mjs";
+import { runInit } from "./commands/init.mjs";
+import { runReviewCli } from "./commands/review.mjs";
 import { runSecretScan } from "./commands/secret-scan.mjs";
+import { runSync } from "./commands/sync.mjs";
+import { runUpgrade } from "./commands/upgrade.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
-import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
-import { inspectManagedExclude, readPendingExclude, syncPendingExclude, writeManagedExclude } from "./exclude.mjs";
-import { hasManualEdit, renderAllAdapterTargets } from "./adapters/renderer.mjs";
+import { computeExcludeEntries, VALID_MODES, VALID_PRESETS, VALID_PROFILES, getRequiredProjectFiles } from "./init.mjs";
+import { inspectManagedExclude } from "./exclude.mjs";
+import { renderAllAdapterTargets } from "./adapters/renderer.mjs";
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
 import { prepareRelease, prepareStageRelease } from "./release-prep.mjs";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS, validateCiTemplates } from "./ci-templates.mjs";
@@ -44,7 +48,6 @@ import {
   validateProjectDocTemplates,
 } from "./docs-engine.mjs";
 import { evaluateNext, formatNextReport } from "./next.mjs";
-import { buildReviewBundle, formatReviewSummary, writeReviewBundleAtomic } from "./review-bundle.mjs";
 import {
   claimTask,
   createTask,
@@ -803,200 +806,6 @@ function getLocalDirtySet(root) {
   return dirty;
 }
 
-function runManifestUpgrade(root, manifestPath, dryRun, { force = false, skeRoot = SKE_PACKAGE_ROOT } = {}) {
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  } catch (e) {
-    console.error(`upgrade: invalid JSON in ${MANIFEST_REL}: ${e.message}`);
-    return 2;
-  }
-  if (!manifest || typeof manifest !== "object" || typeof manifest.files !== "object" || manifest.files === null) {
-    console.error(`upgrade: corrupt ${MANIFEST_REL} (missing 'files' object). Re-run 'ske init --force' to regenerate.`);
-    return 2;
-  }
-
-  const cfg = loadConfig(root);
-  const ownedPatterns = Array.isArray(cfg.upgrade?.operatorOwned) ? cfg.upgrade.operatorOwned : [];
-  const preset = VALID_PRESETS.includes(manifest.preset) ? manifest.preset : (VALID_PRESETS.includes(cfg.preset) ? cfg.preset : "standard");
-  const mode = VALID_MODES.includes(manifest.mode) ? manifest.mode : (VALID_MODES.includes(cfg.mode) ? cfg.mode : "local");
-  const targetPkgVersion = readPackageVersion(skeRoot);
-
-  const candidates = new Map();
-  for (const [rel, meta] of Object.entries(manifest.files)) {
-    candidates.set(toPosix(rel), {
-      ownership: meta?.ownership ?? getFileOwnership(rel),
-      prevHash: typeof meta?.sha256 === "string" ? meta.sha256 : null,
-      templateRel: meta?.templateRel !== undefined ? meta.templateRel : null,
-    });
-  }
-  // Ensure newly required managed files for the active preset are considered.
-  for (const rel of getRequiredProjectFiles(preset)) {
-    if (!candidates.has(rel)) {
-      const defaultTpl = rel === ".handoff/DISCOVERY.md" ? "docs/project/discovery-template.md"
-        : (rel === "ske.config.json" || rel === ".handoff/STATE.md") ? null
-          : rel;
-      candidates.set(rel, {
-        ownership: getFileOwnership(rel),
-        prevHash: null,
-        templateRel: defaultTpl,
-      });
-    }
-  }
-
-  const toUpdate = [];
-  const skippedOwned = [];
-  const skippedLocalEdit = [];
-  const skippedUnsafe = [];
-  const unchanged = [];
-  const nextFiles = { ...manifest.files };
-
-  for (const [rel, info] of candidates.entries()) {
-    if (!isPathSafeInRoot(root, rel)) {
-      skippedUnsafe.push(rel);
-      continue;
-    }
-    if (info.ownership === "operator-owned" || isOperatorOwned(rel, ownedPatterns)) {
-      skippedOwned.push(rel);
-      continue;
-    }
-    const tplRel = info.templateRel;
-    if (!tplRel) continue;
-    const tplFull = join(skeRoot, ...tplRel.split("/"));
-    if (!existsSync(tplFull)) continue;
-    const tplContent = readFileSync(tplFull);
-    const tplHash = sha256Content(tplContent);
-
-    const localFull = join(root, ...rel.split("/"));
-    const localExists = existsSync(localFull);
-    if (localExists) {
-      const localHash = sha256Content(readFileSync(localFull));
-      if (localHash === tplHash) {
-        unchanged.push(rel);
-        nextFiles[rel] = { sha256: tplHash, ownership: "ske-managed", templateRel: tplRel };
-        continue;
-      }
-      if (info.prevHash && localHash !== info.prevHash && !force) {
-        skippedLocalEdit.push(rel);
-        continue;
-      }
-    }
-    toUpdate.push({ rel, tplRel, tplContent, tplHash, isNew: !localExists });
-  }
-
-  console.log(`upgrade (manifest): v${manifest.skeVersion ?? "unknown"} -> v${targetPkgVersion} (mode=${mode}, preset=${preset})`);
-  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
-  for (const f of skippedLocalEdit) console.log(`  SKIP (local-edit-skipped, use --force to overwrite): ${f}`);
-  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
-  for (const item of toUpdate) {
-    const verb = dryRun ? (item.isNew ? "WOULD ADD" : "WOULD UPDATE") : (item.isNew ? "ADD" : "UPDATE");
-    console.log(`  ${verb}: ${item.rel}`);
-  }
-  if (toUpdate.length === 0 && skippedLocalEdit.length === 0) {
-    console.log(`upgrade: up to date (${unchanged.length} managed file(s) unchanged).`);
-  }
-
-  if (!dryRun) {
-    const prevManagedKeys = Object.keys(manifest.files).sort().join("|");
-    for (const item of toUpdate) {
-      writeFileAtomic(join(root, ...item.rel.split("/")), item.tplContent);
-      nextFiles[item.rel] = { sha256: item.tplHash, ownership: "ske-managed", templateRel: item.tplRel };
-    }
-    const nextManifest = {
-      ...manifest,
-      version: 1,
-      skeVersion: targetPkgVersion,
-      mode,
-      preset,
-      updatedAt: new Date().toISOString(),
-      files: nextFiles,
-    };
-    writeFileAtomic(manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`);
-
-    const nextManagedKeys = Object.keys(nextFiles).sort().join("|");
-    if (mode === "local" && (prevManagedKeys !== nextManagedKeys || toUpdate.some((i) => i.isNew))) {
-      const includeClaudeMd = "CLAUDE.md" in nextFiles || existsSync(join(root, "CLAUDE.md"));
-      const excludeEntries = [...computeExcludeEntries(preset, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
-      const excludeRes = writeManagedExclude(root, excludeEntries, { dryRun: false });
-      if (!excludeRes.ok) {
-        console.error(`upgrade: WARNING could not update .git/info/exclude: ${excludeRes.error}`);
-      } else if (excludeRes.warning) {
-        console.log(`upgrade: WARNING ${excludeRes.warning}`);
-      }
-    }
-
-    if (skippedLocalEdit.length > 0) {
-      console.error(`upgrade: incomplete (${skippedLocalEdit.length} local-edit-skipped conflict(s)). Review or re-run with --apply --force.`);
-      return 1;
-    }
-    console.log(`upgrade: done (updated=${toUpdate.length}, unchanged=${unchanged.length}, skipped-owned=${skippedOwned.length}). Run 'ske check' to verify.`);
-  } else {
-    console.log(`upgrade: dry run only${skippedLocalEdit.length ? ` (${skippedLocalEdit.length} local-edit-skipped conflict(s) detected)` : ""} (add --apply to write).`);
-  }
-  return 0;
-}
-
-function runUpgrade(root, dryRun, { force = false } = {}) {
-  const manifestPath = join(root, ...MANIFEST_REL.split("/"));
-  if (existsSync(manifestPath)) {
-    return runManifestUpgrade(root, manifestPath, dryRun, { force });
-  }
-  const cfg = loadConfig(root);
-  const ref = cfg.upgrade.sourceRef || "upstream/main";
-  const owned = cfg.upgrade.operatorOwned || [];
-  const source = gitOut(["rev-parse", "--verify", ref], root);
-  if (source == null) {
-    console.error(`upgrade: no ${MANIFEST_REL} found and git ref '${ref}' is unavailable.`);
-    console.error("Fix: for initialized projects run 'ske init --force' to create a managed manifest, or fetch upstream first (git fetch upstream).");
-    return 2;
-  }
-  const sourceSha = source.trim();
-  const changed = gitOut(["diff", "--name-only", "-z", "HEAD", sourceSha], root);
-  if (changed == null) { console.error("upgrade: git diff failed (is this a git repo?)"); return 2; }
-  const files = changed.split("\0").filter(Boolean).map(toPosix);
-  const dirty = getLocalDirtySet(root);
-  const toUpdate = [];
-  const skippedOwned = [];
-  const skippedDirty = [];
-  const skippedUnsafe = [];
-  for (const f of files) {
-    if (!isPathSafeInRoot(root, f)) {
-      skippedUnsafe.push(f);
-    } else if (isOperatorOwned(f, owned)) {
-      skippedOwned.push(f);
-    } else if (dirty.has(f) && !force) {
-      skippedDirty.push(f);
-    } else {
-      toUpdate.push(f);
-    }
-  }
-  console.log(`upgrade: ${ref} (${sourceSha.slice(0, 8)}): ${files.length} changed file(s)`);
-  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
-  for (const f of skippedDirty) console.log(`  CONFLICT (local-modified, use --force to overwrite): ${f}`);
-  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
-  for (const f of toUpdate) console.log(`  ${dryRun ? "WOULD UPDATE" : "UPDATE"}: ${f}`);
-  if (!dryRun) {
-    let missingInSource = 0;
-    for (const f of toUpdate) {
-      const blob = spawnSync("git", ["show", `${sourceSha}:${f}`], { cwd: root });
-      if (blob.status !== 0) {
-        missingInSource += 1;
-        console.log(`  SKIP (not present in ${sourceSha.slice(0, 8)}): ${f}`);
-        continue;
-      }
-      writeFileAtomic(join(root, ...f.split("/")), blob.stdout);
-    }
-    if (skippedDirty.length > 0) {
-      console.error(`upgrade: incomplete (${skippedDirty.length} local-modified conflict(s) skipped). Review or re-run with --force.`);
-      return 1;
-    }
-    console.log(`upgrade: done${missingInSource ? ` (${missingInSource} deleted upstream, left untouched)` : ""}. Review the diff, then run node scripts/ske.mjs check.`);
-  } else {
-    console.log(`upgrade: dry run only${skippedDirty.length ? ` (${skippedDirty.length} local-modified conflict(s) detected)` : ""} (add --apply to write).`);
-  }
-  return 0;
-}
-
 // ---- evidence & grounding (T7) -------------------------------------------
 
 function testEvidence(root, errs) {
@@ -1646,353 +1455,7 @@ function runAudit(args, defaultRoot) {
   return 0;
 }
 
-// ---- init ----------------------------------------------------------------
-
-function parseInitArgs(args) {
-  let profile = null;
-  let profileProvided = false;
-  let profileError = null;
-  let preset = null;
-  let presetProvided = false;
-  let presetError = null;
-  let mode = "local";
-  let modeError = null;
-  let withCi = false;
-  let cd = "none";
-  let cdProvided = false;
-  let cdError = null;
-  const consumed = new Set();
-
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i];
-    if (a === "--with-ci") {
-      withCi = true;
-      consumed.add(i);
-    } else if (a === "--cd") {
-      cdProvided = true;
-      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        cdError = `Missing value for --cd. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
-        consumed.add(i);
-      } else {
-        cd = args[i + 1];
-        consumed.add(i);
-        consumed.add(i + 1);
-        i += 1;
-      }
-    } else if (a.startsWith("--cd=")) {
-      cdProvided = true;
-      const val = a.slice("--cd=".length);
-      if (!val) {
-        cdError = `Missing value for --cd. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
-      } else {
-        cd = val;
-      }
-      consumed.add(i);
-    } else if (a === "--profile") {
-      profileProvided = true;
-      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        profileError = "Missing value for --profile. Valid profiles: hackathon, standard, robotics.";
-        consumed.add(i);
-      } else {
-        profile = args[i + 1];
-        consumed.add(i);
-        consumed.add(i + 1);
-        i += 1;
-      }
-    } else if (a.startsWith("--profile=")) {
-      profileProvided = true;
-      profile = a.slice("--profile=".length);
-      consumed.add(i);
-    } else if (a === "--preset") {
-      presetProvided = true;
-      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        presetError = "Missing value for --preset. Valid presets: minimal, standard, robotics.";
-        consumed.add(i);
-      } else {
-        preset = args[i + 1];
-        consumed.add(i);
-        consumed.add(i + 1);
-        i += 1;
-      }
-    } else if (a.startsWith("--preset=")) {
-      presetProvided = true;
-      preset = a.slice("--preset=".length);
-      consumed.add(i);
-    } else if (a === "--mode") {
-      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        modeError = "Missing value for --mode. Valid modes: local, team.";
-        consumed.add(i);
-      } else {
-        mode = args[i + 1];
-        consumed.add(i);
-        consumed.add(i + 1);
-        i += 1;
-      }
-    } else if (a.startsWith("--mode=")) {
-      mode = a.slice("--mode=".length);
-      consumed.add(i);
-    }
-  }
-
-  const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
-  return {
-    targetDir: positional ? resolve(positional) : process.cwd(),
-    profile,
-    profileProvided,
-    profileError,
-    preset,
-    presetProvided,
-    presetError,
-    mode,
-    modeError,
-    withCi,
-    cd,
-    cdProvided,
-    cdError,
-    dryRun: args.includes("--dry-run"),
-    force: args.includes("--force"),
-    cleanExclude: args.includes("--clean-exclude"),
-    asJson: args.includes("--json"),
-  };
-}
-
-function runInit(args) {
-  const parsed = parseInitArgs(args);
-  let argErr = parsed.profileError || parsed.presetError || parsed.modeError || parsed.cdError;
-  let isUsageError = Boolean(parsed.cdError);
-  if (!argErr && parsed.cdProvided && !parsed.withCi) {
-    argErr = "--cd requires --with-ci.";
-    isUsageError = true;
-  }
-  if (!argErr && parsed.withCi && !VALID_CD_TARGETS.includes(parsed.cd)) {
-    argErr = `Invalid --cd '${parsed.cd}'. Valid options: ${VALID_CD_TARGETS.join(", ")}.`;
-    isUsageError = true;
-  }
-  if (argErr) {
-    if (parsed.asJson) {
-      console.log(JSON.stringify({
-        ok: false,
-        error: argErr,
-        profile: parsed.profile ?? "standard",
-        preset: parsed.preset ?? "standard",
-        mode: parsed.mode,
-        targetDir: parsed.targetDir,
-        dryRun: parsed.dryRun,
-        created: [],
-        skipped: [],
-        overwritten: [],
-        warnings: [],
-      }, null, 2));
-    } else {
-      console.error(`init ERROR: ${argErr}`);
-    }
-    return isUsageError ? 2 : 1;
-  }
-
-  if (parsed.presetProvided) {
-    const mapped = resolveProfileAndPreset({ preset: parsed.preset });
-    const hint = mapped.ok ? ` (use --profile ${mapped.profile})` : "";
-    console.error(`DEPRECATION: --preset is a deprecated alias for --profile${hint}.`);
-  }
-
-  const result = initProject(parsed.targetDir, {
-    profile: parsed.profileProvided ? parsed.profile : null,
-    preset: parsed.presetProvided ? parsed.preset : null,
-    mode: parsed.mode,
-    dryRun: parsed.dryRun,
-    force: parsed.force,
-    cleanExclude: parsed.cleanExclude,
-  });
-
-  let ciResult = null;
-  if (result.ok && parsed.withCi && !parsed.cleanExclude) {
-    ciResult = generateCiWorkflows(result.targetDir, {
-      cd: parsed.cd,
-      mode: result.mode,
-      dryRun: parsed.dryRun,
-      force: parsed.force,
-    });
-    if (!ciResult.ok) {
-      if (parsed.asJson) {
-        console.log(JSON.stringify({ ...result, ok: false, error: ciResult.error, ci: ciResult }, null, 2));
-      } else {
-        console.error(formatInitReport(result));
-        console.error(formatCiReport(ciResult));
-      }
-      return ciResult.exitCode;
-    }
-    result.ci = ciResult;
-  }
-
-  if (parsed.asJson) {
-    console.log(JSON.stringify(result, null, 2));
-  } else if (!result.ok) {
-    console.error(formatInitReport(result));
-  } else {
-    console.log(formatInitReport(result));
-    if (ciResult) {
-      console.log(formatCiReport(ciResult));
-    }
-  }
-  return result.ok ? 0 : result.conflict ? 2 : 1;
-}
-
-// ---- sync (ADR-007 + adapter pointers + pending local exclude) -----------
-
-function syncAdapterTargets(root, { dryRun = false, force = false } = {}) {
-  const rendered = renderAllAdapterTargets(root);
-  if (!rendered.ok) {
-    for (const e of rendered.errors) console.error(`sync: adapter error: ${e}`);
-    return { ok: false, conflicts: 0, written: 0, unchanged: 0, skippedMissing: false };
-  }
-  if (rendered.dirMissing) {
-    return { ok: true, conflicts: 0, written: 0, unchanged: 0, skippedMissing: true };
-  }
-  let written = 0;
-  let unchanged = 0;
-  let conflicts = 0;
-  const modeLabel = dryRun ? " (dry-run)" : "";
-  for (const t of rendered.targets) {
-    const dest = join(root, ...t.path.split("/"));
-    if (!isPathSafeInRoot(root, t.path)) {
-      console.error(`sync: unsafe adapter target path: ${t.path}`);
-      return { ok: false, conflicts, written, unchanged, skippedMissing: false };
-    }
-    if (existsSync(dest)) {
-      const existing = readFileSync(dest, "utf8");
-      if (existing.replace(/\r\n/g, "\n") === t.content.replace(/\r\n/g, "\n")) {
-        unchanged += 1;
-        continue;
-      }
-      if (!force && hasManualEdit(existing, t.content)) {
-        console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${t.path}`);
-        conflicts += 1;
-        continue;
-      }
-    }
-    if (!dryRun) {
-      writeFileAtomic(dest, t.content);
-    }
-    written += 1;
-  }
-  console.log(`sync${modeLabel}: ${rendered.targets.length} adapter target(s) from templates/core-instructions.json (written=${written}, unchanged=${unchanged}, conflicts=${conflicts})`);
-  return { ok: conflicts === 0, conflicts, written, unchanged, skippedMissing: false };
-}
-
-function runSync(root, { dryRun = false, force = false } = {}) {
-  let pendingSynced = false;
-  if (readPendingExclude(root)) {
-    const pRes = syncPendingExclude(root, { dryRun });
-    if (!pRes.ok) {
-      console.error(`sync: exclude error: ${pRes.error}`);
-      return 1;
-    }
-    if (pRes.applied) {
-      pendingSynced = true;
-      const modeLabel = dryRun ? " (dry-run)" : "";
-      console.log(`sync${modeLabel}: applied ${pRes.entries.length} pending exclude entry/entries -> ${pRes.excludePath}`);
-    } else if (pRes.warning) {
-      console.log(`sync: WARNING ${pRes.warning}`);
-    }
-  }
-
-  const adapterRes = syncAdapterTargets(root, { dryRun, force });
-  let totalConflicts = adapterRes.conflicts;
-  if (!adapterRes.ok && adapterRes.conflicts === 0) {
-    return 1;
-  }
-
-  let canonical;
-  try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
-  if (Object.keys(canonical).length === 0) {
-    if (pendingSynced || !adapterRes.skippedMissing) return totalConflicts > 0 ? 1 : 0;
-    console.error(`sync: no skills found under ${SKILLS_ROOT}`);
-    return 1;
-  }
-  for (const target of GENERATED_SKILL_TARGETS) {
-    const destDir = join(root, target.dir);
-    const manifestFull = join(root, target.manifest);
-    let prevFiles = {};
-    if (existsSync(manifestFull)) {
-      try {
-        const parsed = JSON.parse(readFileSync(manifestFull, "utf8"));
-        if (parsed?.files && typeof parsed.files === "object" && !Array.isArray(parsed.files)) {
-          prevFiles = parsed.files;
-        }
-      } catch { /* rebuilt below */ }
-    }
-    const stale = Object.keys(prevFiles);
-    const conflicts = [];
-    const nextManifestFiles = {};
-    let written = 0;
-    let unchanged = 0;
-    let removed = 0;
-    try {
-      if (!dryRun) mkdirSync(destDir, { recursive: true });
-      for (const [rel, meta] of Object.entries(canonical)) {
-        const destRel = `${target.dir}/${rel}`;
-        const dest = join(destDir, ...rel.split("/"));
-        if (!isPathSafeInRoot(root, destRel)) {
-          throw new Error(`Unsafe generated target path: ${destRel}`);
-        }
-        const exists = existsSync(dest);
-        if (exists) {
-          const currentHash = sha256File(dest);
-          if (currentHash === meta.sha256) {
-            unchanged += 1;
-            nextManifestFiles[rel] = meta;
-            continue;
-          }
-          const prevHash = prevFiles[rel]?.sha256;
-          if (!force && prevHash !== currentHash) {
-            conflicts.push(destRel);
-            if (prevFiles[rel]) nextManifestFiles[rel] = prevFiles[rel];
-            continue;
-          }
-        }
-        if (!dryRun) {
-          writeFileAtomic(dest, readFileSync(join(root, meta.source)));
-        }
-        written += 1;
-        nextManifestFiles[rel] = meta;
-      }
-      for (const rel of stale) {
-        if (canonical[rel]) continue;
-        const p = join(destDir, ...rel.split("/"));
-        if (!existsSync(p) || !statSync(p).isFile()) continue;
-        const prevHash = prevFiles[rel]?.sha256;
-        if (!force && prevHash && sha256File(p) !== prevHash) {
-          conflicts.push(`${target.dir}/${rel}`);
-          nextManifestFiles[rel] = prevFiles[rel];
-          continue;
-        }
-        if (!dryRun) {
-          rmSync(p);
-          let d = dirname(p);
-          while (d !== destDir && d.startsWith(destDir + sep) && existsSync(d) && readdirSync(d).length === 0) {
-            try { rmdirSync(d); } catch { break; }
-            d = dirname(d);
-          }
-        }
-        removed += 1;
-      }
-      if (!dryRun) {
-        const manifest = { generated_by: "ske sync", source_root: SKILLS_ROOT, files: nextManifestFiles };
-        writeFileAtomic(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
-      }
-    } catch (e) {
-      console.error(`sync: ${e.message}`);
-      return 1;
-    }
-    for (const c of conflicts) {
-      console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${c}`);
-    }
-    totalConflicts += conflicts.length;
-    const modeLabel = dryRun ? " (dry-run)" : "";
-    console.log(`sync${modeLabel}: ${Object.keys(canonical).length} canonical file(s) -> ${target.dir} (written=${written}, unchanged=${unchanged}, removed=${removed}, conflicts=${conflicts.length})`);
-  }
-  return totalConflicts > 0 ? 1 : 0;
-}
+// ---- init / sync / upgrade / review (extracted to scripts/commands/) ----
 
 const HELP_TEXT = {
   main: [
@@ -2815,164 +2278,6 @@ function runNextCli(args, defaultRoot) {
   return 0;
 }
 
-function parseReviewArgs(args) {
-  let diffSpec = null;
-  let hasDiff = false;
-  let maxBytes = undefined;
-  let outputPath = null;
-  let reviewId = null;
-  const evidencePaths = [];
-  const asJson = args.includes("--json");
-  const failOnSecret = args.includes("--fail-on-secret");
-
-  for (let i = 0; i < args.length; i += 1) {
-    const tok = args[i];
-    if (tok === "--json" || tok === "--fail-on-secret") continue;
-    if (tok === "--root") {
-      if (i + 1 >= args.length) return { ok: false, error: "Option '--root' requires a value." };
-      i += 1;
-      continue;
-    }
-    if (tok.startsWith("--root=")) continue;
-    if (tok === "--diff") {
-      hasDiff = true;
-      const next = args[i + 1];
-      if (next !== undefined && !next.startsWith("--") && next !== "-h") {
-        // Allow negative single-dash refs like '-foo' to pass into parseDiffSpec so they are explicitly rejected as option injection.
-        diffSpec = next;
-        i += 1;
-      } else {
-        diffSpec = "";
-      }
-      continue;
-    }
-    if (tok.startsWith("--diff=")) {
-      hasDiff = true;
-      diffSpec = tok.slice("--diff=".length);
-      continue;
-    }
-    if (tok === "--output") {
-      if (i + 1 >= args.length || !args[i + 1].trim()) return { ok: false, error: "Option '--output' requires a path." };
-      outputPath = args[++i];
-      continue;
-    }
-    if (tok.startsWith("--output=")) {
-      outputPath = tok.slice("--output=".length);
-      if (!outputPath.trim()) return { ok: false, error: "Option '--output' requires a path." };
-      continue;
-    }
-    if (tok === "--max-bytes") {
-      if (i + 1 >= args.length) return { ok: false, error: "Option '--max-bytes' requires a positive integer." };
-      maxBytes = args[++i];
-      continue;
-    }
-    if (tok.startsWith("--max-bytes=")) {
-      maxBytes = tok.slice("--max-bytes=".length);
-      continue;
-    }
-    if (tok === "--evidence") {
-      if (i + 1 >= args.length || !args[i + 1].trim()) return { ok: false, error: "Option '--evidence' requires a path." };
-      evidencePaths.push(args[++i]);
-      continue;
-    }
-    if (tok.startsWith("--evidence=")) {
-      const val = tok.slice("--evidence=".length);
-      if (!val.trim()) return { ok: false, error: "Option '--evidence' requires a path." };
-      evidencePaths.push(val);
-      continue;
-    }
-    if (tok === "--review-id") {
-      if (i + 1 >= args.length || !args[i + 1].trim()) return { ok: false, error: "Option '--review-id' requires a value." };
-      reviewId = args[++i];
-      continue;
-    }
-    if (tok.startsWith("--review-id=")) {
-      reviewId = tok.slice("--review-id=".length);
-      if (!reviewId.trim()) return { ok: false, error: "Option '--review-id' requires a value." };
-      continue;
-    }
-  }
-
-  return { ok: true, hasDiff, diffSpec, maxBytes, outputPath, reviewId, evidencePaths, asJson, failOnSecret };
-}
-
-function runReviewCli(args, defaultRoot) {
-  const asJson = args.includes("--json");
-  const rootRes = extractRootArg(args, defaultRoot, ["--diff", "--output", "--max-bytes", "--evidence", "--review-id"]);
-  if (!rootRes.ok) {
-    if (asJson) console.log(JSON.stringify({ ok: false, error: rootRes.error }, null, 2));
-    else console.error(`review ERROR: ${rootRes.error}`);
-    return 2;
-  }
-  const parsed = parseReviewArgs(args);
-  if (!parsed.ok) {
-    if (asJson) console.log(JSON.stringify({ ok: false, error: parsed.error }, null, 2));
-    else console.error(`review ERROR: ${parsed.error}`);
-    return 2;
-  }
-  if (!parsed.hasDiff) {
-    const msg = "Missing required flag '--diff'. Run 'ske review --help' for usage.";
-    if (asJson) console.log(JSON.stringify({ ok: false, error: msg }, null, 2));
-    else console.error(`review ERROR: ${msg}`);
-    return 2;
-  }
-
-  const result = buildReviewBundle(rootRes.root, {
-    diffSpec: parsed.diffSpec,
-    maxBytes: parsed.maxBytes,
-    evidencePaths: parsed.evidencePaths,
-    reviewId: parsed.reviewId,
-    failOnSecret: parsed.failOnSecret,
-  });
-
-  if (!result.ok) {
-    if (asJson) {
-      console.log(JSON.stringify({
-        ok: false,
-        error: result.error,
-        ...(result.secretScan ? { secretScan: result.secretScan } : {}),
-        ...(result.limitations ? { limitations: result.limitations } : {}),
-      }, null, 2));
-    } else {
-      console.error(`review ERROR: ${result.error}`);
-    }
-    return result.exitCode;
-  }
-
-  if (parsed.outputPath) {
-    const writeRes = writeReviewBundleAtomic(rootRes.root, parsed.outputPath, `${result.json}\n`);
-    if (!writeRes.ok) {
-      const msg = `Cannot write --output '${parsed.outputPath}': ${writeRes.error}`;
-      if (asJson) console.log(JSON.stringify({ ok: false, error: msg }, null, 2));
-      else console.error(`review ERROR: ${msg}`);
-      return 2;
-    }
-    if (asJson) {
-      console.log(JSON.stringify({
-        ok: true,
-        output: writeRes.relPath,
-        reviewId: result.bundle.reviewId,
-        contentHash: result.bundle.contentHash,
-        headCommit: result.bundle.headCommit,
-        targetMode: result.bundle.targetMode,
-        diffSpec: result.bundle.diffSpec,
-        byteSize: result.bundle.byteSize,
-        estimatedTokens: result.bundle.estimatedTokens,
-        secretScan: result.bundle.secretScan,
-        changeSummary: result.bundle.changeSummary,
-        limitationsCount: result.bundle.limitations.length,
-      }, null, 2));
-    } else {
-      console.log(formatReviewSummary(result.bundle, writeRes.relPath));
-    }
-    return 0;
-  }
-
-  // Without --output, emit the deterministic JSON bundle directly on stdout.
-  console.log(result.json);
-  return 0;
-}
-
 function splitCsvOption(value) {
   if (typeof value !== "string" || !value.trim()) return [];
   return value.split(",").map((s) => s.trim()).filter(Boolean);
@@ -3173,7 +2478,15 @@ function main(argv) {
   if (cmd === "sync") {
     const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`sync ERROR: ${rootRes.error}`); return 2; }
-    return runSync(rootRes.root, { dryRun: rest.includes("--dry-run"), force: rest.includes("--force") });
+    return runSync(rootRes.root, {
+      dryRun: rest.includes("--dry-run"),
+      force: rest.includes("--force"),
+      skillsRoot: SKILLS_ROOT,
+      generatedSkillTargets: GENERATED_SKILL_TARGETS,
+      canonicalSkillFiles,
+      sha256File,
+      isPathSafeInRoot,
+    });
   }
   if (cmd === "init") {
     return runInit(rest);
@@ -3185,7 +2498,7 @@ function main(argv) {
     return runNextCli(rest, cwdRoot);
   }
   if (cmd === "review") {
-    return runReviewCli(rest, cwdRoot);
+    return runReviewCli(rest, cwdRoot, { extractRootArg });
   }
   if (cmd === "task") {
     return runTaskCli(rest, cwdRoot);
@@ -3280,7 +2593,14 @@ function main(argv) {
   if (cmd === "upgrade") {
     const rootRes = extractRootArg(rest, cwdRoot);
     if (!rootRes.ok) { console.error(`upgrade ERROR: ${rootRes.error}`); return 2; }
-    return runUpgrade(rootRes.root, !rest.includes("--apply"), { force: rest.includes("--force") });
+    return runUpgrade(rootRes.root, !rest.includes("--apply"), {
+      force: rest.includes("--force"),
+      loadConfig,
+      isOperatorOwned,
+      isPathSafeInRoot,
+      gitOut,
+      getLocalDirtySet,
+    });
   }
   if (cmd === "release-prep") {
     return runReleasePrep(rest, cwdRoot);

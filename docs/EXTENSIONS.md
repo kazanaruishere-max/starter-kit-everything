@@ -1,6 +1,6 @@
 # SKE Curated Skill Packs (`skill-pack` v1)
 
-SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows and domain checklists live in a curated, opt-in catalog built on top of `docs/schemas/adapter-manifest.schema.json` (`kind: "skill-pack"`).
+SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows and domain checklists live in a curated, opt-in catalog built on top of `docs/schemas/adapter-manifest.schema.json` (`kind: "skill-pack"` / `"project-profile"`) and `docs/schemas/extension-manifest.schema.json` (provenance, trust, cost, and conflict contract enforced by `scripts/extension-resolver.mjs` and `ske check`).
 
 ## Install Modes
 
@@ -9,41 +9,61 @@ SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows an
 | `local-skill` | `<root>/.agents/skills/<id>/SKILL.md` | First-party on-demand skill written originally for SKE (`<= 60` lines). |
 | `external-guide` | `<root>/docs/extensions/<id>.md` | Offline complementary integration guide explaining responsibilities, overlap/conflict notes, and manual review steps. |
 
-## Security & Provenance Rules
+## Security, Provenance & Trust Rules
 
 - **Offline only:** `ske add` never performs network requests, never runs remote scripts (`curl | sh`), and never installs third-party packages automatically.
-- **No third-party code copying:** External toolkits are documented as complementary guides with honest provenance labels.
-- **Provenance labels:**
-  - `first-party-curated` — written originally for SKE (`sourceUrl: null`).
-  - `external-reference` — upstream URL already verified inside this repository (`README.md`).
-  - `external-unverified` — no verified upstream URL is recorded in this repository (`sourceUrl: null`).
+- **No third-party code copying:** External toolkits are documented as complementary guides or original SKE-authored Markdown skills with honest provenance and trust labels.
+- **No `always-loaded` extensions:** `extension-manifest.schema.json` permits only `loadMode: "lazy-load"` or `"reference-only"` so extensions never inflate the `<= 2000` always-loaded token budget.
+- **Provenance (`verificationStatus`) vs Trust (`trustLevel`):**
+  - `verificationStatus` describes the local SKE artifact:
+    - `first-party-curated` — local Markdown skill or checklist written originally for SKE. For `skill-pack` items, `sourceUrl` records the upstream GitHub reference for traceability; for `project-profile` items, `sourceUrl` is `null`.
+    - `external-reference` — offline integration guide referencing an upstream GitHub repository (`ecc`, `pinnedCommit: null` / unpinned).
+    - `external-unverified` — offline integration guide for an external ecosystem repo whose upstream contents have not been locally reviewed or audited (`superpowers`).
+  - `trustLevel` describes the trust posture of the referenced upstream/source (`first-party` | `external-pinned` | `external-unverified`):
+    - `first-party` — all 10 `project-profile` checklists (no external upstream).
+    - `external-pinned` — schema slot reserved for pinned external snapshots carrying a verified SHA-256 `integrity` digest (currently unused).
+    - `external-unverified` — all 6 `skill-pack` entries currently carry `trustLevel: "external-unverified"` and `integrity: null` (external GitHub repositories have not been locally reviewed/audited or snapshot-hashed).
+- **Precedence & core conflicts:** All 6 `skill-pack` entries declare `precedence: "ske-core-wins"`. Overlaps with SKE core files, commands, or token budgets are declared in `conflictsWithCore`.
+- **Extension manifest fields (`docs/schemas/extension-manifest.schema.json`):** `schemaVersion`, `id`, `version`, `type`, `sourceUrl`, `pinnedCommit`, `integrity`, `license`, `attributionRequired`, `loadMode`, `costTier`, `runtimeWarning`, `externalDependencies`, `trustLevel`, `precedence`, `conflictsWithCore`, `requires`, `conflictsWith`.
 - **Local-edit protection:** SHA-256 hashes are tracked in `.ske/state/extensions.json`. `ske add` and `ske remove` refuse to overwrite or delete manually edited pack files unless `--force` is passed.
 
 ## Initial Curated Catalog (`docs/registry/skill-packs.json`)
 
-| ID | Category | Mode | Provenance | `sourceUrl` | Recommended Profiles |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `unslop` | `quality` | `local-skill` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `karpathy-engineering` | `engineering` | `local-skill` | `first-party-curated` | `null` | `hackathon`, `standard`, `robotics` |
-| `security-audit` | `security` | `local-skill` | `first-party-curated` | `null` | `standard`, `robotics` |
-| `founder-product` | `product` | `local-skill` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `superpowers` | `ecosystem` | `external-guide` | `external-unverified` | `null` | `standard` |
-| `ecc` | `ecosystem` | `external-guide` | `external-reference` | `https://github.com/affaan-m/ECC` | `standard` |
+| ID | Category | Mode | Load | Cost | License | Pin | Provenance | Trust | `integrity` | `sourceUrl` | Recommended Profiles |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `unslop` | `quality` | `local-skill` | `lazy-load` | `light` | `CC-BY-4.0` | `86c7e48` | `first-party-curated` | `external-unverified` | `null` | [github.com/heydamir/unslop](https://github.com/heydamir/unslop) | `hackathon`, `standard` |
+| `karpathy-engineering` | `engineering` | `local-skill` | `reference-only` | `light` | `MIT` | `2c60614` | `first-party-curated` | `external-unverified` | `null` | [github.com/multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | `hackathon`, `standard`, `robotics` |
+| `security-audit` | `security` | `local-skill` | `reference-only` | `heavy-paid-audit` | `MIT` | `ff8913c` | `first-party-curated` | `external-unverified` | `null` | [github.com/cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | `standard`, `robotics` |
+| `founder-product` | `product` | `local-skill` | `reference-only` | `subagent-swarm` | `MIT` | `fd9385b` | `first-party-curated` | `external-unverified` | `null` | [github.com/Jakeschincariol/founder-skill](https://github.com/Jakeschincariol/founder-skill) | `hackathon`, `standard` |
+| `superpowers` | `ecosystem` | `external-guide` | `reference-only` | `heavy-paid-audit` | `MIT` | `522986d` | `external-unverified` | `external-unverified` | `null` | [github.com/obra/superpowers](https://github.com/obra/superpowers) | `standard` |
+| `ecc` | `ecosystem` | `external-guide` | `reference-only` | `medium` | `null` | `unpinned` | `external-reference` | `external-unverified` | `null` | [github.com/affaan-m/ECC](https://github.com/affaan-m/ECC) | `standard` |
+
+### Attribution, Warnings & Core Conflict Notes
+
+- **All 6 packs:** `precedence: "ske-core-wins"`, `trustLevel: "external-unverified"`, `integrity: null`, and strictly opt-in (never auto-enabled; no raw upstream code copied).
+- **Full `pinnedCommit` SHAs:** `unslop` (`86c7e48a902b3ebab404a79489efdf16ae068773`), `karpathy-engineering` (`2c606141936f1eeef17fa3043a72095b4765b9c2`), `security-audit` (`ff8913ca900023b4b50b7d0db54fb9c321d7d29f`), `founder-product` (`fd9385b0cfe1b96bebce3898fbd506d73eff5a9d`), `superpowers` (`522986dabe61efd8bee711a6ffe30df679cf6195`), `ecc` (`null` / `unpinned`).
+- **`unslop` (`CC-BY-4.0`):** `attributionRequired`: `Damir Sokolovsky (@heydamir) — https://github.com/heydamir/unslop`. `externalDependencies`: `playwright`, `chromium`, `ffmpeg`, `image-gen-api (optional)`. Basic frontend discipline only; optional visual/video workflows in the upstream repo require extra tools or APIs.
+- **`karpathy-engineering` (`MIT`):** `MIT` noted in upstream metadata; verify root `LICENSE` file manually before redistributing external content.
+- **`security-audit` (`MIT`):** `runtimeWarning` — multi-phase external audit is heavy (`~$17-51` per medium repo, `~1-2.5` hours); static read is not runtime proof. Use on-demand pre-release, not per PR.
+- **`founder-product` (`MIT`):** `runtimeWarning` — pre-build/GTM workflow outside the coding loop; upstream `/founder-consumer` spawns 100 simulated sub-agents by default and biases agreeable — not a substitute for real customers.
+- **`superpowers` (`MIT`):** `conflictsWithCore`: `AGENTS.md`, `ske-task (using-git-worktrees)`, `ske-review (requesting-code-review)`, `token-budget`. Verify root `LICENSE` file when pinning; do not auto-enable because it overlaps SKE core bootstrap, task worktrees, review flow, and token budget.
 
 ## Project Profiles (`project-profile` v1)
 
-Curated, version-agnostic checklists for deployment, custom domains, and auth live in `docs/registry/project-profiles.json` and reuse the same offline installer (`ske list`, `ske add`, `ske remove`):
+Curated, version-agnostic checklists for deployment, custom domains, auth, and domain architecture live in `docs/registry/project-profiles.json` and reuse the same offline installer (`ske list`, `ske add`, `ske remove`):
 
-| ID | Category | Provenance | `sourceUrl` | Recommended Profiles |
-| :--- | :--- | :--- | :--- | :--- |
-| `deploy-github-pages` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `deploy-netlify` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `deploy-vercel` | `deploy` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `custom-domain` | `domain` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `auth-better-auth` | `auth` | `first-party-curated` | `null` | `standard` |
-| `web-app` | `domain` | `first-party-curated` | `null` | `hackathon`, `standard` |
-| `mobile-app` | `domain` | `first-party-curated` | `null` | `standard` |
-| `backend-api` | `domain` | `first-party-curated` | `null` | `standard` |
+| ID | Category | Provenance | Trust | `sourceUrl` | Recommended Profiles |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `deploy-github-pages` | `deploy` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `deploy-netlify` | `deploy` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `deploy-vercel` | `deploy` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `custom-domain` | `domain` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `auth-better-auth` | `auth` | `first-party-curated` | `first-party` | `null` | `standard` |
+| `web-app` | `domain` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `mobile-app` | `domain` | `first-party-curated` | `first-party` | `null` | `standard` |
+| `backend-api` | `domain` | `first-party-curated` | `first-party` | `null` | `standard` |
+| `saas-data-backend` | `domain` | `first-party-curated` | `first-party` | `null` | `standard` |
+| `high-assurance-polyglot` | `domain` | `first-party-curated` | `first-party` | `null` | `standard`, `robotics` |
 
 - **`--mode local`:** Written to `.ske/profiles/<id>/PROFILE.md` (excluded via `.git/info/exclude`).
 - **`--mode team`:** Written to `docs/profiles/<id>.md` (committable and shared by the team; `.ske/state/extensions.json` stays ignored).
