@@ -24,6 +24,8 @@ JSON Schemas: [`docs/schemas/benchmark-baseline.schema.json`](../docs/schemas/be
 - `benchmarks/v0.2.0/baseline.json` — Frozen `v0.2.0` baseline (`commitSha: 614b0b5194b3f39ca117419206f81ee63deabd93`)
 - `benchmarks/v0.3.0/candidate.json` — Candidate `v0.3.0` snapshot (`commitSha: 74497c9df0e68df1a40162e8d8deb070d4070a34`)
 - `benchmarks/v0.3.0/pilot-wave1-note.md` — Sanitized Wave 1 pilot audit (`PILOT_INVALIDATED_NO_SKE_ACTIVATION`; excluded from `runs[]`)
+- `benchmarks/wave2-fixtures/` — Separate Wave 2 suite (`W2-GF-01`, `W2-SEC-01`, `W2-PAR-01` for `A-B-C`; `W2-SKE-01` for `B-only` `v0.2.0` vs `v0.3.0`)
+- `benchmarks/v0.3.0/wave2-manifest.json` — Wave 2 manifest (`status: PENDING` / `UNVERIFIED`, `runs: []`)
 
 ## Running a Pilot (1 Task × 3 Groups)
 

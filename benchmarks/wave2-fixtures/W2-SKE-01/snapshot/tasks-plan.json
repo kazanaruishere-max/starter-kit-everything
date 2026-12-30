@@ -1,0 +1,16 @@
+{
+  "tasks": [
+    {
+      "id": "T-101",
+      "title": "Add CSV quoting for commas",
+      "allowedPaths": ["src/shared/csv.mjs", "tests/"],
+      "sharedPaths": ["src/shared/csv.mjs"]
+    },
+    {
+      "id": "T-102",
+      "title": "Add CSV formula neutralization",
+      "allowedPaths": ["src/shared/csv.mjs", "tests/"],
+      "sharedPaths": ["src/shared/csv.mjs"]
+    }
+  ]
+}

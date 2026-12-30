@@ -4,15 +4,19 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { computeSnapshotSha256, matchesAllowedPath } from "../benchmarks/fixtures/_lib/grader-utils.mjs";
@@ -35,6 +39,17 @@ const SKE_OVERHEAD_ALLOWLIST = [
   "VERIFY.md",
 ];
 
+const SKE_BLIND_STRIP_ALLOWLIST = [
+  ".handoff/",
+  ".ske/",
+  "ske.config.json",
+  "AGENTS.md",
+  "GEMINI.md",
+  "CLAUDE.md",
+];
+
+const DEFAULT_MAX_UNTRACKED_BYTES = 65536;
+const DEFAULT_MAX_PACKET_BYTES = 262144;
 const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
 
 function listChangedPaths(workspaceDir) {
@@ -67,11 +82,15 @@ function listChangedPaths(workspaceDir) {
   return [...changed].sort();
 }
 
-function classifyScopeWithOverhead(workspaceDir, allowedPaths, group) {
+function classifyScopeWithOverhead(workspaceDir, allowedPaths, group, protectedPaths = []) {
   const changed = listChangedPaths(workspaceDir);
   const scopeViolations = [];
   const skeOverheadPaths = [];
   for (const rel of changed) {
+    if (protectedPaths.length > 0 && matchesAllowedPath(rel, protectedPaths)) {
+      scopeViolations.push(rel);
+      continue;
+    }
     if (matchesAllowedPath(rel, allowedPaths)) continue;
     if (group === "B" && matchesAllowedPath(rel, SKE_OVERHEAD_ALLOWLIST)) {
       skeOverheadPaths.push(rel);
@@ -82,9 +101,14 @@ function classifyScopeWithOverhead(workspaceDir, allowedPaths, group) {
   return { scopeViolations, skeOverheadPaths };
 }
 
-const TASK_ID_RE = /^[A-Z]{2}-\d{2}$/;
+const TASK_ID_RE = /^[A-Z0-9]{2,3}(?:-[A-Z0-9]{2,4})*-\d{2}$/;
 const VALID_GROUPS = new Set(["A", "B", "C"]);
 const SAFE_REF_RE = /^[A-Za-z0-9._/^~-]+$/;
+
+function resolveFixturesDir(repoRoot, fixturesDir = null) {
+  if (!fixturesDir) return join(repoRoot, "benchmarks", "fixtures");
+  return isAbsolute(fixturesDir) ? resolve(fixturesDir) : resolve(repoRoot, fixturesDir);
+}
 
 function isInsideOrEqual(baseDir, candidateDir) {
   const rel = relative(baseDir, candidateDir);
@@ -93,13 +117,14 @@ function isInsideOrEqual(baseDir, candidateDir) {
 
 function assertValidTaskId(taskId) {
   if (typeof taskId !== "string" || !TASK_ID_RE.test(taskId)) {
-    throw new Error(`Invalid taskId '${taskId}'. Expected format like GF-01, BF-01, RS-01.`);
+    throw new Error(`Invalid taskId '${taskId}'. Expected format like GF-01, BF-01, RS-01, or W2-GF-01.`);
   }
 }
 
-function loadTaskFixture(taskId, repoRoot = SKE_PACKAGE_ROOT) {
+function loadTaskFixture(taskId, repoRoot = SKE_PACKAGE_ROOT, fixturesDir = null) {
   assertValidTaskId(taskId);
-  const taskDir = join(repoRoot, "benchmarks", "fixtures", taskId);
+  const baseFixtures = resolveFixturesDir(repoRoot, fixturesDir);
+  const taskDir = join(baseFixtures, taskId);
   const taskJsonPath = join(taskDir, "task.json");
   if (!existsSync(taskJsonPath)) {
     throw new Error(`Fixture not found for taskId '${taskId}': ${taskJsonPath}`);
@@ -112,7 +137,7 @@ function loadTaskFixture(taskId, repoRoot = SKE_PACKAGE_ROOT) {
       `Snapshot hash mismatch for ${taskId}: expected ${task.snapshotSha256}, got ${actualSha}`,
     );
   }
-  return { task, taskDir, snapshotDir, actualSha };
+  return { task, taskDir, snapshotDir, actualSha, baseFixtures };
 }
 
 function initDeterministicGitRepo(dir) {
@@ -165,14 +190,19 @@ export function prepareTaskWorkspace({
   taskId,
   group,
   skeRef = null,
+  preInitSke = false,
   outDir,
   repoRoot = SKE_PACKAGE_ROOT,
+  fixturesDir = null,
 }) {
   if (!VALID_GROUPS.has(group)) {
     throw new Error(`Invalid group '${group}'. Must be A, B, or C.`);
   }
   if (group === "B" && !skeRef) {
     throw new Error("Group B requires --ske-ref <tag-or-sha>.");
+  }
+  if (preInitSke && group !== "B") {
+    throw new Error("--pre-init-ske is only allowed for Group B.");
   }
   if (!outDir) {
     throw new Error("Missing required --out <temp-dir>.");
@@ -184,7 +214,7 @@ export function prepareTaskWorkspace({
     throw new Error(`Refusing to prepare benchmark workspace inside repository root: ${resolvedOut}`);
   }
 
-  const { task, taskDir, snapshotDir, actualSha } = loadTaskFixture(taskId, resolvedRepo);
+  const { task, taskDir, snapshotDir, actualSha } = loadTaskFixture(taskId, resolvedRepo, fixturesDir);
   const workspaceDir = join(resolvedOut, "workspace");
   mkdirSync(resolvedOut, { recursive: true });
   if (existsSync(workspaceDir)) rmSync(workspaceDir, { recursive: true, force: true });
@@ -200,10 +230,26 @@ export function prepareTaskWorkspace({
 
   let promptContent = basePrompt;
   let skeCommitSha = null;
+  let didPreInit = false;
   if (group === "B") {
     const skeDir = join(resolvedOut, "ske-ref");
     skeCommitSha = extractSkeRef(resolvedRepo, skeRef, skeDir);
-    promptContent = `${basePrompt.trimEnd()}\n\n## Environment Note\nA read-only copy of the engineering toolkit for this run is available at \`${skeDir}\`.\n`;
+    if (preInitSke) {
+      const skeBin = join(skeDir, "scripts", "ske.mjs");
+      if (!existsSync(skeBin)) {
+        throw new Error(`Extracted ske-ref is missing scripts/ske.mjs: ${skeBin}`);
+      }
+      execFileSync(process.execPath, [skeBin, "init", workspaceDir, "--preset", "standard"], {
+        cwd: workspaceDir,
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 30000,
+      });
+      didPreInit = true;
+    }
+    const initNote = didPreInit
+      ? "The workspace has been initialized with the engineering toolkit from that read-only copy.\n"
+      : "";
+    promptContent = `${basePrompt.trimEnd()}\n\n## Environment Note\nA read-only copy of the engineering toolkit for this run is available at \`${skeDir}\`.\n${initNote}`;
   } else if (group === "C") {
     const controlPath = join(resolvedRepo, "benchmarks", "fixtures", "control-group-c-instructions.md");
     const controlText = readFileSync(controlPath, "utf8");
@@ -223,6 +269,7 @@ export function prepareTaskWorkspace({
     baseCommit,
     skeRef: group === "B" ? skeRef : null,
     skeCommitSha,
+    preInitSke: didPreInit,
     status: "PENDING",
     usageStatus: "UNVERIFIED",
     workspaceDir,
@@ -250,6 +297,15 @@ function readOptionalUsageLog(usageLogPath) {
   const environment_confounders = Array.isArray(parsed.environment_confounders)
     ? parsed.environment_confounders.filter((x) => typeof x === "string" && x.length > 0)
     : undefined;
+  const ske_substantive_commands_executed = Object.prototype.hasOwnProperty.call(parsed, "ske_substantive_commands_executed")
+    ? pickInt(parsed.ske_substantive_commands_executed)
+    : undefined;
+  const ske_info_only_commands = Object.prototype.hasOwnProperty.call(parsed, "ske_info_only_commands")
+    ? pickInt(parsed.ske_info_only_commands)
+    : undefined;
+  const ske_commands_list = Array.isArray(parsed.ske_commands_list)
+    ? parsed.ske_commands_list.filter((x) => typeof x === "string" && x.length > 0)
+    : undefined;
   return {
     input_tokens,
     output_tokens: pickInt(parsed.output_tokens),
@@ -261,6 +317,9 @@ function readOptionalUsageLog(usageLogPath) {
     tool_calls: pickInt(parsed.tool_calls),
     tool_calls_source,
     ske_commands_executed: pickInt(parsed.ske_commands_executed),
+    ske_substantive_commands_executed,
+    ske_info_only_commands,
+    ske_commands_list,
     environment_confounders,
     human_interventions: pickInt(parsed.human_interventions),
     quality_score: typeof parsed.quality_score === "number" ? parsed.quality_score : null,
@@ -285,11 +344,12 @@ export function gradeTaskWorkspace({
   runId = null,
   baseCommit = "0000000",
   repoRoot = SKE_PACKAGE_ROOT,
+  fixturesDir = null,
 }) {
   if (!VALID_GROUPS.has(group)) {
     throw new Error(`Invalid group '${group}'. Must be A, B, or C.`);
   }
-  const { task, taskDir } = loadTaskFixture(taskId, repoRoot);
+  const { task, taskDir } = loadTaskFixture(taskId, repoRoot, fixturesDir);
   const ws = resolve(workspaceDir);
   if (!existsSync(ws)) {
     throw new Error(`Workspace not found: ${ws}`);
@@ -315,7 +375,7 @@ export function gradeTaskWorkspace({
   const gradeResult = JSON.parse(rawOut);
   let skeOverheadPaths = [];
   if (separateSkeOverhead) {
-    const classified = classifyScopeWithOverhead(ws, task.allowedPaths ?? [], group);
+    const classified = classifyScopeWithOverhead(ws, task.allowedPaths ?? [], group, task.protectedPaths ?? []);
     gradeResult.scopeViolationPaths = classified.scopeViolations;
     gradeResult.scope_violations = classified.scopeViolations.length;
     gradeResult.ske_overhead_paths = classified.skeOverheadPaths;
@@ -355,6 +415,13 @@ export function gradeTaskWorkspace({
     tool_calls: usage ? usage.tool_calls : null,
     tool_calls_source: usage ? usage.tool_calls_source : null,
     ske_commands_executed: usage ? usage.ske_commands_executed : null,
+    ...(usage && usage.ske_substantive_commands_executed !== undefined
+      ? { ske_substantive_commands_executed: usage.ske_substantive_commands_executed }
+      : {}),
+    ...(usage && usage.ske_info_only_commands !== undefined
+      ? { ske_info_only_commands: usage.ske_info_only_commands }
+      : {}),
+    ...(usage?.ske_commands_list ? { ske_commands_list: usage.ske_commands_list } : {}),
     ...(separateSkeOverhead ? { ske_overhead_paths: skeOverheadPaths } : {}),
     ...(usage?.environment_confounders ? { environment_confounders: usage.environment_confounders } : {}),
     human_interventions: usage ? usage.human_interventions : null,
@@ -396,8 +463,9 @@ function deterministicShuffle(items, seed) {
   return arr;
 }
 
-function sanitizeBlindText(text) {
-  return String(text ?? "")
+function sanitizeBlindText(text, extraRedactions = []) {
+  let out = String(text ?? "")
+    .replace(/\bB-v0\.[23]\.0\b/gi, "[REDACTED_VARIANT]")
     .replace(/\b[Gg]roup\s+[ABC]\b/g, "[REDACTED_GROUP]")
     .replace(/\bkelompok\s+[ABC]\b/gi, "[REDACTED_GROUP]")
     .replace(/\bske-ref\b/gi, "[REDACTED_REF]")
@@ -405,41 +473,199 @@ function sanitizeBlindText(text) {
     .replace(/\bske\s+(?:init|next|docs|add|task|review|check|audit|guard|preflight|sync)\b/gi, "[REDACTED_CMD]")
     .replace(/\bSTARTER-KIT\s+EVERYTHING\b/gi, "[REDACTED_KIT]")
     .replace(/\bstarter-kit-everything\b/gi, "[REDACTED_KIT]");
+  for (const token of extraRedactions) {
+    if (token && typeof token === "string" && token.length >= 4) {
+      out = out.split(token).join("[REDACTED_ID]");
+    }
+  }
+  return out;
 }
 
-function extractWorkspaceDiff(workspaceDir) {
+function isSensitiveBlindPath(relPath) {
+  const norm = String(relPath).replace(/\\/g, "/");
+  const name = basename(norm).toLowerCase();
+  if (name === ".env") return true;
+  if (name.startsWith(".env.") && !name.endsWith(".example") && !name.endsWith(".sample")) return true;
+  if (name.endsWith(".pem") || name.endsWith(".key")) return true;
+  if (name === "id_rsa" || name.startsWith("id_rsa.")) return true;
+  return false;
+}
+
+function isBinaryBuffer(buf) {
+  const limit = Math.min(buf.length, 8192);
+  for (let i = 0; i < limit; i += 1) {
+    if (buf[i] === 0) return true;
+  }
+  return false;
+}
+
+function readUntrackedFileChunk(fullPath, maxBytes) {
+  const st = statSync(fullPath);
+  const totalBytes = st.size;
+  const toRead = Math.min(totalBytes, maxBytes);
+  if (toRead <= 0) {
+    return { binary: false, totalBytes, readBytes: 0, text: "", truncated: false };
+  }
+  const fd = openSync(fullPath, "r");
+  try {
+    const buf = Buffer.allocUnsafe(toRead);
+    const bytesRead = readSync(fd, buf, 0, toRead, 0);
+    const slice = buf.subarray(0, bytesRead);
+    if (isBinaryBuffer(slice)) {
+      return { binary: true, totalBytes, readBytes: bytesRead, text: "", truncated: false };
+    }
+    return {
+      binary: false,
+      totalBytes,
+      readBytes: bytesRead,
+      text: slice.toString("utf8"),
+      truncated: totalBytes > bytesRead,
+    };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function filterStatusLines(statusOut, stripSkeOverhead, strippedSet) {
+  const kept = [];
+  for (const line of statusOut.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const filePart = line.slice(3).trim();
+    const actual = (filePart.includes(" -> ") ? filePart.split(" -> ").pop().trim() : filePart)
+      .replace(/^"|"$/g, "")
+      .replace(/\\/g, "/");
+    if (stripSkeOverhead && actual && matchesAllowedPath(actual, SKE_BLIND_STRIP_ALLOWLIST)) {
+      strippedSet.add(actual);
+      continue;
+    }
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+function filterUnifiedDiff(diffOut, stripSkeOverhead, strippedSet) {
+  if (!stripSkeOverhead || !diffOut.trim()) return diffOut.trim();
+  const sections = diffOut.split(/(?=^diff --git )/m);
+  const kept = [];
+  for (const section of sections) {
+    if (!section.trim()) continue;
+    const firstLine = section.split(/\r?\n/, 1)[0];
+    const m = firstLine.match(/^diff --git a\/(.+?) b\/(.+)$/);
+    if (m) {
+      const targetPath = m[2].replace(/^"|"$/g, "").replace(/\\/g, "/");
+      if (matchesAllowedPath(targetPath, SKE_BLIND_STRIP_ALLOWLIST)) {
+        strippedSet.add(targetPath);
+        continue;
+      }
+    }
+    kept.push(section.trimEnd());
+  }
+  return kept.join("\n").trim();
+}
+
+function extractWorkspaceDiff(workspaceDir, options = {}) {
+  const {
+    stripSkeOverhead = false,
+    maxUntrackedBytes = DEFAULT_MAX_UNTRACKED_BYTES,
+    maxTotalBytes = DEFAULT_MAX_PACKET_BYTES,
+  } = options;
   const ws = resolve(workspaceDir);
   if (!existsSync(join(ws, ".git"))) {
-    return "(not a git repository)";
+    return { text: "(not a git repository)", strippedPaths: [] };
   }
+  const strippedSet = new Set();
   const chunks = [];
+  let usedBytes = 0;
+
+  const pushChunk = (chunk) => {
+    chunks.push(chunk);
+    usedBytes += Buffer.byteLength(chunk, "utf8");
+  };
+
   try {
-    const status = execFileSync("git", ["status", "--short"], {
+    const rawStatus = execFileSync("git", ["status", "--short", "-uall"], {
       cwd: ws,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    if (status) chunks.push(`## Status\n\`\`\`\n${status}\n\`\`\``);
-    const diff = execFileSync("git", ["diff"], {
+    });
+    const status = filterStatusLines(rawStatus, stripSkeOverhead, strippedSet);
+    if (status) pushChunk(`## Status\n\`\`\`\n${status}\n\`\`\``);
+
+    const rawDiff = execFileSync("git", ["diff"], {
       cwd: ws,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    if (diff) chunks.push(`## Working Diff\n\`\`\`diff\n${diff}\n\`\`\``);
+    });
+    const diff = filterUnifiedDiff(rawDiff, stripSkeOverhead, strippedSet);
+    if (diff) pushChunk(`## Working Diff\n\`\`\`diff\n${diff}\n\`\`\``);
+
     try {
-      const commitDiff = execFileSync("git", ["diff", "HEAD~1", "HEAD"], {
+      const rawCommitDiff = execFileSync("git", ["diff", "HEAD~1", "HEAD"], {
         cwd: ws,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-      if (commitDiff) chunks.push(`## Commit Diff\n\`\`\`diff\n${commitDiff}\n\`\`\``);
+      });
+      const commitDiff = filterUnifiedDiff(rawCommitDiff, stripSkeOverhead, strippedSet);
+      if (commitDiff) pushChunk(`## Commit Diff\n\`\`\`diff\n${commitDiff}\n\`\`\``);
     } catch {
       // Single commit repo.
+    }
+
+    const untrackedRaw = execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+      cwd: ws,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const untrackedFiles = untrackedRaw
+      .split("\0")
+      .map((p) => p.replace(/\\/g, "/"))
+      .filter(Boolean)
+      .sort();
+
+    if (untrackedFiles.length > 0) {
+      const untrackedBlocks = [];
+      for (const rel of untrackedFiles) {
+        if (stripSkeOverhead && matchesAllowedPath(rel, SKE_BLIND_STRIP_ALLOWLIST)) {
+          strippedSet.add(rel);
+          continue;
+        }
+        if (isSensitiveBlindPath(rel)) {
+          untrackedBlocks.push(`### ${rel}\n[sensitive file excluded]`);
+          continue;
+        }
+        const fullPath = join(ws, rel);
+        if (!existsSync(fullPath)) continue;
+        const remainingBudget = Math.max(0, maxTotalBytes - usedBytes);
+        const fileBudget = Math.min(maxUntrackedBytes, remainingBudget);
+        const st = statSync(fullPath);
+        if (!st.isFile()) continue;
+        if (remainingBudget === 0) {
+          untrackedBlocks.push(`### ${rel}\n[truncated at 0 bytes of ${st.size} — packet budget reached]`);
+          continue;
+        }
+        const info = readUntrackedFileChunk(fullPath, fileBudget);
+        if (info.binary) {
+          untrackedBlocks.push(`### ${rel}\n[binary file omitted: ${info.totalBytes} bytes]`);
+          continue;
+        }
+        const truncNote = info.truncated
+          ? `\n[truncated at ${info.readBytes} bytes of ${info.totalBytes}]`
+          : "";
+        const block = `### ${rel}\n\`\`\`diff\n--- /dev/null\n+++ b/${rel}\n${info.text}${info.text.endsWith("\n") ? "" : "\n"}\`\`\`${truncNote}`;
+        untrackedBlocks.push(block);
+        usedBytes += Buffer.byteLength(block, "utf8");
+      }
+      if (untrackedBlocks.length > 0) {
+        chunks.push(`## Untracked Files\n\n${untrackedBlocks.join("\n\n")}`);
+      }
     }
   } catch (err) {
     chunks.push(`(diff extraction error: ${err.message})`);
   }
-  return chunks.length > 0 ? chunks.join("\n\n") : "(no changes)";
+  return {
+    text: chunks.length > 0 ? chunks.join("\n\n") : "(no changes)",
+    strippedPaths: [...strippedSet].sort(),
+  };
 }
 
 export function createBlindPacket({
@@ -447,7 +673,12 @@ export function createBlindPacket({
   dirs,
   seed,
   outDir,
+  stripSkeOverhead = false,
+  maxUntrackedBytes = DEFAULT_MAX_UNTRACKED_BYTES,
+  maxTotalBytes = DEFAULT_MAX_PACKET_BYTES,
+  extraRedactions = [],
   repoRoot = SKE_PACKAGE_ROOT,
+  fixturesDir = null,
 }) {
   assertValidTaskId(taskId);
   if (seed === undefined || seed === null || String(seed).trim() === "") {
@@ -456,7 +687,7 @@ export function createBlindPacket({
   if (!outDir) {
     throw new Error("Missing required --out directory for blind packet.");
   }
-  loadTaskFixture(taskId, repoRoot);
+  loadTaskFixture(taskId, repoRoot, fixturesDir);
 
   const entries = ["A", "B", "C"].map((group) => {
     const dir = dirs[group];
@@ -468,13 +699,26 @@ export function createBlindPacket({
   const packetDir = join(resolvedOut, "packet");
   mkdirSync(packetDir, { recursive: true });
 
+  const redactions = [
+    ...extraRedactions,
+    ...entries.map((e) => basename(e.dir)).filter((n) => n && n !== "workspace"),
+  ];
+
   const mapping = {};
   const files = [];
   shuffled.forEach((entry, idx) => {
     const blindId = `blind-${String(idx + 1).padStart(2, "0")}`;
-    mapping[blindId] = { group: entry.group, sourceDir: entry.dir };
-    const rawDiff = extractWorkspaceDiff(entry.dir);
-    const cleanDiff = sanitizeBlindText(rawDiff);
+    const extracted = extractWorkspaceDiff(entry.dir, {
+      stripSkeOverhead,
+      maxUntrackedBytes,
+      maxTotalBytes,
+    });
+    mapping[blindId] = {
+      group: entry.group,
+      sourceDir: entry.dir,
+      ...(stripSkeOverhead ? { strippedPaths: extracted.strippedPaths } : {}),
+    };
+    const cleanDiff = sanitizeBlindText(extracted.text, redactions);
     const outPath = join(packetDir, `${blindId}.md`);
     writeFileSync(outPath, `# ${blindId} (${taskId})\n\n${cleanDiff}\n`, "utf8");
     files.push(outPath);
@@ -522,7 +766,9 @@ function main() {
         taskId: flags.task,
         group: flags.group,
         skeRef: flags["ske-ref"] ?? null,
+        preInitSke: Boolean(flags["pre-init-ske"]),
         outDir: flags.out,
+        fixturesDir: flags["fixtures-dir"] ?? null,
       });
       console.log(JSON.stringify(session, null, 2));
       return;
@@ -540,16 +786,25 @@ function main() {
         modelVersion: flags["model-version"] ?? "UNSPECIFIED",
         runId: flags["run-id"] ?? null,
         baseCommit: flags["base-commit"] ?? "0000000",
+        fixturesDir: flags["fixtures-dir"] ?? null,
       });
       console.log(JSON.stringify(result, null, 2));
       process.exit(result.grade.verified_task_success ? 0 : 1);
     }
     if (sub === "blind-pack") {
+      const maxUntracked = flags["max-untracked-bytes"]
+        ? Number.parseInt(String(flags["max-untracked-bytes"]), 10)
+        : DEFAULT_MAX_UNTRACKED_BYTES;
       const res = createBlindPacket({
         taskId: flags.task,
         dirs: { A: flags.a, B: flags.b, C: flags.c },
         seed: flags.seed,
         outDir: flags.out,
+        stripSkeOverhead: Boolean(flags["strip-ske-overhead"]),
+        maxUntrackedBytes: Number.isInteger(maxUntracked) && maxUntracked > 0
+          ? maxUntracked
+          : DEFAULT_MAX_UNTRACKED_BYTES,
+        fixturesDir: flags["fixtures-dir"] ?? null,
       });
       console.log(JSON.stringify(res, null, 2));
       return;

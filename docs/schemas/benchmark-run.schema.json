@@ -76,6 +76,21 @@
       "minimum": 0,
       "description": "Count of actual SKE CLI tool-call executions (null when transcript unavailable; never 0 unless verified)."
     },
+    "ske_substantive_commands_executed": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Count of substantive SKE CLI executions (init, next, docs, check, add, task, review, audit, secret-scan, preflight, ci, sync, etc.). Excludes info-only flags (--help, -h, --version, -v) and prompt mentions."
+    },
+    "ske_info_only_commands": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Count of info-only SKE CLI executions (--help, -h, --version, -v)."
+    },
+    "ske_commands_list": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Optional list of actual SKE subcommands executed (without private path arguments)."
+    },
     "ske_overhead_paths": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 },

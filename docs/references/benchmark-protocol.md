@@ -61,7 +61,10 @@ Required fields per run (schema: [`docs/schemas/benchmark-run.schema.json`](../s
 - `total_prompt_tokens` (`integer >= 0` or `null`): diagnostic `input_tokens + (cache_read_tokens ?? cached_tokens ?? 0)` for cache-variance detection
 - `wall_clock_ms` (`integer >= 0`)
 - `tool_calls` (`integer >= 0` or `null`) and optional `tool_calls_source` (`"cli" | "transcript" | "unknown" | null`)
-- `ske_commands_executed` (`integer >= 0` or `null` when transcript unavailable; **Wave 2 manipulation check requires `>= 1` real workflow command on `Group B`**, otherwise `MANIPULATION_CHECK_FAILED` is emitted)
+- `ske_commands_executed` (`integer >= 0` or `null` when transcript unavailable; **Wave 2 manipulation check requires `>= 1` substantive command on `Group B`**, otherwise `MANIPULATION_CHECK_FAILED` is emitted)
+- `ske_substantive_commands_executed` (`integer >= 0` or `null`, optional): counts real workflow commands (`init`, `next`, `docs`, `check`, `add`, `task`, `review`, `audit`, `secret-scan`, `preflight`, `ci`, `sync`, etc.), excluding info-only flags (`--help`, `-h`, `--version`, `-v`).
+- `ske_info_only_commands` (`integer >= 0` or `null`, optional): counts `--help`/`-h`/`--version`/`-v` invocations only.
+- `ske_commands_list` (`string[]`, optional): executed subcommand names without private path arguments.
 - `ske_overhead_paths` (`string[]`, optional, **`Group B` only** via `--separate-ske-overhead`; allowlisted SKE toolkit files separated from application `scope_violations`—on `A`/`C`, those files remain `scope_violations`)
 - `environment_confounders` (`string[]`, optional): symmetric global instructions/rules noted explicitly
 - `human_interventions` (`integer >= 0`)
@@ -78,8 +81,17 @@ Primary aggregate formulas:
 
 **Honesty & instrumentation rules:**
 - Lower token usage is **not** counted as an improvement if `Verified Success Rate` drops.
-- **`MANIPULATION_CHECK_FAILED`:** emitted when any `Group B` run executes `0` SKE CLI commands (`MANIPULATION_CHECK_UNVERIFIED` when `null`).
+- **`MANIPULATION_CHECK_FAILED`:** emitted when any `Group B` run executes `0` substantive SKE commands (falling back to `ske_commands_executed === 0` for legacy records; adds `MANIPULATION_CHECK_INFO_ONLY` detail when only `--help`/`--version` were invoked; `MANIPULATION_CHECK_UNVERIFIED` when both are `null`).
 - **`CACHE_VARIANCE_WARNING`:** emitted when cache-read ratio (`cache_read_tokens / total_prompt_tokens`) differs by more than `25` percentage points (`0.25`) across runs of the same task.
+- **`CACHE_VARIANCE_MODERATE`:** emitted when cache-read ratio spread is `> 15` and `<= 25` percentage points (`0.15 < spread <= 0.25`).
+
+## 8. Wave 2 Protocol Extensions (`PENDING` / `UNVERIFIED`)
+
+- Separate fixture suite at `benchmarks/wave2-fixtures/` (`benchmarks/v0.3.0/wave2-manifest.json`), leaving Wave 1 (`benchmarks/fixtures/`, `baseline.json`, `candidate.json`) frozen.
+- **`--fixtures-dir <path>`** selects Wave 2 fixtures without changing the Wave 1 default.
+- **`--pre-init-ske` (`Group B` only):** initializes the isolated workspace from the archived `ske-ref` (`scripts/ske.mjs init`) before the agent session starts, without mutating the repository or calling global `ske`.
+- **`blind-pack` untracked text extraction & `--strip-ske-overhead`:** extracts untracked text files safely (null-byte binary omission, sensitive `.env`/`.key`/`.pem`/`id_rsa*` exclusion, deterministic size truncation), sanitizes labels inside untracked file contents, and strips internal SKE toolkit paths from `packet/*.md` (recording stripped paths only in `mapping.private.json`).
+- **Task composition:** 3 fair `A-B-C` tasks (`W2-GF-01`, `W2-SEC-01`, `W2-PAR-01`) plus 1 `B-only` workflow probe (`W2-SKE-01`). All Wave 2 LLM runs remain `PENDING` / `UNVERIFIED`.
 
 ## 7. Validation & Reporting Tooling
 
