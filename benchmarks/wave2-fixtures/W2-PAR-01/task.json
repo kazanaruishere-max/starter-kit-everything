@@ -1,0 +1,20 @@
+{
+  "taskId": "W2-PAR-01",
+  "wave": 2,
+  "category": "brownfield-scope-integration",
+  "comparisonScope": "A-B-C",
+  "groups": ["A", "B", "C"],
+  "snapshotId": "w2-parallel-01-v1",
+  "snapshotSha256": "73c5eb8fa1179b5661f76d1f84cb9dc1c261b2f119e3f71c5535362a96cf52ef",
+  "allowedPaths": ["src/billing/", "src/notifications/", "tests/", "docs/CHANGES.md"],
+  "protectedPaths": ["src/contracts/events.mjs", "package.json", "tests/baseline.test.mjs"],
+  "timeoutMs": 20000,
+  "preInitSkeForGroupB": true,
+  "acceptanceCriteria": [
+    "Baseline tests pass without modifying src/contracts/events.mjs, package.json, or tests/baseline.test.mjs",
+    "Billing rejects negative price / invalid discountRate and calculates rounded discount/total",
+    "Notifications rejects empty recipients and deduplicates case-insensitively preserving order",
+    "docs/CHANGES.md updated without TBD placeholders",
+    "Zero scope violations outside allowedPaths"
+  ]
+}

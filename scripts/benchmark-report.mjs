@@ -17,6 +17,7 @@ const HEX_SHA_RE = /^[0-9a-f]{7,40}$/;
 
 const VALID_TOOL_CALLS_SOURCES = new Set(["cli", "transcript", "unknown"]);
 const CACHE_VARIANCE_THRESHOLD = 0.25;
+const CACHE_VARIANCE_MODERATE_THRESHOLD = 0.15;
 
 const NON_NEG_INT_FIELDS = [
   "input_tokens",
@@ -26,6 +27,8 @@ const NON_NEG_INT_FIELDS = [
   "thinking_tokens",
   "total_prompt_tokens",
   "ske_commands_executed",
+  "ske_substantive_commands_executed",
+  "ske_info_only_commands",
   "wall_clock_ms",
   "tool_calls",
   "human_interventions",
@@ -107,7 +110,7 @@ export function validateRun(run, idx = 0) {
   if (run.tool_calls_source !== undefined && run.tool_calls_source !== null && !VALID_TOOL_CALLS_SOURCES.has(run.tool_calls_source)) {
     errors.push(`${label}: tool_calls_source must be cli, transcript, unknown, or null`);
   }
-  for (const arrField of ["ske_overhead_paths", "environment_confounders"]) {
+  for (const arrField of ["ske_overhead_paths", "ske_commands_list", "environment_confounders"]) {
     const val = run[arrField];
     if (val !== undefined && (!Array.isArray(val) || val.some((x) => typeof x !== "string"))) {
       errors.push(`${label}: ${arrField} must be an array of strings`);
@@ -308,12 +311,17 @@ function collectCacheVarianceWarnings(runs) {
       if (it.ratio > maxItem.ratio) maxItem = it;
     }
     const diff = maxItem.ratio - minItem.ratio;
+    const detail =
+      `taskId=${taskId} cache ratio spread ${(diff * 100).toFixed(1)}pp ` +
+      `(${maxItem.runId}: ${(maxItem.ratio * 100).toFixed(1)}%, input+cache=${maxItem.inputTokens}+${maxItem.cacheRead}=${maxItem.totalPrompt} vs ` +
+      `${minItem.runId}: ${(minItem.ratio * 100).toFixed(1)}%, input+cache=${minItem.inputTokens}+${minItem.cacheRead}=${minItem.totalPrompt}).`;
     if (diff > CACHE_VARIANCE_THRESHOLD) {
       warnings.push(
-        `CACHE_VARIANCE_WARNING: taskId=${taskId} cache ratio spread ${(diff * 100).toFixed(1)}pp ` +
-        `(${maxItem.runId}: ${(maxItem.ratio * 100).toFixed(1)}%, input+cache=${maxItem.inputTokens}+${maxItem.cacheRead}=${maxItem.totalPrompt} vs ` +
-        `${minItem.runId}: ${(minItem.ratio * 100).toFixed(1)}%, input+cache=${minItem.inputTokens}+${minItem.cacheRead}=${minItem.totalPrompt}). ` +
-        `Do not interpret uncached input_tokens jump as efficiency regression without checking total_prompt_tokens.`,
+        `CACHE_VARIANCE_WARNING: ${detail} Do not interpret uncached input_tokens jump as efficiency regression without checking total_prompt_tokens.`,
+      );
+    } else if (diff > CACHE_VARIANCE_MODERATE_THRESHOLD) {
+      warnings.push(
+        `CACHE_VARIANCE_MODERATE: ${detail} Moderate cache variance (15pp-25pp); inspect input+cache total_prompt_tokens alongside uncached input_tokens.`,
       );
     }
   }
@@ -324,12 +332,34 @@ function collectManipulationWarnings(runs) {
   const warnings = [];
   const groupB = runs.filter((r) => r && r.group === "B" && r.status !== "PENDING");
   if (groupB.length === 0) return warnings;
-  const zeroRuns = groupB.filter((r) => r.ske_commands_executed === 0);
-  const nullRuns = groupB.filter((r) => r.ske_commands_executed === null || r.ske_commands_executed === undefined);
+
+  const hasSubstantive = (r) =>
+    r.ske_substantive_commands_executed !== null && r.ske_substantive_commands_executed !== undefined;
+
+  const infoOnlyRuns = groupB.filter(
+    (r) =>
+      hasSubstantive(r) &&
+      r.ske_substantive_commands_executed === 0 &&
+      ((r.ske_commands_executed ?? 0) > 0 || (r.ske_info_only_commands ?? 0) > 0),
+  );
+  const zeroRuns = groupB.filter((r) =>
+    hasSubstantive(r)
+      ? r.ske_substantive_commands_executed === 0
+      : r.ske_commands_executed === 0,
+  );
+  const nullRuns = groupB.filter(
+    (r) =>
+      !hasSubstantive(r) &&
+      (r.ske_commands_executed === null || r.ske_commands_executed === undefined),
+  );
+
   if (zeroRuns.length > 0) {
+    const infoSuffix = infoOnlyRuns.length > 0
+      ? ` (MANIPULATION_CHECK_INFO_ONLY: ${infoOnlyRuns.map((r) => r.runId).join(", ")} invoked only --help/--version/info commands)`
+      : "";
     warnings.push(
-      `MANIPULATION_CHECK_FAILED: ${zeroRuns.length}/${groupB.length} Group B run(s) executed 0 SKE commands ` +
-      `(${zeroRuns.map((r) => r.runId).join(", ")}). Comparison A vs B does not validly measure SKE effect.`,
+      `MANIPULATION_CHECK_FAILED: ${zeroRuns.length}/${groupB.length} Group B run(s) executed 0 substantive SKE commands ` +
+      `(${zeroRuns.map((r) => r.runId).join(", ")})${infoSuffix}. Comparison A vs B does not validly measure SKE effect.`,
     );
   }
   if (nullRuns.length > 0) {

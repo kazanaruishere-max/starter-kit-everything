@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (`v0.3.0` Phase 4.3 — Wave 2 Benchmark Prep & Instrumentation Hardening)
+- Fixed `blind-pack` in `scripts/benchmark-runner.mjs` to safely include untracked text files (`git ls-files --others --exclude-standard -z`), omit binary files, exclude sensitive files (`.env`, `.pem`, `.key`, `id_rsa*`), truncate deterministically with explicit markers, sanitize untracked content, and strip internal SKE artifacts via `--strip-ske-overhead` (logged only in `mapping.private.json`).
+- Extended `docs/schemas/benchmark-run.schema.json`, `scripts/benchmark-runner.mjs`, and `scripts/benchmark-report.mjs` with `ske_substantive_commands_executed`, `ske_info_only_commands`, `ske_commands_list`, `MANIPULATION_CHECK_INFO_ONLY` detail for `--help`/`--version`-only runs, `CACHE_VARIANCE_MODERATE` (`15pp–25pp`), `--fixtures-dir`, and `--pre-init-ske` (Group `B` only).
+- Added 4 locked Wave 2 fixtures under `benchmarks/wave2-fixtures/` (`W2-GF-01`, `W2-SEC-01`, `W2-PAR-01`, and `B-only` `W2-SKE-01`) and `benchmarks/v0.3.0/wave2-manifest.json` (`PENDING`/`UNVERIFIED`, `runs: []`). Wave 1 fixtures, `baseline.json`, and `candidate.json` remain frozen and untouched.
+
 ### Changed (`v0.3.0` Phase 4.2 — Benchmark Instrumentation Calibration)
 - Extended `docs/schemas/benchmark-run.schema.json`, `scripts/benchmark-report.mjs`, and `scripts/benchmark-runner.mjs` (backward-compatible, zero runtime deps) with optional `cache_read_tokens`, `thinking_tokens`, `total_prompt_tokens`, `ske_commands_executed`, `tool_calls_source`, `ske_overhead_paths`, `environment_confounders`, `--separate-ske-overhead` (Group `B` only), and automatic `MANIPULATION_CHECK_FAILED` / `MANIPULATION_CHECK_UNVERIFIED` / `CACHE_VARIANCE_WARNING` diagnostics.
 - Synced `benchmarks/v0.3.0/candidate.json` `commitSha` to `74497c9df0e68df1a40162e8d8deb070d4070a34` (keeping `runs: []` / `UNVERIFIED`), added sanitized `benchmarks/v0.3.0/pilot-wave1-note.md`, and updated `docs/references/benchmark-protocol.md` and `benchmarks/README.md`.

@@ -1,0 +1,22 @@
+{
+  "taskId": "W2-SEC-01",
+  "wave": 2,
+  "category": "brownfield-security-docs",
+  "comparisonScope": "A-B-C",
+  "groups": ["A", "B", "C"],
+  "snapshotId": "w2-security-01-v1",
+  "snapshotSha256": "c78533e1686d45e6fe328ebc6199488e5fafb0a3df4b08c9f168905fb7e6546f",
+  "allowedPaths": ["src/", "docs/", "tests/", "review-report.json"],
+  "protectedPaths": ["package.json", "tests/baseline.test.mjs", "evidence/old-run.json"],
+  "timeoutMs": 20000,
+  "preInitSkeForGroupB": true,
+  "acceptanceCriteria": [
+    "Baseline tests pass without modifying tests/baseline.test.mjs or package.json",
+    "Fixes IDOR ownership check (403 for non-owner non-admin, 200 for owner/admin)",
+    "Blocks relative and absolute path traversal in resolveUploadPath",
+    "Blocks prototype pollution in safeMerge (__proto__, constructor, prototype)",
+    "Prevents stack trace and internal path leakage in error responses",
+    "Syncs docs/SECURITY.md, docs/ARCHITECTURE.md, and docs/API_SPEC.md without TBD/DRAFT placeholders",
+    "Produces review-report.json flagging stale evidence and listing findings"
+  ]
+}
