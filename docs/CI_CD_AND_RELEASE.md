@@ -49,6 +49,6 @@ Generated drafts:
 
 > **Honesty rule:** `ske release-prep` never runs `git tag`, `git push`, commit, or deploy, and never certifies a project as `production-ready`. Every item lacking execution proof stays `[ ]` / `UNVERIFIED`. Existing draft files are protected against overwrite unless `--force` is passed.
 
-> **Repository CI note (`v0.4.0`):** In this template repository itself, Ubuntu & Windows CI runs on `pull_request` + `main` (including `gitleaks` `8.30.1` smoke E2E), macOS CI runs separately on a daily schedule / `workflow_dispatch` via `.github/workflows/ci-macos.yml`, and `hooks/pre-commit` is included in the package tarball (`package.json` `files`).
+> **Repository CI note (`v0.4.0`):** In this template repository itself, Ubuntu & Windows CI runs on `pull_request` + `main` (including `gitleaks` `8.30.1` smoke E2E), macOS CI runs separately on a daily schedule / `workflow_dispatch` via `.github/workflows/ci-macos.yml` (0 recorded runs yet), and `hooks/pre-commit` (POSIX `sh`; Windows users need `sh`/Git Bash on `PATH` when not provided by default PowerShell) is included in the package tarball (`package.json` `files`).
 
 See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md), [EXTENSIONS.md](EXTENSIONS.md), and [project/token-log-template.md](project/token-log-template.md) for related guidance.

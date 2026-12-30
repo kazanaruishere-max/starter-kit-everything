@@ -1,6 +1,6 @@
 # Full-Spec A/B/C Benchmark Protocol (`v0.3.0` Stage 0)
 
-> **Status:** Protocol frozen; **0 real LLM runs recorded (`UNVERIFIED` / `PENDING`)**.
+> **Status:** Protocol frozen; Wave 2 recorded 14 runs (`n=3` `A-B-C`, `n=1` `B-only` capability probe) in [`benchmarks/v0.3.0/wave2-results-note.md`](../../benchmarks/v0.3.0/wave2-results-note.md), while blind `quality_score` remains **`UNVERIFIED` / `PENDING`**.
 > **Baseline Freeze:** [`benchmarks/v0.2.0/baseline.json`](../../benchmarks/v0.2.0/baseline.json) (commit `614b0b5194b3f39ca117419206f81ee63deabd93`).
 > **Layer:** On-demand reference (Layer 2). Do **not** inline into always-loaded files.
 
@@ -91,7 +91,7 @@ Primary aggregate formulas:
 - **`--fixtures-dir <path>`** selects Wave 2 fixtures without changing the Wave 1 default.
 - **`--pre-init-ske` (`Group B` only):** initializes the isolated workspace from the archived `ske-ref` (`scripts/ske.mjs init`) before the agent session starts, without mutating the repository or calling global `ske`.
 - **`blind-pack` untracked text extraction & `--strip-ske-overhead`:** extracts untracked text files safely (null-byte binary omission, sensitive `.env`/`.key`/`.pem`/`id_rsa*` exclusion, deterministic size truncation), sanitizes labels inside untracked file contents, and strips internal SKE toolkit paths from `packet/*.md` (recording stripped paths only in `mapping.private.json`).
-- **Task composition:** 3 fair `A-B-C` tasks (`W2-GF-01`, `W2-SEC-01`, `W2-PAR-01`) plus 1 `B-only` workflow probe (`W2-SKE-01`). All Wave 2 LLM runs remain `PENDING` / `UNVERIFIED`.
+- **Task composition:** 3 fair `A-B-C` tasks (`W2-GF-01`, `W2-SEC-01`, `W2-PAR-01`) plus 1 `B-only` workflow probe (`W2-SKE-01`). 14 runs are recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](../../benchmarks/v0.3.0/wave2-results-note.md); blind `quality_score` remains `PENDING` / `UNVERIFIED`.
 
 ## 7. Validation & Reporting Tooling
 

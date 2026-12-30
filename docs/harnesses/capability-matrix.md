@@ -1,7 +1,7 @@
 # Harness Capability Matrix (Phase 0–1)
 
 - **Purpose:** Factual matrix separating capabilities **verified in this SKE repository** from those that are **unverified / unknown** or **not supported**.
-- **Companion doc:** see [harnesses.md](file:///docs/harnesses.md) for official-doc links, command map, and adapter change rules (ADR-011).
+- **Companion doc:** see [harnesses.md](../harnesses.md) for official-doc links, command map, and adapter change rules (ADR-011).
 - **Rule:** Never mark a capability `verified` unless the adapter/config exists and has been checked in this repo. Never invent native config syntax for unverified harnesses.
 
 Status values:
