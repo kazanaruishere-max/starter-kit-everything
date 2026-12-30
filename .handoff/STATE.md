@@ -4,13 +4,13 @@
 
 - Updated: 2026-12-30
 - Project: Starter Kit Everything (SKE)
-- Baseline: `main` (`e51ee1e`, PR #61 merged; pkg `v0.3.2`)
+- Baseline: `main` (`89707d5`, PR #63 merged; pkg `v0.3.2`)
 - Mode: template (`steered: false`) / `active_task: null`
 - Active task: none
 
 ## Status
-- `main` (`e51ee1e`): `v0.3.2` pkg + PR #61 security gates (`~1151 / 2000` LF-normalized tokens, 0 runtime deps).
-- Branch: `fix/v0.4.0-pr1.5-ci-hygiene` (v0.4.0 PR 1.5: CI gitleaks E2E, macOS split, CRLF tokens, placeholder regex).
+- `main` (`89707d5`): `v0.3.2` pkg + PR #63 extensions/templates (`864` checks, `~1161 / 2000` tokens, 0 deps).
+- Branch: `refactor/v0.4.0-pr3-dist-i18n-cli-split` (PR 3: pkg `files`, i18n stubs, `list` trust, `commands/` split).
 
 ## Blockers
 - Release/merge/tag require human approval (agents never merge/release).

@@ -6,6 +6,8 @@ synced_rev: v0.2.0
 
 # Starter Kit Everything (SKE) — Español
 
+> **Status: Outdated stub (`v0.2.0`).** This file has not been updated past `v0.2.0`. For current documentation, read [`README.md`](../../../README.md) (English) or [`docs/i18n/id/README.md`](../id/README.md) (Indonesian).
+
 > **Nota:** Este archivo es un resumen derivado de `v0.2.0`. La fuente canónica y completa es [`README.md`](../../../README.md) (inglés). Política i18n: [`docs/i18n/README.md`](../README.md).
 > **Distribución:** `package.json` mantiene `"private": true` (`version: 0.2.0`). Instala SKE localmente desde una sola carpeta (`npm link`) o un tarball `.tgz`.
 

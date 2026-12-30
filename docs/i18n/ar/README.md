@@ -6,6 +6,8 @@ synced_rev: v0.2.0
 
 # Starter Kit Everything (SKE) — العربية
 
+> **Status: Outdated stub (`v0.2.0`).** This file has not been updated past `v0.2.0`. For current documentation, read [`README.md`](../../../README.md) (English) or [`docs/i18n/id/README.md`](../id/README.md) (Indonesian).
+
 > **ملاحظة:** هذه الوثيقة ملخص مشتق للإصدار `v0.2.0`. المرجع الكامل والرسمي هو [`README.md`](../../../README.md) باللغة الإنجليزية. سياسة الترجمة: [`docs/i18n/README.md`](../README.md).
 > **التوزيع:** ملف `package.json` ما زال `"private": true` (`version: 0.2.0`). ثبّت SKE محلياً من نسخة واحدة (`npm link`) أو حزمة `.tgz`.
 

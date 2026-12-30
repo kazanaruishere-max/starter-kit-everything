@@ -4,3 +4,8 @@
 *.json text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+templates/**/*.md text eol=lf
+hooks/* text eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
