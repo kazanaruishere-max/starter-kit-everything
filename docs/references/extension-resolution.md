@@ -1,6 +1,6 @@
-# Extension Resolution Reference (`draft-v0.3.0`)
+# Extension Resolution Reference (`v0.3.0` Phase 1)
 
-> **Status:** Design specification (`draft-v0.3.0`). Not yet implemented in the `v0.2.0` CLI.
+> **Status:** Implemented in `v0.3.0` Phase 1 (`[Unreleased]`) via `scripts/extension-resolver.mjs`, `scripts/extensions.mjs`, and `ske check`.
 > **Layer:** On-demand reference (Layer 2). Do **not** inline into always-loaded files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md`).
 > **Decision Locked:** **Fail-closed** manifest resolution with transactional local writes.
 
@@ -10,7 +10,7 @@ Define how SKE `v0.3.0` resolves `skill-pack` and `project-profile` dependencies
 
 ## 2. Manifest Contract (`schemaVersion: 1`)
 
-Schema: [`docs/schemas/extension-manifest.schema.json`](../schemas/extension-manifest.schema.json) (`x-status: "draft-v0.3.0"`).
+Schema: [`docs/schemas/extension-manifest.schema.json`](../schemas/extension-manifest.schema.json) (`x-status: "implemented-v0.3.0-phase1"`).
 
 Required fields:
 - `schemaVersion`: constant `1`
@@ -38,11 +38,13 @@ Optional dependency/conflict fields:
 | `MISSING_REQUIREMENT` | Required extension ID absent from installed state and catalog | Abort write; report requester and missing ID |
 | `INCOMPATIBLE_VERSION` | Installed or candidate version violates SemVer constraint | Abort write; report requester, required `range`, and actual `version` |
 | `CYCLE_DETECTED` | Circular `requires` dependency graph | Abort write; report cycle path |
+| `INVALID_MANIFEST` | Malformed JSON, unsupported `schemaVersion`, unknown property, invalid SemVer/range, or duplicate ID | Abort write; report validation errors |
+| `LOCK_BUSY` | Concurrent `ske add` holds `.ske/state/extensions.lock` | Abort write; report PID, age, and safe recovery steps |
 
 ## 5. Transactional `ske add` & Race Prevention
 
-1. **Acquire local lock:** Open `.ske/locks/extensions.lock` exclusively using `open(..., "wx")` with `{ pid, token, createdAt }`. Fail closed if an active lock exists (never force-overwrite without stale TTL verification).
-2. **Read & resolve in memory:** Load current state and catalog, run full bidirectional + cycle + SemVer validation.
-3. **Stage to temp & verify:** Write planned files and updated manifest snapshot into a sibling temp directory inside the same filesystem.
-4. **Atomic swap / rollback:** Move staged changes into place and update state file; on any error, roll back created files and leave prior state intact.
-5. **Release lock:** Remove `.ske/locks/extensions.lock` in `finally` only if the lock token matches.
+1. **Acquire local lock:** Open `.ske/state/extensions.lock` exclusively using `openSync(..., "wx")` with `{ pid, token, createdAt }`. Fail closed with `LOCK_BUSY` if an active lock exists (never force-overwrite another process's lock).
+2. **Read & resolve in memory:** Load current state and catalog, run full bidirectional + cycle + SemVer validation (including checking installed dependents on upgrades).
+3. **Backup & atomic write:** Snapshot affected files in memory, write planned files and updated state via temp-write + rename (`writeFileAtomic`).
+4. **Rollback on error:** On any I/O error, restore all prior files and remove newly created files cleanly so no partial install remains.
+5. **Release lock:** Remove `.ske/state/extensions.lock` in `finally` only if the lock token matches.

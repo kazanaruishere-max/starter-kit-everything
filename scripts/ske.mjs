@@ -46,7 +46,9 @@ import {
   listSkillPacks,
   loadSkillPackCatalog,
   removeSkillPack,
+  validateExtensionManifestsCatalog,
   validateExtensionsState,
+  validateInstalledExtensionsGraph,
   validateProjectProfileCatalog,
   validateSkillPackCatalog,
 } from "./extensions.mjs";
@@ -1070,6 +1072,16 @@ function testProjectProfileCatalog(root, errs) {
   errs.bump(result.count);
 }
 
+function testExtensionManifests(root, errs) {
+  const result = validateExtensionManifestsCatalog(root);
+  if (!result.ok) {
+    for (const e of result.errors) errs.add(`Extension manifests: ${e}`);
+    return;
+  }
+  console.log(`extension-manifests: ${result.count} schemaVersion:1 manifest(s) valid`);
+  errs.bump(result.count);
+}
+
 function testCiTemplates(root, errs) {
   const result = validateCiTemplates(root);
   if (!result.ok) {
@@ -1180,6 +1192,12 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   } else if (extRes.exists) {
     errs.bump(extRes.count);
   }
+  const extGraphRes = validateInstalledExtensionsGraph(root);
+  if (!extGraphRes.ok) {
+    for (const e of extGraphRes.errors) errs.add(`Extensions graph: ${e}`);
+  } else if (extGraphRes.count > 0) {
+    errs.bump(extGraphRes.count);
+  }
 
   if (cfg?.steered === true) {
     const docsRes = checkProjectDocs(root);
@@ -1280,6 +1298,7 @@ function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
     testCapabilityRegistry(root, errs);
     testSkillPackCatalog(root, errs);
     testProjectProfileCatalog(root, errs);
+    testExtensionManifests(root, errs);
     testCiTemplates(root, errs);
     testProjectDocTemplates(root, errs);
     testAdapters(root, errs);

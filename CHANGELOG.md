@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (`v0.3.0` Phase 1 — Extension Resolver, Transactional `ske add`, & Tarball Packaging)
+- **`scripts/extension-resolver.mjs`**: zero-dependency pure ESM strict SemVer parser/matcher (`exact`, `^`, `~`, `>=`, `>`, `<=`, `<`, `=`, space-separated AND ranges), `schemaVersion: 1` manifest validator (`additionalProperties: false`), deterministic topological resolver, bidirectional conflict detection, cycle detection, and actionable blocker formatter (`CONFLICT`, `MISSING_REQUIREMENT`, `INCOMPATIBLE_VERSION`, `CYCLE_DETECTED`, `INVALID_MANIFEST`, `LOCK_BUSY`).
+- **Built-in `schemaVersion: 1` extension manifests**: added `scripts/adapters/manifests/extensions/*.json` for all 6 curated skill-packs and 8 project-profiles (zero invented dependencies or conflicts).
+- **Transactional & concurrency-safe `ske add`**: exclusive `wx` lock at `.ske/state/extensions.lock` (`PID`, `token`, `createdAt`, token-checked release in `finally`), read-only validation phase before mutation, and in-memory backup + rollback on mid-commit I/O errors.
+- **`ske check` integration**: template mode validates all built-in `schemaVersion: 1` manifests and graph integrity; project mode validates installed extension state, dependency graph, bidirectional conflicts, cycles, and lock consistency.
+- **Tarball packaging**: included `docs/references/` and `docs/schemas/` in `package.json` `"files"` so reference specs and schemas ship in `npm pack`.
+
 ### Added (`v0.3.0` Stage 0 — Baseline Freeze & On-Demand Architecture Prep)
 - **3-layer on-demand reference architecture** under `docs/references/` (outside always-loaded context so total budget stays `<= 2000` tokens):
   - `docs/references/extension-resolution.md` — fail-closed extension manifest contract & transactional `ske add` design.
