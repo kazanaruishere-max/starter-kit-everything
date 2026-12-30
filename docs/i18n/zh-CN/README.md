@@ -6,6 +6,8 @@ synced_rev: v0.2.0
 
 # Starter Kit Everything (SKE) — 简体中文
 
+> **Status: Outdated stub (`v0.2.0`).** This file has not been updated past `v0.2.0`. For current documentation, read [`README.md`](../../../README.md) (English) or [`docs/i18n/id/README.md`](../id/README.md) (Indonesian).
+
 > **说明：** 本文件为 `v0.2.0` 的衍生摘要。完整且权威的版本请以英文 [`README.md`](../../../README.md) 为准。翻译策略见 [`docs/i18n/README.md`](../README.md)。
 > **分发说明：** `package.json` 当前仍为 `"private": true`（`version: 0.2.0`）。请从单一本地目录（`npm link`）或 `.tgz` 压缩包本地安装。
 

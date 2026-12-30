@@ -1395,14 +1395,15 @@ export function formatSkillPacksList(result) {
   if (packs.length > 0) {
     const lines = [
       "## Skill Packs (skill-pack)",
-      "ID | Category | Load | Cost | License | Pin | Provenance | Installed",
-      "--- | --- | --- | --- | --- | --- | --- | ---",
+      "ID | Category | Load | Cost | License | Pin | Provenance | Trust | Installed",
+      "--- | --- | --- | --- | --- | --- | --- | --- | ---",
     ];
     for (const p of packs) {
       const pin = p.pinnedCommit ? p.pinnedCommit.slice(0, 7) : "unpinned";
       const lic = p.license ?? "-";
+      const trust = p.trustLevel ?? (p.verificationStatus === "first-party-curated" ? "first-party" : "external-unverified");
       lines.push(
-        `${p.id} | ${p.category} | ${p.loadMode ?? "lazy-load"} | ${p.costTier ?? "light"} | ${lic} | ${pin} | ${p.verificationStatus} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
+        `${p.id} | ${p.category} | ${p.loadMode ?? "lazy-load"} | ${p.costTier ?? "light"} | ${lic} | ${pin} | ${p.verificationStatus} | ${trust} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
       );
       if (p.conflictsWithCore?.length) {
         lines.push(`  core-conflicts (${p.precedence ?? "ske-core-wins"}): ${p.conflictsWithCore.join(", ")}`);
@@ -1416,12 +1417,13 @@ export function formatSkillPacksList(result) {
   if (profiles.length > 0) {
     const lines = [
       "## Project Profiles (project-profile)",
-      "ID | Category | Provenance | Profiles | Target | Installed",
-      "--- | --- | --- | --- | --- | ---",
+      "ID | Category | Provenance | Trust | Profiles | Target | Installed",
+      "--- | --- | --- | --- | --- | --- | ---",
     ];
     for (const p of profiles) {
+      const trust = p.trustLevel ?? (p.verificationStatus === "first-party-curated" ? "first-party" : "external-unverified");
       lines.push(
-        `${p.id} | ${p.category} | ${p.verificationStatus} | ${p.recommendedProfiles.join(",")} | ${p.targetPath} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
+        `${p.id} | ${p.category} | ${p.verificationStatus} | ${trust} | ${p.recommendedProfiles.join(",")} | ${p.targetPath} | ${p.installed ? `yes (${p.installedVersion ?? p.version})` : "no"}`,
       );
     }
     sections.push(lines.join("\n"));

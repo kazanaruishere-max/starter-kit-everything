@@ -22,7 +22,8 @@ import {
 } from "./intel/audit.mjs";
 import { formatCapabilitiesTable, loadRegistry, REGISTRY_PATH, SCHEMA_PATH } from "./registry.mjs";
 import { evaluateGuard, formatGuardReport } from "./governance.mjs";
-import { formatSecretReport, parseGitleaksVersion, runGitleaksJsonReport, scanFilesForSecrets, SECRET_SCAN_BUILD_DIRS } from "./security.mjs";
+import { runHooks } from "./commands/hooks.mjs";
+import { runSecretScan } from "./commands/secret-scan.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { initProject, formatInitReport, getRequiredProjectFiles, computeExcludeEntries, getFileOwnership, MANIFEST_REL, resolveProfileAndPreset, sha256Content, VALID_MODES, VALID_PRESETS, VALID_PROFILES, writeFileAtomic } from "./init.mjs";
@@ -1581,113 +1582,6 @@ function walkFiles(root, { skipDirs = SKIP_DIRS } = {}) {
   return walkSharedFiles(root, { skipDirs });
 }
 
-function getSecretScanSkipDirs(includeBuild = false) {
-  if (includeBuild) return SKIP_DIRS;
-  return new Set([...SKIP_DIRS, ...SECRET_SCAN_BUILD_DIRS]);
-}
-
-function stagedFiles(root) {
-  const r = spawnSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACM"], { cwd: root, encoding: "utf8" });
-  if (r.status !== 0) return null;
-  return r.stdout.split(/\r?\n/).filter(Boolean);
-}
-
-function runGitleaksJson(root, { staged = false } = {}) {
-  return runGitleaksJsonReport(root, { staged });
-}
-
-function runSecretScan(root, { staged = false, files = null, asJson = false, includeBuild = false } = {}) {
-  const scanSkipDirs = getSecretScanSkipDirs(includeBuild);
-  const gl = spawnSync("gitleaks", ["version"], { encoding: "utf8" });
-  const hasGitleaks = gl.status === 0;
-  const glVersion = hasGitleaks ? parseGitleaksVersion(gl.stdout) : null;
-  const preWarnings = [];
-  if (hasGitleaks && !glVersion.readable) {
-    preWarnings.push("WARNING: could not parse gitleaks version output; assuming JSON report flags are supported.");
-  } else if (hasGitleaks && !glVersion.supportsJsonStdin) {
-    preWarnings.push(`WARNING: gitleaks v${glVersion.version} is older than v8 and may not support --report-format json --report-path -.`);
-  }
-  let fallbackReason = null;
-
-  if (Array.isArray(files) || asJson) {
-    if (asJson && !Array.isArray(files) && hasGitleaks) {
-      const glRes = runGitleaksJson(root, { staged });
-      const payload = {
-        ...glRes,
-        ...(glVersion?.version ? { gitleaksVersion: glVersion.version } : {}),
-        warnings: [...preWarnings, ...(glRes.warnings ?? [])],
-      };
-      console.log(JSON.stringify(payload, null, 2));
-      return payload.ok ? 0 : 1;
-    } else if (Array.isArray(files) && hasGitleaks) {
-      fallbackReason = "explicit file list uses node-regex-fallback";
-    } else if (!hasGitleaks) {
-      fallbackReason = "gitleaks not installed";
-    }
-
-    let targetFiles = files;
-    if (!targetFiles) {
-      targetFiles = staged
-        ? stagedFiles(root)
-        : walkFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
-      if (targetFiles == null) {
-        if (asJson) {
-          console.log(JSON.stringify({ ok: false, schemaVersion: 1, engine: "node-regex-fallback", error: "git failed (not a repo?)", warnings: fallbackReason ? [fallbackReason] : [], errors: ["git failed (not a repo?)"], findings: [], scannedFiles: 0, skippedFiles: 0 }, null, 2));
-        } else {
-          console.error("secret-scan: git failed (not a repo?)");
-        }
-        return 2;
-      }
-    }
-    const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
-    const warnings = [...preWarnings];
-    if (fallbackReason) {
-      const msg = `WARNING: ${fallbackReason}; using Node regex fallback (fewer rules).`;
-      warnings.push(msg);
-      if (!asJson) console.warn(msg);
-    }
-    if ((result.skippedOversizedCount ?? 0) > 0) {
-      warnings.push(`Skipped ${result.skippedOversizedCount} oversized file(s) > 524288 bytes.`);
-    }
-    const jsonPayload = {
-      schemaVersion: 1,
-      ...result,
-      ...(fallbackReason ? { fallbackReason } : {}),
-      warnings,
-      errors: [],
-    };
-    if (asJson) {
-      console.log(JSON.stringify(jsonPayload, null, 2));
-    } else {
-      console.log(formatSecretReport(result));
-    }
-    return result.ok ? 0 : 1;
-  }
-
-  if (hasGitleaks) {
-    if (staged) {
-      console.log("gitleaks found; running staged pre-commit scan (engine=gitleaks)");
-      const r = spawnSync("gitleaks", ["git", "--pre-commit", "--staged", "--redact", "--no-banner"], { cwd: root, stdio: "inherit" });
-      return r.status ?? 1;
-    }
-    console.log("gitleaks found; running full dir scan (tree, engine=gitleaks)");
-    const r = spawnSync("gitleaks", ["dir", "--no-banner", "--redact", "."], { cwd: root, stdio: "inherit" });
-    return r.status ?? 1;
-  }
-  console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
-  const targetFiles = staged
-    ? stagedFiles(root)
-    : walkFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));
-  if (targetFiles == null) { console.error("secret-scan: git failed (not a repo?)"); return 2; }
-  const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
-  if (result.findings.length > 0) {
-    console.error(formatSecretReport(result));
-    return 1;
-  }
-  console.log(formatSecretReport(result));
-  return 0;
-}
-
 async function runE2eCli(args, defaultRoot) {
   const cmdOpt = resolveOptionWithError(args, "--cmd");
   if (cmdOpt.error) {
@@ -1749,17 +1643,6 @@ function runAudit(args, defaultRoot) {
     console.log(formatAuditReport(result));
   }
   if (strict && result.hasHighSeverity) return 1;
-  return 0;
-}
-
-function runHooks(root, install) {
-  if (install) {
-    const r = spawnSync("git", ["config", "core.hooksPath", "hooks"], { cwd: root, stdio: "inherit" });
-    if (r.status !== 0) { console.error("hooks: git config failed (is this a git repo?)"); return 2; }
-    console.log("hooks: installed core.hooksPath=hooks");
-  }
-  const r = spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: root, encoding: "utf8" });
-  console.log(`hooks: core.hooksPath=${(r.stdout ?? "").trim() || "(unset)"}`);
   return 0;
 }
 
@@ -3370,6 +3253,7 @@ function main(argv) {
       files,
       asJson: rest.includes("--json"),
       includeBuild: rest.includes("--include-build"),
+      skipDirs: SKIP_DIRS,
     });
   }
   if (cmd === "audit") {

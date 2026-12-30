@@ -80,7 +80,7 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 | Area | Status | Catatan |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions di Ubuntu, Windows (`pull_request` + `main`), dan macOS (`main` run `52518685856`) |
-| `ske check` | `PASS` | `813` pemeriksaan template lulus (`node scripts/ske.mjs check`) |
+| `ske check` | `PASS` | `864` pemeriksaan template lulus (`node scripts/ske.mjs check`) |
 | Always-Loaded Token Budget | `PASS` | `~1650 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
@@ -113,8 +113,8 @@ flowchart LR
 ### 2. Katalog Opt-In (`ske list` / `ske add` / `ske remove`)
 Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjaga file always-loaded `<= 2000` token:
 - **6 `skill-pack`:** `unslop` (disiplin kode, copy, dan visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (panduan `external-unverified`), `ecc` (panduan `external-reference`).
-- **8 `project-profile`:**
-  - *Domain:* `web-app`, `mobile-app`, `backend-api`
+- **10 `project-profile`:**
+  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
   - *Infra & Auth:* `custom-domain`, `auth-better-auth`
 

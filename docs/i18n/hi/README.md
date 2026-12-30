@@ -6,6 +6,8 @@ synced_rev: v0.2.0
 
 # Starter Kit Everything (SKE) — हिन्दी
 
+> **Status: Outdated stub (`v0.2.0`).** This file has not been updated past `v0.2.0`. For current documentation, read [`README.md`](../../../README.md) (English) or [`docs/i18n/id/README.md`](../id/README.md) (Indonesian).
+
 > **नोट:** यह `v0.2.0` का संक्षिप्त व्युत्पन्न सारांश है। पूर्ण और आधिकारिक स्रोत अंग्रेज़ी [`README.md`](../../../README.md) है। अनुवाद नीति: [`docs/i18n/README.md`](../README.md)।
 > **वितरण:** `package.json` अभी `"private": true` (`version: 0.2.0`) है। SKE को एक केंद्रीय फ़ोल्डर (`npm link`) या `.tgz` टारबॉल से लोकली इंस्टॉल करें।
 

@@ -72,7 +72,7 @@ If you prefer running the commands yourself:
 | Area | Status | Notes |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main` run `52518685856`) |
-| `ske check` | `PASS` | `813` template checks passed (`node scripts/ske.mjs check`) |
+| `ske check` | `PASS` | `864` template checks passed (`node scripts/ske.mjs check`) |
 | Always-Loaded Token Budget | `PASS` | `~1650 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
@@ -105,8 +105,8 @@ flowchart LR
 ### 2. Opt-In Catalog (`ske list` / `ske add` / `ske remove`)
 Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions `<= 2000` tokens:
 - **6 `skill-pack` items:** `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
-- **8 `project-profile` items:**
-  - *Domain:* `web-app`, `mobile-app`, `backend-api`
+- **10 `project-profile` items:**
+  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
   - *Infra & Auth:* `custom-domain`, `auth-better-auth`
 
