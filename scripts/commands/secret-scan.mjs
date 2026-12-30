@@ -12,6 +12,14 @@ import {
   SECRET_SCAN_BUILD_DIRS,
 } from "../security.mjs";
 
+export const GITLEAKS_INSTALL_HINT =
+  "Install gitleaks from the official gitleaks/gitleaks GitHub Releases page or your OS package manager.";
+
+function formatFallbackWarning(reason, { includeJsonHint = false } = {}) {
+  const base = `WARNING: ${reason}; using Node regex fallback (narrower rule coverage than gitleaks; skips binary and oversized > 512 KB files). ${GITLEAKS_INSTALL_HINT}`;
+  return includeJsonHint ? `${base} Use --json to receive warnings in warnings[] with empty stderr.` : base;
+}
+
 export function getSecretScanSkipDirs(skipDirs, includeBuild = false) {
   if (includeBuild) return skipDirs;
   return new Set([...skipDirs, ...SECRET_SCAN_BUILD_DIRS]);
@@ -91,7 +99,7 @@ export function runSecretScan(
     const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
     const warnings = [...preWarnings];
     if (fallbackReason) {
-      const msg = `WARNING: ${fallbackReason}; using Node regex fallback (fewer rules).`;
+      const msg = formatFallbackWarning(fallbackReason, { includeJsonHint: !asJson });
       warnings.push(msg);
       if (!asJson) console.warn(msg);
     }
@@ -126,7 +134,7 @@ export function runSecretScan(
     const r = spawnSync("gitleaks", ["dir", "--no-banner", "--redact", "."], { cwd: root, stdio: "inherit" });
     return r.status ?? 1;
   }
-  console.warn("WARNING: gitleaks not installed; using Node regex fallback (fewer rules). Install gitleaks for full coverage.");
+  console.warn(formatFallbackWarning("gitleaks not installed", { includeJsonHint: true }));
   const targetFiles = staged
     ? stagedFiles(root)
     : walkSharedFiles(root, { skipDirs: scanSkipDirs }).map((f) => toPosix(relative(root, f)));

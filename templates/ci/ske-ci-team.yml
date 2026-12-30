@@ -31,7 +31,7 @@ jobs:
       # typecheck, build, and test commands (see VERIFY.md).
       - name: Project verification (placeholder)
         run: |
-          echo "Configure project-specific lint, typecheck, build, and test commands here."
+          echo "::warning::Replace this placeholder step with your project's actual lint, typecheck, build, and test commands (see VERIFY.md)."
 
   ske-team-checks:
     runs-on: ubuntu-latest
@@ -46,15 +46,18 @@ jobs:
         with:
           node-version: "20"
 
-      # Configure how your team supplies the SKE CLI (e.g. pinned tarball in CI
-      # artifacts or private registry). Set SKE_CLI to the path of scripts/ske.mjs.
+      # Configure how your team supplies the SKE CLI (e.g. vendored copy in repo
+      # or pinned local .tgz tarball installed in CI). Set repository variable
+      # SKE_CLI_PATH to the path of scripts/ske.mjs.
+      # Fail-closed by default: no silent bypass is enabled. To opt out temporarily,
+      # explicitly edit or remove this step in a reviewed PR.
       - name: SKE contract & secret check
         env:
           SKE_CLI: ${{ vars.SKE_CLI_PATH || '' }}
         run: |
-          if [ -n "$SKE_CLI" ] && [ -f "$SKE_CLI" ]; then
-            node "$SKE_CLI" check
-            node "$SKE_CLI" secret-scan .
-          else
-            echo "::warning::SKE_CLI_PATH is not configured; install SKE CLI from a team-approved source/tarball to enforce ske check and ske secret-scan in CI."
+          if [ -z "$SKE_CLI" ] || [ ! -f "$SKE_CLI" ]; then
+            echo "::error::SKE_CLI_PATH is unset or does not point to an existing file ('${SKE_CLI:-<empty>}'). Set repository variable SKE_CLI_PATH to scripts/ske.mjs from a vendored copy or pinned local .tgz tarball installed in CI to enforce ske check and ske secret-scan."
+            exit 1
           fi
+          node "$SKE_CLI" check
+          node "$SKE_CLI" secret-scan .

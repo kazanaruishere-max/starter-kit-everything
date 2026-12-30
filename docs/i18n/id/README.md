@@ -80,8 +80,8 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 | Area | Status | Catatan |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (`pull_request` + `main`, termasuk smoke E2E `gitleaks` `8.30.1`); macOS dijadwalkan harian / `workflow_dispatch` di `.github/workflows/ci-macos.yml` (belum ada run tercatat) |
-| `ske check` | `PASS` | `889` pemeriksaan template lulus (`node scripts/ske.mjs check`) |
-| Always-Loaded Token Budget | `PASS` | `~1150 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| `ske check` | `PASS` | Pemeriksaan template & kontrak diverifikasi langsung lewat `node scripts/ske.mjs check` |
+| Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, dicek lewat `node scripts/ske.mjs check`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
 | Benchmark LLM A/B/C | `PENDING_BLIND_QUALITY` | Baseline Wave 1 beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); ringkasan Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) di [`benchmarks/v0.3.0/wave2-results-note.md`](../../../benchmarks/v0.3.0/wave2-results-note.md). SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`) — bukan klaim hemat token di tugas single-turn |
@@ -143,10 +143,10 @@ Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjag
 
 - **Batas runtime Anti-YOLO:** `AGENTS.md`, `GEMINI.md`, dan `CLAUDE.md` memerintahkan agent berhenti untuk persetujuan manusia pada item `HIGH` / Tier C/D, tetapi file Markdown tidak dapat mengunci pengaturan auto-approve secara paksa di dalam runtime IDE/harness eksternal.
 - **Pencatatan token manual:** CLI lokal tidak membaca telemetry billing IDE/harness; penggunaan token harus dicatat manual memakai `docs/project/token-log-template.md`.
-- **Fallback `gitleaks`:** `ske secret-scan` memprioritaskan `gitleaks` bila terpasang; jika tidak, beralih ke aturan regex bawaan Node yang cakupannya lebih sempit.
-- **`hooks/pre-commit` di Windows:** Git hook opt-in berupa skrip POSIX `sh`; pengguna Windows memerlukan `sh` (misalnya Git Bash) di `PATH` jika PowerShell default tidak menyediakannya.
-- **Validasi mode tim:** `--mode team` terverifikasi lewat tes otomatis, belum diuji dalam repositori tim multi-manusia nyata.
-- **Heuristik statis:** `ske audit` dan `ske scan` memakai ekstraksi regex deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`.
+- **Fallback `gitleaks`:** `ske secret-scan` memprioritaskan `gitleaks` bila terpasang; jika tidak, beralih ke aturan regex bawaan Node yang cakupannya lebih sempit (melewati file biner dan `> 512 KB`) serta menampilkan panduan instalasi.
+- **`hooks/pre-commit` di Windows:** Git hook opt-in berupa skrip POSIX `sh`; pengguna Windows PowerShell memerlukan `sh` (misalnya Git Bash) di `PATH`. `ske hooks` mendiagnosa ketersediaan `node`, `sh`, dan `gitleaks` beserta petunjuk ringkas.
+- **Validasi mode tim:** `--mode team` terverifikasi lewat tes otomatis (termasuk `SKE_CLI_PATH` fail-closed pada `ske-ci-team.yml`), belum diuji dalam repositori tim multi-manusia nyata.
+- **Heuristik statis:** `ske audit`, `ske adopt`, dan `ske scan` memakai heuristik regex/manifest deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`, dan catatan AI/LLM serta saran `project-profile` di `ske adopt` bersifat advisory (hanya ID valid dari `docs/registry/project-profiles.json`).
 - **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.4.0` sampai maintainer menerbitkan rilis publik.
 - **Benchmark agent nyata:** Blind `quality_score` Wave 2 masih `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE diposisikan sebagai deterministic control plane, bukan klaim hemat token di tugas single-turn.
 
