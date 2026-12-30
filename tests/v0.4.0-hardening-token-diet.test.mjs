@@ -102,33 +102,45 @@ test("v0.4.0 hooks/pre-commit is fail-closed when scanners are missing or strict
   assert.match(hookText, /SKE_STRICT_PRECOMMIT/);
   assert.match(hookText, /exit 1/);
 
-  // Only run POSIX sh execution when sh is available (Git Bash / Linux / macOS).
-  const shCheck = spawnSync("sh", ["-c", "echo ok"], { encoding: "utf8" });
-  if (shCheck.status !== 0) return;
+  // Resolve absolute path to sh so spawnSync still launches it when env.PATH is emptied.
+  let shPath = null;
+  if (process.platform === "win32") {
+    const whereRes = spawnSync("where", ["sh"], { encoding: "utf8" });
+    if (whereRes.status === 0) {
+      shPath = whereRes.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? null;
+    }
+    if (!shPath && existsSync("C:\\Program Files\\Git\\usr\\bin\\sh.exe")) {
+      shPath = "C:\\Program Files\\Git\\usr\\bin\\sh.exe";
+    }
+  } else {
+    const shCheck = spawnSync("sh", ["-c", "command -v sh"], { encoding: "utf8" });
+    if (shCheck.status === 0) shPath = shCheck.stdout.trim() || null;
+  }
+  if (!shPath) return;
 
   const emptyBin = mkdtempSync(join(tmpdir(), "ske-v040-emptybin-"));
   try {
     // 1. Neither gitleaks nor node -> fail closed (exit 1)
-    const rFail = spawnSync("sh", [HOOK_PATH], {
+    const rFail = spawnSync(shPath, [HOOK_PATH], {
       encoding: "utf8",
       env: { PATH: emptyBin },
     });
-    assert.equal(rFail.status, 1, `expected exit 1 without node/gitleaks, got ${rFail.status}: ${rFail.stderr}`);
+    assert.equal(rFail.status, 1, `expected exit 1 without node/gitleaks, got ${rFail.status}: ${rFail.stderr || rFail.error?.message}`);
 
     // 2. Explicit override allows exit 0 with warning
-    const rOverride = spawnSync("sh", [HOOK_PATH], {
+    const rOverride = spawnSync(shPath, [HOOK_PATH], {
       encoding: "utf8",
       env: { PATH: emptyBin, SKE_ALLOW_UNSCANNED_COMMIT: "1" },
     });
-    assert.equal(rOverride.status, 0, `expected exit 0 with override: ${rOverride.stderr}`);
+    assert.equal(rOverride.status, 0, `expected exit 0 with override: ${rOverride.stderr || rOverride.error?.message}`);
     assert.match(rOverride.stderr, /WARNING/);
 
     // 3. Strict mode with node but without gitleaks -> exit 1
-    const rStrict = spawnSync("sh", [HOOK_PATH], {
+    const rStrict = spawnSync(shPath, [HOOK_PATH], {
       encoding: "utf8",
       env: { PATH: dirname(process.execPath), SKE_STRICT_PRECOMMIT: "1" },
     });
-    assert.equal(rStrict.status, 1, `expected exit 1 in strict mode without gitleaks: ${rStrict.stderr}`);
+    assert.equal(rStrict.status, 1, `expected exit 1 in strict mode without gitleaks: ${rStrict.stderr || rStrict.error?.message}`);
     assert.match(rStrict.stderr, /gitleaks is required/);
   } finally {
     rmSync(emptyBin, { recursive: true, force: true });
