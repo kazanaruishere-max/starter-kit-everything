@@ -22,14 +22,14 @@
   <a href="docs/i18n/pt/README.md">Português</a>
 </p>
 
-[![Version: 0.3.2](https://img.shields.io/badge/version-0.3.2%20(private)-yellow)](package.json)
+[![Version: 0.4.0](https://img.shields.io/badge/version-0.4.0%20(private)-yellow)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.3.2`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack`.
+> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.4.0`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack` (unauthenticated direct release downloads apply when the repository is public).
 
 ---
 
@@ -67,13 +67,13 @@ If you prefer running the commands yourself:
 
 ---
 
-## Verification & Current Status (`v0.3.2`)
+## Verification & Current Status (`v0.4.0`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu, Windows (`pull_request` + `main`), and macOS (`main` run `52518685856`) |
-| `ske check` | `PASS` | `864` template checks passed (`node scripts/ske.mjs check`) |
-| Always-Loaded Token Budget | `PASS` | `~1650 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, incl. `gitleaks` `8.30.1` smoke E2E); macOS runs daily via `.github/workflows/ci-macos.yml` |
+| `ske check` | `PASS` | `880` template checks passed (`node scripts/ske.mjs check`) |
+| Always-Loaded Token Budget | `PASS` | `~1149 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
 | LLM A/B/C Benchmark | `PENDING_BLIND_QUALITY` | Wave 1 frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](benchmarks/v0.3.0/wave2-results-note.md). SKE is positioned as a **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolation, `ske check`) — not a single-turn token-saving claim |
@@ -95,7 +95,7 @@ flowchart LR
 
 ---
 
-## Core `v0.3.2` Features
+## Core `v0.4.0` Features
 
 ### 1. Scale Profiles (`ske init --profile`)
 - **`hackathon`** — lightweight starter (minimal files, `warn` on protected branch in `--mode local`).
@@ -137,7 +137,7 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 - **Manual token tracking:** The local CLI has no access to IDE/harness billing telemetry; token usage must be logged manually using `docs/project/token-log-template.md`.
 - **`gitleaks` fallback:** `ske secret-scan` prefers `gitleaks` when installed; otherwise it falls back to narrower built-in Node regex rules.
 - **Static heuristics:** `ske audit` and `ske scan` use deterministic regex extraction (not full AST parsers); orphan findings are labeled `candidate`.
-- **Private distribution:** `package.json` remains `"private": true` in `v0.3.2` until a maintainer publishes a public release.
+- **Private distribution:** `package.json` remains `"private": true` in `v0.4.0` until a maintainer publishes a public release.
 - **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.
 
 ---
