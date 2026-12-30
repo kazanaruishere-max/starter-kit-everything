@@ -1,6 +1,6 @@
 # Extension Resolution Reference (`v0.3.0` Phase 1)
 
-> **Status:** Implemented in `v0.3.0` Phase 1 (`[Unreleased]`) via `scripts/extension-resolver.mjs`, `scripts/extensions.mjs`, and `ske check`.
+> **Status:** Implemented in `v0.3.0` Phase 1 (released in `v0.4.0`) via `scripts/extension-resolver.mjs`, `scripts/extensions.mjs`, and `ske check`.
 > **Layer:** On-demand reference (Layer 2). Do **not** inline into always-loaded files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md`).
 > **Decision Locked:** **Fail-closed** manifest resolution with transactional local writes.
 

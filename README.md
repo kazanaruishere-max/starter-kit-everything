@@ -71,9 +71,9 @@ If you prefer running the commands yourself:
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, incl. `gitleaks` `8.30.1` smoke E2E); macOS runs daily via `.github/workflows/ci-macos.yml` |
-| `ske check` | `PASS` | `880` template checks passed (`node scripts/ske.mjs check`) |
-| Always-Loaded Token Budget | `PASS` | `~1149 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, incl. `gitleaks` `8.30.1` smoke E2E); macOS is scheduled daily / `workflow_dispatch` via `.github/workflows/ci-macos.yml` (0 recorded runs yet) |
+| `ske check` | `PASS` | `889` template checks passed (`node scripts/ske.mjs check`) |
+| Always-Loaded Token Budget | `PASS` | `~1150 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
 | LLM A/B/C Benchmark | `PENDING_BLIND_QUALITY` | Wave 1 frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](benchmarks/v0.3.0/wave2-results-note.md). SKE is positioned as a **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolation, `ske check`) — not a single-turn token-saving claim |
@@ -104,7 +104,7 @@ flowchart LR
 
 ### 2. Opt-In Catalog (`ske list` / `ske add` / `ske remove`)
 Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions `<= 2000` tokens:
-- **6 `skill-pack` items:** `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
+- **6 `skill-pack` items** (all carry `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
 - **10 `project-profile` items:**
   - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
@@ -136,6 +136,8 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 - **Anti-YOLO runtime boundary:** `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` instruct agents to stop for human approval on `HIGH` / Tier C/D items, but Markdown instructions cannot forcibly lock auto-approve settings inside external IDE/harness runtimes.
 - **Manual token tracking:** The local CLI has no access to IDE/harness billing telemetry; token usage must be logged manually using `docs/project/token-log-template.md`.
 - **`gitleaks` fallback:** `ske secret-scan` prefers `gitleaks` when installed; otherwise it falls back to narrower built-in Node regex rules.
+- **`hooks/pre-commit` on Windows:** The opt-in git hook is a POSIX `sh` script; Windows users need `sh` (e.g., Git Bash) on `PATH` if PowerShell alone does not provide it.
+- **Team mode validation:** `--mode team` is covered by automated tests, not yet validated in a real multi-human team repository.
 - **Static heuristics:** `ske audit` and `ske scan` use deterministic regex extraction (not full AST parsers); orphan findings are labeled `candidate`.
 - **Private distribution:** `package.json` remains `"private": true` in `v0.4.0` until a maintainer publishes a public release.
 - **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.

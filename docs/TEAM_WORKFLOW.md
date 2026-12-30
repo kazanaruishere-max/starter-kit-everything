@@ -2,6 +2,8 @@
 
 Use `--mode team` when two or more contributors share a repository and want SKE contracts, discovery decisions, and CI gates version-controlled in git.
 
+> **Validation note (`v0.4.0`):** `--mode team` behavior is verified by automated tests (`tests/local-team-mode.test.mjs`, `tests/pr7-cicd-profiles-release.test.mjs`), but has not yet been field-tested in a live multi-human team repository.
+
 ## When to Use `local` vs `team`
 
 | Aspect | `--mode local` (default) | `--mode team` |
