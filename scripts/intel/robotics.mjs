@@ -2,15 +2,18 @@
 // Strictly inert for non-robotics repositories unless indicators exist or
 // domainProfile === "robotics" is explicitly configured.
 
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { checkSafePathInRoot } from "../fs-safe.mjs";
 
 export const ROBOTICS_DOMAIN_PROFILE = "robotics";
 
 export const ROBOTICS_MANIFEST_NAMES = Object.freeze([
   "package.xml",
-  "CMakeLists.txt",
 ]);
+
+export const ROBOTICS_CMAKE_MAX_BYTES = 64 * 1024;
+export const ROBOTICS_CMAKE_MARKER_RE = /\b(?:ament_cmake|ament_python|catkin|rclcpp|rclpy|roscpp|rospy|moveit|gazebo_ros)\b/;
 
 export const ROBOTICS_MODEL_EXT_RE = /\.(?:urdf|xacro|sdf)$/i;
 
@@ -52,13 +55,52 @@ export function readDomainProfile(root) {
   }
 }
 
-export function detectRoboticsIndicators(files) {
+function readFileHeadSafe(root, relPath, maxBytes = ROBOTICS_CMAKE_MAX_BYTES) {
+  if (!root) return null;
+  const safe = checkSafePathInRoot(root, relPath, {
+    allowAbsoluteInside: false,
+    mustExist: true,
+    rejectSymlink: true,
+  });
+  if (!safe.ok) return null;
+  let fd;
+  try {
+    const st = statSync(safe.fullPath);
+    if (!st.isFile()) return null;
+    const len = Math.min(st.size, maxBytes);
+    if (len <= 0) return "";
+    fd = openSync(safe.fullPath, "r");
+    const buf = Buffer.alloc(len);
+    const bytesRead = readSync(fd, buf, 0, len, 0);
+    return buf.subarray(0, bytesRead).toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch { /* ignore close error */ }
+    }
+  }
+}
+
+export function hasRoboticsCmakeMarker(root, relPath) {
+  const text = readFileHeadSafe(root, relPath, ROBOTICS_CMAKE_MAX_BYTES);
+  if (!text) return false;
+  const uncommented = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, ""))
+    .join("\n");
+  return ROBOTICS_CMAKE_MARKER_RE.test(uncommented);
+}
+
+export function detectRoboticsIndicators(files, { root = null } = {}) {
   if (!Array.isArray(files) || files.length === 0) return [];
   const hits = new Set();
   for (const raw of files) {
     const rel = normalizePosix(raw);
     const base = basename(rel);
     if (ROBOTICS_MANIFEST_NAMES.includes(base) || ROBOTICS_MODEL_EXT_RE.test(rel)) {
+      hits.add(rel);
+    } else if (base === "CMakeLists.txt" && root && hasRoboticsCmakeMarker(root, rel)) {
       hits.add(rel);
     }
   }
@@ -70,10 +112,10 @@ export function isRoboticsDomain(root, { files = [], domainProfile = null } = {}
     ? domainProfile.trim().toLowerCase()
     : readDomainProfile(root);
   if (explicit === ROBOTICS_DOMAIN_PROFILE) {
-    return { active: true, reason: "domain_profile", indicators: detectRoboticsIndicators(files) };
+    return { active: true, reason: "domain_profile", indicators: detectRoboticsIndicators(files, { root }) };
   }
 
-  const fileIndicators = detectRoboticsIndicators(files);
+  const fileIndicators = detectRoboticsIndicators(files, { root });
   if (fileIndicators.length > 0) {
     return { active: true, reason: "indicators", indicators: fileIndicators };
   }
@@ -81,7 +123,15 @@ export function isRoboticsDomain(root, { files = [], domainProfile = null } = {}
   if (root) {
     const rootIndicators = [];
     for (const name of ROBOTICS_MANIFEST_NAMES) {
-      if (existsSync(join(root, name))) rootIndicators.push(name);
+      const safe = checkSafePathInRoot(root, name, {
+        allowAbsoluteInside: false,
+        mustExist: true,
+        rejectSymlink: true,
+      });
+      if (safe.ok) rootIndicators.push(name);
+    }
+    if (hasRoboticsCmakeMarker(root, "CMakeLists.txt")) {
+      rootIndicators.push("CMakeLists.txt");
     }
     if (rootIndicators.length > 0) {
       return { active: true, reason: "root_manifest", indicators: rootIndicators.sort(compareStrings) };
