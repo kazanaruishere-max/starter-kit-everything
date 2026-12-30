@@ -68,18 +68,23 @@ Jika Anda ingin menjalankan perintahnya sendiri:
    Jika folder belum berupa git repo, jalankan `git init` lalu `ske sync` sebelum `git add .` (pada `--mode local`). Gunakan `--mode team` agar dokumen/ADR tim bisa di-commit sementara state runtime (`.ske/`, `.handoff/STATE.md`) tetap diabaikan.
 3. **Jelaskan tujuan Anda dalam 3–4 kalimat:** Agent akan memeriksa kode existing (brownfield) atau mengajukan opsi **A / B / C** + 1 default (greenfield), menampilkan 1 ringkasan **Project Plan** untuk persetujuan Anda, dan menjalankan pemeriksaan SKE di balik layar dengan bahasa biasa.
 
+### Perintah Alur Kerja Utama (Sekilas)
+
+- **`ske docs init [--with api,data-model,design-system,operations]`** — Menyiapkan 4 dokumen inti milik proyek (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`) + 4 dokumen kondisional opsional dengan status `DRAFT` / `APPROVED` / `NEEDS_UPDATE` / `VERIFIED` (divalidasi oleh `ske docs check`).
+- **`ske next [--json]`** — Kompas Agent deterministik read-only yang melaporkan `phase`, `blockers[]`, `agentCommands[]`, dan `humanAction` lintas sesi.
+
 ---
 
 ## Verifikasi & Status Saat Ini (`v0.2.0`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions di Ubuntu, Windows (`pull_request` + `main`), dan macOS (`main`) |
-| Automated Test Suite | `PASS` | `150 / 150` test lulus (`npm test` / `node --test tests/*.test.mjs`) |
-| Always-Loaded Token Budget | `PASS` | `~1636 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
+| CI Matrix | `PASS` | GitHub Actions di Ubuntu, Windows (`pull_request` + `main`), dan macOS (`main` run `52518685856`) |
+| `ske check` | `PASS` | `765` pemeriksaan template lulus (`node scripts/ske.mjs check`) |
+| Always-Loaded Token Budget | `PASS` | `~1650 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
-| LLM Token-Savings Benchmark | `UNVERIFIED` | Gunakan [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) untuk pencatatan A/B manual yang jujur |
+| Benchmark LLM A/B/C | `UNVERIFIED` / `PENDING` | Baseline beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); protokol di [`docs/references/benchmark-protocol.md`](../../../docs/references/benchmark-protocol.md) |
 
 ---
 

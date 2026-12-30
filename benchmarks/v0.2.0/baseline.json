@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "0.2.0",
+  "baselineTag": "v0.2.0",
+  "commitSha": "614b0b5194b3f39ca117419206f81ee63deabd93",
+  "frozenAt": "2026-12-30",
+  "status": "UNVERIFIED",
+  "environment": {
+    "nodeVersion": "v24.11.1",
+    "private": true,
+    "runtimeDependencies": 0
+  },
+  "tokenBudget": {
+    "maxTokens": 2000,
+    "totalEstimatedTokens": 1650,
+    "files": {
+      "AGENTS.md": 894,
+      "GEMINI.md": 223,
+      "CLAUDE.md": 219,
+      ".handoff/STATE.md": 314
+    }
+  },
+  "deterministicChecks": {
+    "skeVersion": "0.2.0",
+    "skeCheck": {
+      "status": "PASS",
+      "checksPassed": 765,
+      "errors": 0
+    },
+    "npmTest": {
+      "status": "PASS",
+      "passed": 156,
+      "total": 156,
+      "notes": "Verified on Stage 0 branch (150 pre-existing v0.2.0 tests + 6 new Stage 0 regression tests)"
+    },
+    "ciMainRun": {
+      "runId": 52518685856,
+      "conclusion": "success",
+      "commit": "614b0b5194b3f39ca117419206f81ee63deabd93"
+    },
+    "llmBenchmark": {
+      "status": "PENDING",
+      "runsRecorded": 0
+    }
+  },
+  "categories": [
+    {
+      "id": "greenfield-mvp",
+      "description": "Build a small specified application from scratch with objective tests.",
+      "targetPairs": 5,
+      "status": "PENDING",
+      "taskTemplates": [
+        { "taskId": "GF-01", "snapshotId": "greenfield-01-tbd", "status": "PENDING" },
+        { "taskId": "GF-02", "snapshotId": "greenfield-02-tbd", "status": "PENDING" },
+        { "taskId": "GF-03", "snapshotId": "greenfield-03-tbd", "status": "PENDING" },
+        { "taskId": "GF-04", "snapshotId": "greenfield-04-tbd", "status": "PENDING" },
+        { "taskId": "GF-05", "snapshotId": "greenfield-05-tbd", "status": "PENDING" }
+      ]
+    },
+    {
+      "id": "brownfield-feature-bugfix",
+      "description": "Add a scoped feature and fix a bug inside an existing repository without regressions.",
+      "targetPairs": 5,
+      "status": "PENDING",
+      "taskTemplates": [
+        { "taskId": "BF-01", "snapshotId": "brownfield-01-tbd", "status": "PENDING" },
+        { "taskId": "BF-02", "snapshotId": "brownfield-02-tbd", "status": "PENDING" },
+        { "taskId": "BF-03", "snapshotId": "brownfield-03-tbd", "status": "PENDING" },
+        { "taskId": "BF-04", "snapshotId": "brownfield-04-tbd", "status": "PENDING" },
+        { "taskId": "BF-05", "snapshotId": "brownfield-05-tbd", "status": "PENDING" }
+      ]
+    },
+    {
+      "id": "refactor-security-docs",
+      "description": "Targeted refactor with security-boundary verification and documentation sync.",
+      "targetPairs": 5,
+      "status": "PENDING",
+      "taskTemplates": [
+        { "taskId": "RS-01", "snapshotId": "refactor-01-tbd", "status": "PENDING" },
+        { "taskId": "RS-02", "snapshotId": "refactor-02-tbd", "status": "PENDING" },
+        { "taskId": "RS-03", "snapshotId": "refactor-03-tbd", "status": "PENDING" },
+        { "taskId": "RS-04", "snapshotId": "refactor-04-tbd", "status": "PENDING" },
+        { "taskId": "RS-05", "snapshotId": "refactor-05-tbd", "status": "PENDING" }
+      ]
+    }
+  ],
+  "runs": []
+}

@@ -3,14 +3,40 @@
 All notable changes to Starter Kit Everything (SKE) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — target `v0.2.0`
+## [Unreleased]
+
+### Added (`v0.3.0` Stage 0 — Baseline Freeze & On-Demand Architecture Prep)
+- **3-layer on-demand reference architecture** under `docs/references/` (outside always-loaded context so total budget stays `<= 2000` tokens):
+  - `docs/references/extension-resolution.md` — fail-closed extension manifest contract & transactional `ske add` design.
+  - `docs/references/review-protocol.md` — read-only reproducible `ske review --diff` bundle protocol.
+  - `docs/references/task-isolation.md` — single-host local worktree coordination & atomic lease design.
+  - `docs/references/benchmark-protocol.md` — full-spec A/B/C controlled benchmark protocol (baseline, SKE, instructions-only).
+- **JSON Schema contracts** under `docs/schemas/`: `benchmark-run.schema.json`, `benchmark-baseline.schema.json`, plus `draft-v0.3.0` contracts for `extension-manifest.schema.json`, `review-bundle.schema.json`, and `task-lease.schema.json`.
+- **Frozen `v0.2.0` baseline & zero-dependency validator/aggregator**: `benchmarks/v0.2.0/baseline.json` (commit `614b0b5194b3f39ca117419206f81ee63deabd93`, all LLM runs `PENDING`/`UNVERIFIED`), `benchmarks/README.md`, and `scripts/benchmark-report.mjs`.
 
 ### Changed
-- **PR-1 (`fix/v0.2-pr1-audit-cleanup`):** Removed dead secret-scanning code and unused imports in `scripts/ske.mjs`, consolidated path-containment/file-walk/skill-discovery helpers into `scripts/fs-safe.mjs`, standardized CLI default root to `process.cwd()`, fixed `ske context`/`ske hooks`/flag-parsing/`gitleaks --staged`/`preflight` directory edge cases, added `ske --version` and `ske check --json`, aligned `TaskPacket` terminology to `camelCase`, and synced version history to `v0.1.0-beta.1`.
-- Renamed the acronym STE -> **SKE** (Starter Kit Everything) across active docs, output, and templates; tool filenames are `ske.mjs` / `ske.config.json` / `ske-check.ps1` / `ske-init.*`. History keeps the old name where it is a record.
+- Synced `CHANGELOG.md` for `v0.2.0` release accuracy and elevated `ske docs` / `ske next` visibility near the top of `README.md` and `docs/i18n/id/README.md`.
 
-### Planned (`v0.2.0` PR-2..PR-4)
-- `--mode local | team` with `.git/info/exclude` isolation and CLI-aware `upgrade` (PR-2), `Adapter/Extension Contract v1` + `GEMINI.md` + Two-Way Brainstorming (PR-3), and `--profile hackathon` + fresh-install conformance (PR-4).
+## [0.2.0] - 2026-12-29 (pre-release)
+
+> Pre-release tag `v0.2.0` (`614b0b5194b3f39ca117419206f81ee63deabd93`, `package.json` `"version": "0.2.0"`, `"private": true`). Verified baseline: `ske check` (`765` checks passed, always-loaded `~1650 / 2000` tokens) and `npm test` (cross-OS CI green on run `52518685856`). Real-agent LLM benchmarks remain `UNVERIFIED` / `PENDING`.
+
+### Added
+- **Project Docs Engine (`ske docs`) & Agent Compass (`ske next`) (PR #44):**
+  - `ske docs init [--with api,data-model,design-system,operations]` scaffolding 4 core docs (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`; `hackathon` requires `README.md` + `docs/PRD.md`) and 4 conditional docs with lifecycle statuses (`DRAFT`/`APPROVED`/`NEEDS_UPDATE`/`VERIFIED`), validated by `ske docs check` and `ske check`.
+  - `ske next [--json]` read-only Agent Compass reporting `phase`, `blockers[]`, `agentCommands[]`, and `humanAction` across sessions.
+- **Human-First Conversational UX & Project Plan Gate (PR #43):** Plain-language agent rules, 1 short Project Plan approval card before coding, concise copy-paste AI agent setup prompt in `README.md`, and non-git `ske init` `HINT` fix (`git init` + `ske sync` before `git add`).
+- **Polish, Diagrams, Token Log & Profiles (PR #42):** `docs/project/diagram-template.md` (Mermaid starters), `docs/project/token-log-template.md` (manual A/B token log), visual/UI `unslop` guidance, brownfield scan rule, 3 domain profiles (`web-app`, `mobile-app`, `backend-api` — 8 `project-profile` items total), `README.md` / `docs/i18n/*` sync, and version bump to `0.2.0`.
+- **Opt-In CI/CD & Stage-Aware Release Prep (PR #41):** `ske ci` (`--cd none|github-pages|netlify|vercel`, zero hardcoded secrets), `project-profile` v1 catalog, and `ske release-prep --stage mvp|beta|production --tag vX.Y.Z` (draft-only).
+- **Curated Skill-Pack Catalog (PR #40):** Offline `ske list` / `ske add` / `ske remove` with 6 `skill-pack` items including `unslop`, `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers`, and `ecc`.
+- **Scale Profiles & CI Smoke (PR #38):** `hackathon`, `standard`, and `robotics` profiles, `protectedBranchPolicy`, `task-packet.example.json`, and fresh-install CI smoke test.
+- **Adapter Contract v1 & `GEMINI.md` (PR #37):** `templates/core-instructions.json` renderer, `GEMINI.md` adapter, and Two-Way Brainstorming (A/B/C + 1 default).
+- **Isolation Modes & Exclude Manager (PR #36):** `--mode local|team`, `.git/info/exclude` manager, unified `ske.config.schema.json`, and CLI-aware `ske upgrade`.
+
+### Fixed
+- **macOS `realpathSync` path normalization & artifact ignores (PR #45):** Normalized temp paths with `realpathSync` in tests for macOS `/var` -> `/private/var` symlinks and ignored `*.tgz` / `release/` pack artifacts.
+- **Core UX, Anti-YOLO & Audit (PR #39):** Polished A/B/C brainstorming prompts, anti-YOLO guardrails, local refs, and Astro/`package.json` audit heuristics.
+- **PR-1 Audit Cleanup (PR #35):** Removed dead secret-scanning code and unused imports in `scripts/ske.mjs`, consolidated path-containment/file-walk/skill-discovery helpers into `scripts/fs-safe.mjs`, standardized CLI default root to `process.cwd()`, fixed `ske context`/`ske hooks`/flag-parsing/`gitleaks --staged`/`preflight` directory edge cases, added `ske --version` and `ske check --json`, aligned `TaskPacket` terminology to `camelCase`, and renamed acronym STE -> **SKE** (Starter Kit Everything).
 
 ## [0.1.0-beta.1] - 2026-12-29 (pre-release)
 

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/benchmark-baseline.schema.json",
+  "title": "SKE Benchmark Baseline Freeze",
+  "description": "Schema for a frozen SKE version baseline used in A/B/C comparisons.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "baselineVersion",
+    "baselineTag",
+    "commitSha",
+    "frozenAt",
+    "status",
+    "environment",
+    "tokenBudget",
+    "deterministicChecks",
+    "categories",
+    "runs"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "baselineVersion": { "type": "string", "minLength": 1 },
+    "baselineTag": { "type": "string", "minLength": 1 },
+    "commitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "frozenAt": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["PENDING", "UNVERIFIED", "VERIFIED"] },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodeVersion", "private", "runtimeDependencies"],
+      "properties": {
+        "nodeVersion": { "type": "string", "minLength": 1 },
+        "private": { "type": "boolean" },
+        "runtimeDependencies": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tokenBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxTokens", "totalEstimatedTokens", "files"],
+      "properties": {
+        "maxTokens": { "type": "integer", "minimum": 1 },
+        "totalEstimatedTokens": { "type": "integer", "minimum": 0 },
+        "files": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "deterministicChecks": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "description", "targetPairs", "status", "taskTemplates"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "targetPairs": { "type": "integer", "minimum": 1 },
+          "status": { "enum": ["PENDING", "UNVERIFIED", "VERIFIED"] },
+          "taskTemplates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["taskId", "snapshotId", "status"],
+              "properties": {
+                "taskId": { "type": "string", "minLength": 1 },
+                "snapshotId": { "type": "string", "minLength": 1 },
+                "status": { "enum": ["PENDING", "UNVERIFIED", "VERIFIED"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": { "$ref": "./benchmark-run.schema.json" }
+    }
+  }
+}
