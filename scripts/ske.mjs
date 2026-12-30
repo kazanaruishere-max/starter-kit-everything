@@ -2202,6 +2202,8 @@ const HELP_TEXT = {
   "secret-scan": [
     "Usage: ske secret-scan [root] [--root <dir>] [--staged] [--files <f1,f2>] [--include-build] [--json]",
     "",
+    "JSON findings include: file, line, rule, gitStatus, isTestFixture, preview (masked).",
+    "",
     "Examples:",
     "  ske secret-scan --root ./my-app",
     "  ske secret-scan --staged --json",
@@ -2213,6 +2215,8 @@ const HELP_TEXT = {
     "  --severity <level>  Minimum severity to include (high, medium, info)",
     "  --summary           Emit compact counts and up to 10 sample items",
     "  --strict            Exit 1 when high-severity findings exist",
+    "",
+    "JSON output includes: summary, orphanCandidates, findings, recommendedTools.",
     "",
     "Examples:",
     "  ske audit ./my-app",

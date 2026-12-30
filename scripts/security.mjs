@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { isWithinRoot } from "./fs-safe.mjs";
+import { isTestFile } from "./intel/files.mjs";
 
 export const MAX_SCAN_FILE_BYTES = 512 * 1024;
 
@@ -22,7 +23,7 @@ export const SECRET_SCAN_BUILD_DIRS = new Set([
 
 const PLACEHOLDER_RE = /(?:example|sample|placeholder|dummy|changeme|your_)/i;
 const TEMPLATE_WRAPPER_RE = /(?:<[^>]+>|\$\{[^}]+\})/;
-const SQL_DELETE_WHERE_RE = /\bDELETE\b[\s\S]*\bWHERE\b/i;
+const SQL_DELETE_WHERE_RE = /\bDELETE\b[^;]*\bWHERE\b[^;]*$/i;
 
 const HIGH_SIGNAL_PATTERNS = [
   {
@@ -77,6 +78,7 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
   if (content.includes("\u0000")) return [];
 
   const file = toPosix(relPath);
+  const testFixture = isTestFile(file);
   const findings = [];
   const lines = content.split(/\r?\n/);
 
@@ -92,6 +94,7 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
           file,
           line: lineNumber,
           rule,
+          isTestFixture: testFixture,
           preview: maskSecret(match[0]),
         });
       }
@@ -108,6 +111,7 @@ export function scanContentForSecrets(content, relPath = "<memory>") {
         file,
         line: lineNumber,
         rule: "hardcoded-credential",
+        isTestFixture: testFixture,
         preview: maskSecret(literalValue),
       });
     }
@@ -238,15 +242,19 @@ export function scanFilesForSecrets(root, files, { classifyGit = false, engine =
 
 export function formatSecretReport(result) {
   const lines = [];
+  let testFixtureCount = 0;
   for (const f of result.findings ?? []) {
     const statusTag = f.gitStatus ? ` [${f.gitStatus}]` : "";
-    lines.push(`SECRET [${f.rule}]${statusTag} ${f.file}:${f.line} (${f.preview})`);
+    const fixtureTag = f.isTestFixture ? " [test-fixture]" : "";
+    if (f.isTestFixture) testFixtureCount++;
+    lines.push(`SECRET [${f.rule}]${statusTag}${fixtureTag} ${f.file}:${f.line} (${f.preview})`);
   }
   const engineTag = result.engine ? ` engine=${result.engine}` : "";
+  const fixtureSummary = testFixtureCount > 0 ? ` testFixtures=${testFixtureCount}` : "";
   if (result.ok) {
     lines.push(`secret-scan OK: 0 finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles}${engineTag})`);
   } else {
-    lines.push(`secret-scan FAILED: ${result.findings.length} finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles}${engineTag})`);
+    lines.push(`secret-scan FAILED: ${result.findings.length} finding(s) across ${result.scannedFiles} file(s) (skipped=${result.skippedFiles}${fixtureSummary}${engineTag})`);
   }
   return lines.join("\n");
 }

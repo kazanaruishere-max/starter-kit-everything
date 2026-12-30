@@ -77,6 +77,32 @@ export function resolveImportTarget(fromFile, rawSpecifier, knownFiles) {
     return null;
   }
 
+  // Relative Rust module declarations emitted by rustAdapter as "mod:<name>"
+  if (spec.startsWith("mod:") && fromFile.endsWith(".rs")) {
+    const modName = spec.slice(4).trim();
+    if (!modName || modName.includes("/") || modName.includes("\\") || modName.includes("..")) {
+      return null;
+    }
+    const baseDir = posix.dirname(fromFile);
+    const directCandidates = [
+      posix.join(baseDir, `${modName}.rs`),
+      posix.join(baseDir, modName, "mod.rs"),
+    ];
+    const fromBase = posix.basename(fromFile);
+    if (fromBase !== "lib.rs" && fromBase !== "main.rs" && fromBase !== "mod.rs") {
+      const stem = fromBase.slice(0, -3);
+      directCandidates.push(
+        posix.join(baseDir, stem, `${modName}.rs`),
+        posix.join(baseDir, stem, modName, "mod.rs"),
+      );
+    }
+    for (const raw of directCandidates) {
+      const candidate = posix.normalize(raw).replace(/^\.\//, "");
+      if (knownFiles.has(candidate)) return candidate;
+    }
+    return null;
+  }
+
   return null;
 }
 
