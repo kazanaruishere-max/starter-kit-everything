@@ -1,6 +1,6 @@
-# Review Bundle Protocol (`draft-v0.3.0`)
+# Review Bundle Protocol (`implemented-v0.3.0-phase2`)
 
-> **Status:** Design specification (`draft-v0.3.0`). Not yet implemented in the `v0.2.0` CLI.
+> **Status:** Implemented in `v0.3.0` Phase 2 (`scripts/review-bundle.mjs`, `ske review --diff`).
 > **Layer:** On-demand reference (Layer 2). Do **not** inline into always-loaded files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md`).
 > **Decision Locked:** **Read-only, reproducible** review bundle tied to an explicit Git commit.
 
@@ -8,10 +8,10 @@
 
 Define `ske review --diff` so independent reviewers (human or AI agent) evaluate changes strictly from verifiable diff, targeted docs, and commit-bound evidence rather than agent summaries.
 
-## 2. CLI Surface (Planned)
+## 2. CLI Surface
 
 ```bash
-ske review --diff <base>..<head> [--output <path>] [--max-bytes <n>] [--json]
+ske review --diff [<base>|<base>...<head>] [--root <path>] [--output <path>] [--max-bytes <n>] [--evidence <path>] [--review-id <id>] [--fail-on-secret] [--json]
 ```
 
 Supported diff specs:
@@ -31,7 +31,7 @@ The bundle **must** inventory every change class:
 
 ## 4. Provenance & Relevant Context Selection
 
-Schema: [`docs/schemas/review-bundle.schema.json`](../schemas/review-bundle.schema.json) (`x-status: "draft-v0.3.0"`).
+Schema: [`docs/schemas/review-bundle.schema.json`](../schemas/review-bundle.schema.json) (`x-status: "implemented-v0.3.0-phase2"`).
 
 - **Commit-bound evidence:** Each evidence record carries `commit` (full SHA), `command`, `exitCode`, and timestamp. Evidence from a different commit is flagged as `stale: true` rather than silently accepted.
 - **Targeted docs selection:** Include only docs matching touched paths/topics (e.g., `docs/SECURITY.md` for auth/trust-boundary edits, `docs/ARCHITECTURE.md` for module changes, relevant ADRs). Never dump the entire `docs/` tree into a review bundle.

@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (`v0.3.0` Phase 2 — Read-Only & Reproducible Review Bundle)
+- **`scripts/review-bundle.mjs` & `ske review --diff`**: read-only, deterministic `schemaVersion: 1` review bundle generator supporting working-tree (`--diff`), ref-to-working-tree (`--diff <base>`), and three-dot merge-base (`--diff <base>...<head>`) comparisons via safe `execFileSync` argument arrays with `--` / `--end-of-options` and option-injection rejection.
+- **Safety & pre-bundle secret scan**: automatically excludes sensitive paths (`.env`, private keys, credential files) and scans diffs/untracked content using `gitleaks` (when available) or the existing `scripts/security.mjs` regex fallback; omits raw secrets from bundles/logs and supports `--fail-on-secret`.
+- **Relevant context, provenance evidence, & deterministic budgeting**: maps changed files to verified project docs via `scripts/docs-engine.mjs` (skipping `DRAFT`/`NEEDS_UPDATE`/placeholder docs), verifies commit-bound `.handoff/evidence/*.json` (`PASS`/`FAIL`/`STALE`/`UNVERIFIED`), enforces `--max-bytes` priority truncation with explicit `limitations[]`, and computes reproducible `contentHash` (`sha256`).
+- **Contract & schema**: updated `docs/schemas/review-bundle.schema.json` and `docs/references/review-protocol.md` to `implemented-v0.3.0-phase2`.
+
 ### Added (`v0.3.0` Phase 1 — Extension Resolver, Transactional `ske add`, & Tarball Packaging)
 - **`scripts/extension-resolver.mjs`**: zero-dependency pure ESM strict SemVer parser/matcher (`exact`, `^`, `~`, `>=`, `>`, `<=`, `<`, `=`, space-separated AND ranges), `schemaVersion: 1` manifest validator (`additionalProperties: false`), deterministic topological resolver, bidirectional conflict detection, cycle detection, and actionable blocker formatter (`CONFLICT`, `MISSING_REQUIREMENT`, `INCOMPATIBLE_VERSION`, `CYCLE_DETECTED`, `INVALID_MANIFEST`, `LOCK_BUSY`).
 - **Built-in `schemaVersion: 1` extension manifests**: added `scripts/adapters/manifests/extensions/*.json` for all 6 curated skill-packs and 8 project-profiles (zero invented dependencies or conflicts).

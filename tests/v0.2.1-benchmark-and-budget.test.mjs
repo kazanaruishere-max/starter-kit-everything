@@ -114,12 +114,16 @@ test("3-layer reference docs, JSON schemas, and v0.2.0 baseline freeze are valid
     "implemented-v0.3.0-phase1",
     "docs/schemas/extension-manifest.schema.json should reflect v0.3.0 Phase 1 implementation status",
   );
-  for (const draft of [
-    "docs/schemas/review-bundle.schema.json",
-    "docs/schemas/task-lease.schema.json",
-  ]) {
-    assert.equal(JSON.parse(read(draft))["x-status"], "draft-v0.3.0", `${draft} missing draft-v0.3.0 status`);
-  }
+  assert.equal(
+    JSON.parse(read("docs/schemas/review-bundle.schema.json"))["x-status"],
+    "implemented-v0.3.0-phase2",
+    "docs/schemas/review-bundle.schema.json should reflect v0.3.0 Phase 2 implementation status",
+  );
+  assert.equal(
+    JSON.parse(read("docs/schemas/task-lease.schema.json"))["x-status"],
+    "draft-v0.3.0",
+    "docs/schemas/task-lease.schema.json missing draft-v0.3.0 status",
+  );
 
   const baseline = JSON.parse(read("benchmarks/v0.2.0/baseline.json"));
   assert.match(baseline.commitSha, /^[0-9a-f]{40}$/);

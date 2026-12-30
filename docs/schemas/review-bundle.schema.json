@@ -1,34 +1,93 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/review-bundle.schema.json",
-  "x-status": "draft-v0.3.0",
-  "title": "SKE Review Bundle (draft-v0.3.0)",
-  "description": "Draft read-only reproducible bundle schema for ske review --diff. Not yet implemented in the v0.2.0 CLI.",
+  "x-status": "implemented-v0.3.0-phase2",
+  "title": "SKE Review Bundle (v0.3.0 Phase 2)",
+  "description": "Read-only, reproducible review bundle schema emitted by `ske review --diff`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schemaVersion",
+    "reviewId",
+    "createdAt",
+    "contentHash",
+    "diffSpec",
+    "targetMode",
     "baseRef",
+    "mergeBase",
     "headCommit",
+    "repository",
+    "maxBytes",
+    "byteSize",
+    "estimatedTokens",
+    "estimatedTokensNote",
     "secretScan",
+    "changeSummary",
     "files",
     "relevantDocs",
     "evidence",
+    "reviewerContract",
     "limitations",
     "findings"
   ],
   "properties": {
     "schemaVersion": { "const": 1 },
+    "reviewId": { "type": "string", "minLength": 1 },
+    "createdAt": { "type": "string", "minLength": 1 },
+    "contentHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "diffSpec": { "type": "string", "minLength": 1 },
+    "targetMode": { "enum": ["working-tree", "ref-to-working-tree", "three-dot"] },
     "baseRef": { "type": "string", "minLength": 1 },
-    "headCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "mergeBase": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "headCommit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "dirty", "unborn"],
+      "properties": {
+        "branch": { "type": ["string", "null"] },
+        "dirty": { "type": "boolean" },
+        "unborn": { "type": "boolean" }
+      }
+    },
     "maxBytes": { "type": "integer", "minimum": 1 },
+    "byteSize": { "type": "integer", "minimum": 0 },
+    "estimatedTokens": { "type": "integer", "minimum": 0 },
+    "estimatedTokensNote": { "type": "string", "minLength": 1 },
     "secretScan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["tool", "findings"],
+      "required": ["tool", "findings", "blockedFiles"],
       "properties": {
         "tool": { "enum": ["gitleaks", "node-regex-fallback"] },
-        "findings": { "type": "integer", "minimum": 0 }
+        "findings": { "type": "integer", "minimum": 0 },
+        "blockedFiles": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "changeSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filesChanged",
+        "insertions",
+        "deletions",
+        "added",
+        "modified",
+        "deleted",
+        "renamed",
+        "untracked",
+        "binary"
+      ],
+      "properties": {
+        "filesChanged": { "type": "integer", "minimum": 0 },
+        "insertions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 },
+        "added": { "type": "integer", "minimum": 0 },
+        "modified": { "type": "integer", "minimum": 0 },
+        "deleted": { "type": "integer", "minimum": 0 },
+        "renamed": { "type": "integer", "minimum": 0 },
+        "untracked": { "type": "integer", "minimum": 0 },
+        "binary": { "type": "integer", "minimum": 0 }
       }
     },
     "files": {
@@ -42,27 +101,56 @@
           "oldPath": { "type": "string" },
           "status": { "enum": ["added", "modified", "deleted", "renamed", "untracked"] },
           "binary": { "type": "boolean" },
-          "sha256": { "type": "string" },
-          "truncated": { "type": "boolean" }
+          "sizeBytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "insertions": { "type": "integer", "minimum": 0 },
+          "deletions": { "type": "integer", "minimum": 0 },
+          "patch": { "type": "string" },
+          "truncated": { "type": "boolean" },
+          "excludedReason": { "enum": ["sensitive-path", "secret-detected"] }
         }
       }
     },
     "relevantDocs": {
       "type": "array",
-      "items": { "type": "string" }
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "status", "includedReason", "content", "truncated"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "status": { "type": ["string", "null"] },
+          "includedReason": { "type": "string", "minLength": 1 },
+          "content": { "type": "string" },
+          "truncated": { "type": "boolean" }
+        }
+      }
     },
     "evidence": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["commit", "command", "exitCode", "stale"],
+        "required": ["source", "commit", "command", "exitCode", "status", "timestamp", "stale"],
         "properties": {
-          "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "source": { "type": "string", "minLength": 1 },
+          "commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
           "command": { "type": "string", "minLength": 1 },
-          "exitCode": { "type": "integer" },
+          "exitCode": { "type": ["integer", "null"] },
+          "status": { "enum": ["PASS", "FAIL", "STALE", "UNVERIFIED"] },
+          "timestamp": { "type": ["string", "null"] },
           "stale": { "type": "boolean" }
         }
+      }
+    },
+    "reviewerContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findingSchemaVersion", "requiredFindingFields", "rules"],
+      "properties": {
+        "findingSchemaVersion": { "const": 1 },
+        "requiredFindingFields": { "type": "array", "items": { "type": "string" } },
+        "rules": { "type": "array", "items": { "type": "string" } }
       }
     },
     "limitations": {
