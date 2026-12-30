@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/task-lease.schema.json",
-  "x-status": "draft-v0.3.0",
-  "title": "SKE Task Lease (draft-v0.3.0)",
-  "description": "Draft single-host local lease lock contract for .handoff/tasks/TASK-XXX/lease.json. Not yet implemented in the v0.2.0 CLI.",
+  "x-status": "implemented-v0.3.0-phase3",
+  "title": "SKE Task Lease (implemented-v0.3.0-phase3)",
+  "description": "Single-host local lease lock contract for .handoff/tasks/<TASK-ID>/lease.json implemented by scripts/task-isolation.mjs and ske task.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,16 +20,20 @@
   ],
   "properties": {
     "schemaVersion": { "const": 1 },
-    "taskId": { "type": "string", "pattern": "^TASK-[A-Za-z0-9-]+$" },
+    "taskId": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9_-]{1,63}$" },
+    "ownerId": { "type": "string", "minLength": 1 },
     "leaseToken": { "type": "string", "format": "uuid" },
     "holderPid": { "type": "integer", "minimum": 1 },
     "host": { "type": "string", "minLength": 1 },
     "worktreePath": { "type": "string", "minLength": 1 },
+    "branch": { "type": "string", "minLength": 1 },
     "state": {
-      "enum": ["AVAILABLE", "LEASED", "WORKING", "READY_FOR_INTEGRATION", "INTEGRATED"]
+      "enum": ["AVAILABLE", "LEASED", "WORKING", "READY_FOR_INTEGRATION", "INTEGRATED", "BLOCKED"]
     },
     "acquiredAt": { "type": "string", "minLength": 1 },
     "heartbeatAt": { "type": "string", "minLength": 1 },
-    "expiresAt": { "type": "string", "minLength": 1 }
+    "expiresAt": { "type": "string", "minLength": 1 },
+    "previousOwner": { "type": "string", "minLength": 1 },
+    "recoveredAt": { "type": "string", "minLength": 1 }
   }
 }

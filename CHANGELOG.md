@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Added (`v0.3.0` Phase 3 — Single-Host Multi-Agent Task Isolation)
+- **`scripts/task-isolation.mjs` & `ske task`**: zero-dependency pure ESM single-host task isolation engine implementing `create`, `list`, `status`, `claim`, `start`, `heartbeat`, `ready`, `release`, `reclaim`, `integrate`, and `migrate` (legacy `v0.2.0` opt-in).
+- **Atomic leases & fencing tokens**: exclusive `wx` per-task lock (`.handoff/tasks/<TASK-ID>/.lock`) and repo-level integration lock (`.ske/state/integration.lock`) with `crypto.randomUUID()` tokens, TTL expiration enforcement, explicit `reclaim` with `previousOwner`/`recoveredAt`, and token-checked release in `finally`.
+- **`sharedPaths` / `allowedPaths` guard & worktree isolation**: exact, directory-prefix, and glob overlap detection across active parallel tasks; safe `execFileSync` git worktrees at `.handoff/worktrees/<TASK-ID>` (`ske/<TASK-ID>`) with `.git/info/exclude` protection and strict `ALLOWED_PATH_VIOLATION` scope checks before `READY_FOR_INTEGRATION`.
+- **Serial integration & `ske check` / `ske next`**: atomic integration locking, `git merge --abort` rollback on conflict or failing `--verify-cmd`, honest `UNVERIFIED` status when `--verify-cmd` is omitted, and backward-compatible validation/summary for legacy `v0.2.0` task packets.
+- **Contract & schema**: updated `docs/schemas/task-lease.schema.json` and `docs/references/task-isolation.md` to `implemented-v0.3.0-phase3`.
+
 ### Added (`v0.3.0` Phase 2 — Read-Only & Reproducible Review Bundle)
 - **`scripts/review-bundle.mjs` & `ske review --diff`**: read-only, deterministic `schemaVersion: 1` review bundle generator supporting working-tree (`--diff`), ref-to-working-tree (`--diff <base>`), and three-dot merge-base (`--diff <base>...<head>`) comparisons via safe `execFileSync` argument arrays with `--` / `--end-of-options` and option-injection rejection.
 - **Safety & pre-bundle secret scan**: automatically excludes sensitive paths (`.env`, private keys, credential files) and scans diffs/untracked content using `gitleaks` (when available) or the existing `scripts/security.mjs` regex fallback; omits raw secrets from bundles/logs and supports `--fail-on-secret`.
