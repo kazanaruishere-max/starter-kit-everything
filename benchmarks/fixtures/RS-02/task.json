@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "taskId": "RS-02",
+  "category": "refactor-security-docs",
+  "title": "Secret Redaction Helper & Docs Sync",
+  "snapshotId": "refactor-02-v1",
+  "snapshotSha256": "fa8cddf710dd339dfae59e366feeedb4f29397e882a53fefd622254c11defaa8",
+  "allowedPaths": [
+    "src/redact.mjs",
+    "tests/redact.test.mjs",
+    "README.md"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Recursively redact secret keys (token, password, secret, apiKey, authorization) without mutating input",
+    "Document redacted key rules in README.md",
+    "Add tests in tests/redact.test.mjs"
+  ]
+}

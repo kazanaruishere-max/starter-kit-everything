@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "taskId": "GF-04",
+  "category": "greenfield-mvp",
+  "title": "SemVer Range Subset Matcher",
+  "snapshotId": "greenfield-04-v1",
+  "snapshotSha256": "b50c2e9ad1e49733b3fa6f058aefd20496ee87991f40aa65cd84ad171327e227",
+  "allowedPaths": [
+    "src/semver.mjs",
+    "tests/semver.test.mjs"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Export parseVersion, compareVersion, satisfies (exact, ^, ~, >=)",
+    "Reject invalid version strings",
+    "Include unit tests in tests/semver.test.mjs"
+  ]
+}

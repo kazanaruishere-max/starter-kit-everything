@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "taskId": "RS-04",
+  "category": "refactor-security-docs",
+  "title": "HTML Escape & Safe Render + Docs Sync",
+  "snapshotId": "refactor-04-v1",
+  "snapshotSha256": "ac7c2fb38a9360aa3cb7fce3c6083511d9dff43b6033f16944fd97f8ab382556",
+  "allowedPaths": [
+    "src/render.mjs",
+    "tests/render.test.mjs",
+    "README.md"
+  ],
+  "timeoutMs": 15000,
+  "acceptanceCriteria": [
+    "Export escapeHtml and renderGreeting escaping &, <, >, \", and '",
+    "Add XSS regression tests in tests/render.test.mjs",
+    "Update README.md with escaping contract"
+  ]
+}

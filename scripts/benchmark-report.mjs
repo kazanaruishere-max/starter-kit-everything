@@ -219,7 +219,94 @@ export function validateBenchmarkFile(data) {
   runs.forEach((r, i) => errors.push(...validateRun(r, i)));
   errors.push(...checkControlledVariables(runs));
   const summary = aggregateRuns(runs);
-  return { ok: errors.length === 0, errors, runs, summary };
+  const warnings = collectHonestyWarnings(summary);
+  return { ok: errors.length === 0, errors, warnings, runs, summary };
+}
+
+function collectHonestyWarnings(summary) {
+  const warnings = [];
+  const a = summary?.byGroup?.A;
+  for (const g of ["B", "C"]) {
+    const other = summary?.byGroup?.[g];
+    if (!a || !other) continue;
+    if (
+      a.verifiedSuccessRate !== null &&
+      other.verifiedSuccessRate !== null &&
+      a.totalTokens !== null &&
+      other.totalTokens !== null &&
+      other.totalTokens < a.totalTokens &&
+      other.verifiedSuccessRate < a.verifiedSuccessRate
+    ) {
+      warnings.push(
+        `Group ${g} uses fewer tokens than Group A (${other.totalTokens} < ${a.totalTokens}) but Verified Success Rate dropped (${other.verifiedSuccessRate}% < ${a.verifiedSuccessRate}%). Do not claim efficiency gain.`,
+      );
+    }
+  }
+  return warnings;
+}
+
+export function compareBenchmarkFiles(baselineData, candidateData) {
+  const baseRes = validateBenchmarkFile(baselineData);
+  const candRes = validateBenchmarkFile(candidateData);
+  const errors = [...baseRes.errors.map((e) => `[baseline] ${e}`), ...candRes.errors.map((e) => `[candidate] ${e}`)];
+  const warnings = [...baseRes.warnings, ...candRes.warnings];
+
+  const extractSnapshots = (data) => {
+    const map = new Map();
+    for (const cat of data?.categories ?? []) {
+      for (const t of cat?.taskTemplates ?? []) {
+        map.set(t.taskId, { snapshotId: t.snapshotId, snapshotSha256: t.snapshotSha256 ?? null });
+      }
+    }
+    return map;
+  };
+
+  const baseSnaps = extractSnapshots(baselineData);
+  const candSnaps = extractSnapshots(candidateData);
+  if (baseSnaps.size !== candSnaps.size) {
+    errors.push(`Snapshot count mismatch: baseline=${baseSnaps.size} vs candidate=${candSnaps.size}`);
+  } else {
+    for (const [taskId, b] of baseSnaps) {
+      const c = candSnaps.get(taskId);
+      if (!c) {
+        errors.push(`Missing taskId=${taskId} in candidate`);
+      } else if (b.snapshotId !== c.snapshotId || b.snapshotSha256 !== c.snapshotSha256) {
+        errors.push(`Snapshot mismatch for taskId=${taskId}: baseline=${b.snapshotId}/${b.snapshotSha256} vs candidate=${c.snapshotId}/${c.snapshotSha256}`);
+      }
+    }
+  }
+
+  const baseB = baseRes.summary?.byGroup?.B;
+  const candB = candRes.summary?.byGroup?.B;
+  if (
+    baseB && candB &&
+    baseB.verifiedSuccessRate !== null && candB.verifiedSuccessRate !== null &&
+    baseB.totalTokens !== null && candB.totalTokens !== null &&
+    candB.totalTokens < baseB.totalTokens &&
+    candB.verifiedSuccessRate < baseB.verifiedSuccessRate
+  ) {
+    warnings.push(
+      `Candidate Group B uses fewer tokens (${candB.totalTokens} < ${baseB.totalTokens}) but Verified Success Rate dropped (${candB.verifiedSuccessRate}% < ${baseB.verifiedSuccessRate}%). Do not claim efficiency gain.`,
+    );
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+    baseline: {
+      version: baselineData?.baselineVersion ?? "unknown",
+      commitSha: baselineData?.commitSha ?? "unknown",
+      status: baselineData?.status ?? "UNVERIFIED",
+      summary: baseRes.summary,
+    },
+    candidate: {
+      version: candidateData?.baselineVersion ?? "unknown",
+      commitSha: candidateData?.commitSha ?? "unknown",
+      status: candidateData?.status ?? "UNVERIFIED",
+      summary: candRes.summary,
+    },
+  };
 }
 
 function fmt(v, suffix = "") {
@@ -241,6 +328,9 @@ export function formatMarkdownReport(result) {
       );
     }
   }
+  if (result.warnings && result.warnings.length > 0) {
+    lines.push("", "**Honesty Warnings:**", ...result.warnings.map((w) => `- ${w}`));
+  }
   if (result.errors.length > 0) {
     lines.push("", "**Validation Errors:**", ...result.errors.map((e) => `- ${e}`));
   }
@@ -250,12 +340,42 @@ export function formatMarkdownReport(result) {
 function main() {
   const argv = process.argv.slice(2);
   const wantMarkdown = argv.includes("--markdown");
-  const fileArg = argv.find((a) => !a.startsWith("-"));
-  if (!fileArg) {
-    console.error("Usage: node scripts/benchmark-report.mjs <file.json> [--markdown]");
+  const fileArgs = argv.filter((a) => !a.startsWith("-"));
+  if (fileArgs.length === 0) {
+    console.error("Usage: node scripts/benchmark-report.mjs <file.json> [candidate.json] [--markdown]");
     process.exit(2);
   }
-  const absPath = resolve(fileArg);
+  if (fileArgs.length >= 2) {
+    let baseData;
+    let candData;
+    try {
+      baseData = JSON.parse(readFileSync(resolve(fileArgs[0]), "utf8"));
+      candData = JSON.parse(readFileSync(resolve(fileArgs[1]), "utf8"));
+    } catch (err) {
+      console.error(`Failed to parse JSON: ${err.message}`);
+      process.exit(1);
+    }
+    const cmp = compareBenchmarkFiles(baseData, candData);
+    if (wantMarkdown) {
+      const lines = [
+        `Comparison: **${cmp.baseline.version}** (\`${cmp.baseline.commitSha.slice(0, 8)}\`) vs **${cmp.candidate.version}** (\`${cmp.candidate.commitSha.slice(0, 8)}\`)`,
+        `- Status: baseline=\`${cmp.baseline.status}\`, candidate=\`${cmp.candidate.status}\``,
+        "",
+        "### Baseline",
+        formatMarkdownReport({ errors: [], warnings: [], summary: cmp.baseline.summary }),
+        "",
+        "### Candidate",
+        formatMarkdownReport({ errors: [], warnings: [], summary: cmp.candidate.summary }),
+      ];
+      if (cmp.warnings.length > 0) lines.push("", "**Honesty Warnings:**", ...cmp.warnings.map((w) => `- ${w}`));
+      if (cmp.errors.length > 0) lines.push("", "**Validation Errors:**", ...cmp.errors.map((e) => `- ${e}`));
+      console.log(lines.join("\n"));
+    } else {
+      console.log(JSON.stringify(cmp, null, 2));
+    }
+    process.exit(cmp.ok ? 0 : 1);
+  }
+  const absPath = resolve(fileArgs[0]);
   let parsed;
   try {
     parsed = JSON.parse(readFileSync(absPath, "utf8"));
