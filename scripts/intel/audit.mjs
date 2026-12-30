@@ -42,6 +42,11 @@ const NEXT_APP_CONVENTION_RE = /(?:^|\/)app\/(?:.+\/)?(?:page|layout|loading|err
 const NEXT_PAGES_RE = /(?:^|\/)pages\/.+\.(?:ts|tsx|js|jsx)$/i;
 const NEXT_HOOK_FILE_RE = /(?:^|\/)(?:src\/)?(?:middleware|instrumentation)\.(?:ts|js|mjs|cjs)$/i;
 const NEST_ENTRY_RE = /\.(?:controller|module)\.ts$/i;
+const RUST_ENTRY_RE = /(?:^|\/)(?:(?:src\/)?(?:lib|main)|build|(?:benches|examples|tests)\/[^/]+)\.rs$/i;
+const RUST_PYO3_ATTR_RE = /#\[\s*py(?:module|function|class|methods)\b/;
+const PY_SPECIAL_FILE_RE = /(?:^|\/)(?:__init__|__main__|conftest|manage)\.py$/i;
+const PY_MAIN_GUARD_RE = /^\s*if\s+__name__\s*==\s*["']__main__["']\s*:/m;
+const GO_PACKAGE_RE = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m;
 
 export const VALID_AUDIT_SEVERITIES = Object.freeze(["high", "medium", "info"]);
 const SEVERITY_RANK = Object.freeze({ high: 3, medium: 2, info: 1 });
@@ -93,8 +98,84 @@ function isFrameworkEntryPoint(rel) {
     NEXT_APP_CONVENTION_RE.test(rel) ||
     NEXT_PAGES_RE.test(rel) ||
     NEXT_HOOK_FILE_RE.test(rel) ||
-    NEST_ENTRY_RE.test(rel)
+    NEST_ENTRY_RE.test(rel) ||
+    RUST_ENTRY_RE.test(rel) ||
+    PY_SPECIAL_FILE_RE.test(rel)
   );
+}
+
+function readAuditText(root, rel) {
+  const fullPath = join(root, rel);
+  if (!existsSync(fullPath)) return null;
+  try {
+    const stat = statSync(fullPath);
+    if (!stat.isFile() || stat.size > MAX_AUDIT_FILE_BYTES) return null;
+    const buf = readFileSync(fullPath);
+    if (!isTextFile(rel, buf)) return null;
+    return buf.toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+function buildConnectedGoSamePackageFiles(root, knownFiles, reverseDeps) {
+  const byDir = new Map();
+  for (const rel of knownFiles) {
+    if (!rel.endsWith(".go")) continue;
+    const dir = posix.dirname(rel);
+    let list = byDir.get(dir);
+    if (!list) {
+      list = [];
+      byDir.set(dir, list);
+    }
+    list.push(rel);
+  }
+
+  const connected = new Set();
+  for (const [, files] of byDir) {
+    if (files.length < 2) continue;
+    const pkgByFile = new Map();
+    const pkgMembers = new Map();
+    const pkgTestPresent = new Set();
+    const pkgAnchorPresent = new Set();
+
+    for (const rel of files) {
+      const text = readAuditText(root, rel);
+      const match = text ? text.match(GO_PACKAGE_RE) : null;
+      if (!match) continue;
+      const pkgName = match[1];
+      const basePkg = pkgName.endsWith("_test") ? pkgName.slice(0, -5) : pkgName;
+      pkgByFile.set(rel, pkgName);
+
+      if (!pkgName.endsWith("_test")) {
+        let members = pkgMembers.get(pkgName);
+        if (!members) {
+          members = [];
+          pkgMembers.set(pkgName, members);
+        }
+        members.push(rel);
+      }
+
+      if (rel.endsWith("_test.go")) {
+        pkgTestPresent.add(basePkg);
+      }
+      if (pkgName === "main" || posix.basename(rel).toLowerCase() === "main.go") {
+        pkgAnchorPresent.add(pkgName);
+      }
+      const incoming = reverseDeps.get(rel);
+      if (incoming && incoming.size > 0) {
+        pkgAnchorPresent.add(pkgName);
+      }
+    }
+
+    for (const [pkgName, members] of pkgMembers) {
+      if (members.length < 2) continue;
+      if (pkgAnchorPresent.has(pkgName) || pkgTestPresent.has(pkgName)) {
+        for (const rel of members) connected.add(rel);
+      }
+    }
+  }
+  return connected;
 }
 
 function isDefensiveLoopbackGuard(line) {
@@ -158,25 +239,38 @@ function collectDeclaredEntryPoints(facts) {
   return entries;
 }
 
-function findOrphanCandidates(knownFiles, facts) {
+function findOrphanCandidates(root, knownFiles, facts) {
   const { reverseDeps } = buildReverseGraph(facts, knownFiles);
   const declaredEntries = collectDeclaredEntryPoints(facts);
+  const connectedGoFiles = buildConnectedGoSamePackageFiles(root, knownFiles, reverseDeps);
   const candidates = [];
 
   for (const rel of [...knownFiles].sort(compareStrings)) {
     if (isOrphanExcluded(rel, declaredEntries)) continue;
     const incoming = reverseDeps.get(rel);
-    if (!incoming || incoming.size === 0) {
-      candidates.push({
-        kind: "orphan_candidate",
-        status: "candidate",
-        label: "orphan candidate",
-        severity: "info",
-        file: rel,
-        incomingDependents: 0,
-        note: "0 incoming static imports detected; verify dynamic imports or CLI usage before removing.",
-      });
+    if (incoming && incoming.size > 0) continue;
+
+    if (rel.endsWith(".go") && connectedGoFiles.has(rel)) continue;
+
+    if (rel.endsWith(".rs")) {
+      const text = readAuditText(root, rel);
+      if (text && RUST_PYO3_ATTR_RE.test(text)) continue;
     }
+
+    if (rel.endsWith(".py")) {
+      const text = readAuditText(root, rel);
+      if (text && PY_MAIN_GUARD_RE.test(text)) continue;
+    }
+
+    candidates.push({
+      kind: "orphan_candidate",
+      status: "candidate",
+      label: "orphan candidate",
+      severity: "info",
+      file: rel,
+      incomingDependents: 0,
+      note: "0 incoming static imports detected; verify dynamic imports or CLI usage before removing.",
+    });
   }
 
   return candidates;
@@ -320,7 +414,7 @@ export function auditProject(root, { domainProfile = null } = {}) {
   const facts = snapshot?.facts ?? [];
   const knownFiles = new Set(Object.keys(snapshot?.index?.files ?? {}).map(normalizeRel));
 
-  const orphanCandidates = findOrphanCandidates(knownFiles, facts);
+  const orphanCandidates = findOrphanCandidates(absRoot, knownFiles, facts);
 
   const trapFindings = [];
   for (const rel of [...knownFiles].sort(compareStrings)) {

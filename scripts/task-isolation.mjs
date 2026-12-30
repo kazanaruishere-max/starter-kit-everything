@@ -594,10 +594,16 @@ function checkPathConflicts(root, candidateTask, excludeTaskId) {
       ...(other.task.sharedPaths ?? []),
     ];
     const overlapped = [];
+    const seenPairs = new Set();
     for (const ca of candidateWritable) {
       for (const ob of otherPaths) {
         if (patternsOverlap(ca, ob)) {
-          overlapped.push({ candidate: ca, active: ob });
+          const normCa = normalizePatternPath(ca).pattern ?? toPosix(ca);
+          const normOb = normalizePatternPath(ob).pattern ?? toPosix(ob);
+          const pairKey = normCa <= normOb ? `${normCa}<->${normOb}` : `${normOb}<->${normCa}`;
+          if (seenPairs.has(pairKey)) continue;
+          seenPairs.add(pairKey);
+          overlapped.push({ candidate: normCa, active: normOb });
         }
       }
     }
