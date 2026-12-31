@@ -1,12 +1,13 @@
 # SKE State
 
 - Updated: 2026-12-31
-- Baseline: `main` (`2bce5d7`, PR #71; tag `v0.4.0`)
+- Baseline: `main` (`ffe2ac1`, PR #76; `0.4.1`, tag `v0.4.0` ancestor)
 - Mode: template (`steered: false`) / `active_task: null`
-- Branch: `fix/batch1-compat-ci-and-fail-closed` (`0.4.1` prep)
+- Branch: `fix/loop-hardening-and-mcp-audit` (Phase A hardening)
 
 ## Status
-- Batch 1: `.next` skip, Node pre-commit runner, Node 18/20/22 CI matrix, fail-closed `project-verify`, `0.4.1` bump.
+- Batch 1–4 + PR #76 (`docs/SYSTEM_DESIGN.md`) merged.
+- Phase A: integrate secret-scan, fail-closed reclaim, `maxAttempts`, MCP audit.
 
 ## Blockers
 - Merge/release/tag need human approval; `ci-macos.yml` has 0 runs.

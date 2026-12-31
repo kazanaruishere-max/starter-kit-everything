@@ -23,6 +23,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { resolveGitExcludePath } from "./exclude.mjs";
 import { checkSafePathInRoot, toPosix } from "./fs-safe.mjs";
 import { writeFileAtomic } from "./init.mjs";
+import { stagedFiles } from "./commands/secret-scan.mjs";
+import { scanFilesForSecrets } from "./security.mjs";
 import { resolveTierAndProfiles } from "./tier-config.mjs";
 
 export const TASKS_DIR_REL = ".handoff/tasks";
@@ -50,7 +52,10 @@ export const ERROR_CODES = Object.freeze({
   TASK_NOT_FOUND: "TASK_NOT_FOUND",
   TASK_LOCKED: "TASK_LOCKED",
   LEASE_EXPIRED: "LEASE_EXPIRED",
+  LEASE_HOLDER_ALIVE: "LEASE_HOLDER_ALIVE",
   LEASE_TOKEN_MISMATCH: "LEASE_TOKEN_MISMATCH",
+  MAX_ATTEMPTS_EXCEEDED: "MAX_ATTEMPTS_EXCEEDED",
+  SECRET_DETECTED: "SECRET_DETECTED",
   SHARED_PATH_CONFLICT: "SHARED_PATH_CONFLICT",
   SHARED_PATH_CONTRACT_REQUIRED: "SHARED_PATH_CONTRACT_REQUIRED",
   ALLOWED_PATH_VIOLATION: "ALLOWED_PATH_VIOLATION",
@@ -494,6 +499,11 @@ export function validateTaskManifest(manifest) {
   if (manifest.contractLock !== undefined && typeof manifest.contractLock !== "boolean") {
     errors.push("task.json contractLock must be a boolean.");
   }
+  if (manifest.maxAttempts !== undefined && manifest.maxAttempts !== null) {
+    if (!Number.isInteger(manifest.maxAttempts) || manifest.maxAttempts < 1) {
+      errors.push("task.json maxAttempts must be a positive integer.");
+    }
+  }
   if (manifest.baseBranch !== undefined && manifest.baseBranch !== null && !isValidRefName(manifest.baseBranch)) {
     errors.push(`Invalid baseBranch '${manifest.baseBranch}'.`);
   }
@@ -789,6 +799,7 @@ export function createTask(root, options = {}) {
     allowedPaths,
     sharedPaths,
     contractLock: Boolean(options.contractLock),
+    ...(options.maxAttempts !== undefined && options.maxAttempts !== null ? { maxAttempts: options.maxAttempts } : {}),
     dependsOn: Array.isArray(options.dependsOn) ? options.dependsOn : [],
     baseBranch,
     baseCommit: baseCommit ?? null,
@@ -826,6 +837,29 @@ export function createTask(root, options = {}) {
   return { ok: true, task, state };
 }
 
+function enforceMaxAttempts(bundle, files, now = new Date().toISOString()) {
+  const maxAttempts = bundle.task?.maxAttempts;
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) return { ok: true };
+  const attempts = bundle.state?.attempts ?? 0;
+  if (attempts < maxAttempts) return { ok: true };
+
+  const fromStatus = bundle.state.status;
+  const blockedState = {
+    ...bundle.state,
+    status: "BLOCKED",
+    ownerId: null,
+    updatedAt: now,
+    lastError: `${ERROR_CODES.MAX_ATTEMPTS_EXCEEDED}: reached maxAttempts (${maxAttempts}). Human operator must review the root cause before retrying.`,
+    lastTransition: { from: fromStatus, to: "BLOCKED", at: now },
+  };
+  writeFileAtomic(files.stateJson, `${JSON.stringify(blockedState, null, 2)}\n`);
+  return fail(
+    ERROR_CODES.MAX_ATTEMPTS_EXCEEDED,
+    `Task '${bundle.task.taskId}' reached maxAttempts (${maxAttempts}) and transitioned to BLOCKED. Human operator must review the root cause before retrying.`,
+    { attempts, maxAttempts, state: blockedState },
+  );
+}
+
 export function claimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_LEASE_TTL_MS, dryRun = false } = {}) {
   const resolvedRoot = resolve(root);
   if (!isValidTaskId(taskId)) {
@@ -845,6 +879,9 @@ export function claimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_LEA
         `Cannot claim task '${taskId}' in state '${bundle.state.status}'. Expected 'AVAILABLE'.`,
       );
     }
+
+    const attemptsCheck = enforceMaxAttempts(bundle, files);
+    if (!attemptsCheck.ok) return attemptsCheck;
 
     const conflict = checkPathConflicts(resolvedRoot, bundle.task, taskId);
     if (!conflict.ok) return conflict;
@@ -1156,7 +1193,11 @@ export function releaseTask(root, taskId, { leaseToken, cleanupWorktree = false,
   });
 }
 
-export function reclaimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_LEASE_TTL_MS } = {}) {
+export function reclaimTask(
+  root,
+  taskId,
+  { ownerId = "agent", ttlMs = DEFAULT_LEASE_TTL_MS, forceReclaim = false } = {},
+) {
   const resolvedRoot = resolve(root);
   if (!isValidTaskId(taskId)) {
     return fail(ERROR_CODES.INVALID_TASK_MANIFEST, `Invalid taskId '${taskId}'.`);
@@ -1185,10 +1226,22 @@ export function reclaimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_L
       );
     }
 
+    const previousHolderAlive = isPidAlive(bundle.lease.holderPid);
+    if (previousHolderAlive && !forceReclaim) {
+      return fail(
+        ERROR_CODES.LEASE_HOLDER_ALIVE,
+        `Refusing to reclaim task '${taskId}': previous holder PID ${bundle.lease.holderPid} is still alive. Wait for exit or pass --force-reclaim to override.`,
+        { holderPid: bundle.lease.holderPid, previousOwner: bundle.lease.ownerId ?? null },
+      );
+    }
+
+    const now = new Date(nowMs).toISOString();
+    const attemptsCheck = enforceMaxAttempts(bundle, files, now);
+    if (!attemptsCheck.ok) return attemptsCheck;
+
     const conflict = checkPathConflicts(resolvedRoot, bundle.task, taskId);
     if (!conflict.ok) return conflict;
 
-    const now = new Date(nowMs).toISOString();
     const nextLease = {
       schemaVersion: SCHEMA_VERSION,
       taskId,
@@ -1218,11 +1271,15 @@ export function reclaimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_L
 
     writeFileAtomic(files.leaseJson, `${JSON.stringify(nextLease, null, 2)}\n`);
     writeFileAtomic(files.stateJson, `${JSON.stringify(nextState, null, 2)}\n`);
+    const warning = previousHolderAlive
+      ? `WARNING: reclaimed task '${taskId}' with --force-reclaim while previous holder PID ${bundle.lease.holderPid} was still alive.`
+      : null;
     return {
       ok: true,
       lease: nextLease,
       state: nextState,
-      previousHolderAlive: isPidAlive(bundle.lease.holderPid),
+      previousHolderAlive,
+      ...(warning ? { warning } : {}),
     };
   });
 }
@@ -1380,13 +1437,42 @@ export function integrateTask(
         verificationStatus = "PASS";
       }
 
-      const commitRes = runGit(resolvedRoot, ["commit", "--no-verify", "-m", `merge: integrate task ${taskId} (${branch})`], { allowFail: true });
+      // Deterministic internal secret scan before committing the merge (fail-closed).
+      const mergeStaged = stagedFiles(resolvedRoot) ?? [];
+      const filesToScan = [...new Set([...mergeStaged, ...changedRes.paths])];
+      const secretRes = scanFilesForSecrets(resolvedRoot, filesToScan, {
+        classifyGit: true,
+        engine: "node-regex-fallback",
+      });
+      if (!secretRes.ok) {
+        runGit(resolvedRoot, ["merge", "--abort"], { allowFail: true });
+        const now = new Date().toISOString();
+        const revertedState = {
+          ...bundle.state,
+          status: "WORKING",
+          updatedAt: now,
+          lastError: `${ERROR_CODES.SECRET_DETECTED}: ${secretRes.findings.length} potential secret(s) detected during integration merge.`,
+          lastTransition: { from: "READY_FOR_INTEGRATION", to: "WORKING", at: now },
+          verificationStatus: "FAIL",
+        };
+        writeFileAtomic(files.stateJson, `${JSON.stringify(revertedState, null, 2)}\n`);
+        return fail(
+          ERROR_CODES.SECRET_DETECTED,
+          `Integration aborted cleanly: ${secretRes.findings.length} potential secret(s) detected in merged changes.`,
+          { findings: secretRes.findings, scannedFiles: secretRes.scannedFiles },
+        );
+      }
+
+      const commitRes = runGit(resolvedRoot, ["commit", "-m", `merge: integrate task ${taskId} (${branch})`], { allowFail: true });
       if (!commitRes.ok) {
-        // Nothing to commit (fast-forward/already included) — fall back to HEAD SHA only if no unmerged files.
-        const headCheck = getHeadSha(resolvedRoot);
-        if (!headCheck) {
-          runGit(resolvedRoot, ["merge", "--abort"], { allowFail: true });
-          return fail(ERROR_CODES.INTEGRATION_FAILED, `Failed to commit merge: ${commitRes.stderr.trim()}`);
+        const mergeInProgress = existsSync(join(resolvedRoot, ".git", "MERGE_HEAD"));
+        const combinedMsg = `${commitRes.stderr.trim()} ${commitRes.stdout.trim()}`.trim();
+        const nothingToCommit = !mergeInProgress && /nothing to commit|already up to date/i.test(combinedMsg);
+        if (mergeInProgress || !nothingToCommit) {
+          if (mergeInProgress) {
+            runGit(resolvedRoot, ["merge", "--abort"], { allowFail: true });
+          }
+          return fail(ERROR_CODES.INTEGRATION_FAILED, `Failed to commit merge: ${combinedMsg || "unknown git commit error"}`);
         }
       }
 
@@ -1771,7 +1857,8 @@ export function formatTaskResult(result) {
     return `task ${result.state?.taskId}: INTEGRATED commit=${result.integratedCommit} verification=${result.verificationStatus}`;
   }
   if (result.lease && result.state) {
-    return `task ${result.state.taskId}: ${result.state.status} owner=${result.lease.ownerId} token=${result.lease.leaseToken} expiresAt=${result.lease.expiresAt}`;
+    const base = `task ${result.state.taskId}: ${result.state.status} owner=${result.lease.ownerId} token=${result.lease.leaseToken} expiresAt=${result.lease.expiresAt}`;
+    return result.warning ? `${base}\n${result.warning}` : base;
   }
   if (result.lease) {
     return `task ${result.lease.taskId}: heartbeat ok expiresAt=${result.lease.expiresAt}`;

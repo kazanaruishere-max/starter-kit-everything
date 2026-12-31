@@ -138,7 +138,7 @@ test("3. TTL expiry rejects old owner and reclaim issues new UUID token recordin
     assert.equal(heartbeatTask(dir, "TASK-TTL", { leaseToken: oldToken }).code, ERROR_CODES.LEASE_EXPIRED);
     assert.equal(startTask(dir, "TASK-TTL", { leaseToken: oldToken }).code, ERROR_CODES.LEASE_EXPIRED);
 
-    const reclaimed = reclaimTask(dir, "TASK-TTL", { ownerId: "new-agent", ttlMs: 60_000 });
+    const reclaimed = reclaimTask(dir, "TASK-TTL", { ownerId: "new-agent", ttlMs: 60_000, forceReclaim: true });
     assert.equal(reclaimed.ok, true);
     assert.notEqual(reclaimed.lease.leaseToken, oldToken);
     assert.equal(reclaimed.lease.previousOwner, "stale-agent");
