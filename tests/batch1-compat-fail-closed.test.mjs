@@ -124,13 +124,18 @@ test("Batch 1.3: ske-ci-team.yml is fail-closed for both project-verify placehol
   assert.doesNotMatch(teamCi, /::warning::[^\n]*SKE_CLI_PATH/);
 });
 
-test("Batch 1.4: ci.yml and ci-macos.yml configure actions/setup-node with matrix [18, 20, 22]", () => {
-  for (const rel of [".github/workflows/ci.yml", ".github/workflows/ci-macos.yml"]) {
-    const text = readFileSync(join(REPO_ROOT, rel), "utf8");
-    assert.match(text, /actions\/setup-node@[0-9a-f]{40}/, `${rel} must pin actions/setup-node to a 40-char SHA`);
-    assert.match(text, /node-version:\s*\[18,\s*20,\s*22\]/, `${rel} must define node-version matrix [18, 20, 22]`);
-    assert.match(text, /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/, `${rel} must pass matrix.node-version to setup-node`);
-  }
+test("Batch 1.4: ci.yml and ci-macos.yml cover Node 18, 20, and 22 with pinned actions/setup-node", () => {
+  const ciText = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
+  assert.match(ciText, /actions\/setup-node@[0-9a-f]{40}/, "ci.yml must pin actions/setup-node to a 40-char SHA");
+  // Keep ske-check check names stable for branch protection while testing Node 18 and 22 in a sibling matrix.
+  assert.match(ciText, /node-version:\s*"20"/, "ci.yml ske-check must run Node 20 with stable check names");
+  assert.match(ciText, /node-version:\s*\[18,\s*22\]/, "ci.yml ske-check-node-matrix must cover Node [18, 22]");
+  assert.match(ciText, /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/, "ci.yml must pass matrix.node-version to setup-node");
+
+  const macText = readFileSync(join(REPO_ROOT, ".github/workflows/ci-macos.yml"), "utf8");
+  assert.match(macText, /actions\/setup-node@[0-9a-f]{40}/, "ci-macos.yml must pin actions/setup-node to a 40-char SHA");
+  assert.match(macText, /node-version:\s*\[18,\s*20,\s*22\]/, "ci-macos.yml must define node-version matrix [18, 20, 22]");
+  assert.match(macText, /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/, "ci-macos.yml must pass matrix.node-version to setup-node");
 });
 
 test("Batch 1.5: SCANNER_EXTRACTOR matches package.json 0.4.1 and stale 0.4.0 snapshot triggers rescan in audit", () => {
