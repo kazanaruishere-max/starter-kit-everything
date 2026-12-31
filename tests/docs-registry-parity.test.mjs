@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -111,6 +112,17 @@ test("skill-packs.json matches docs/EXTENSIONS.md table without drift or ghost r
 
     const expectedIntegrity = pack.integrity ?? "null";
     assert.equal(stripTicks(row.integrity), expectedIntegrity, `integrity mismatch for '${id}'`);
+
+    if (pack.verificationStatus === "first-party-curated") {
+      assert.equal(pack.trustLevel, "first-party-verified", `first-party pack '${id}' must use trustLevel 'first-party-verified'`);
+      assert.match(String(pack.integrity), /^sha256-[0-9a-f]{64}$/, `first-party pack '${id}' must have a SHA-256 integrity digest`);
+      const tplRaw = readText(pack.templateRef).replace(/\r\n/g, "\n");
+      const actualDigest = `sha256-${createHash("sha256").update(tplRaw, "utf8").digest("hex")}`;
+      assert.equal(pack.integrity, actualDigest, `integrity hash mismatch for '${id}' (${pack.templateRef})`);
+    } else {
+      assert.equal(pack.trustLevel, "external-unverified", `external pack '${id}' must stay 'external-unverified'`);
+      assert.equal(pack.integrity, null, `external pack '${id}' must stay integrity: null`);
+    }
 
     if (pack.sourceUrl) {
       assert.ok(row.sourceUrl.includes(pack.sourceUrl), `Exact sourceUrl missing in docs/EXTENSIONS.md row for '${id}': ${pack.sourceUrl}`);

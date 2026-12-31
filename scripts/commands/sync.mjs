@@ -4,17 +4,26 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { hasManualEdit, renderAllAdapterTargets } from "../adapters/renderer.mjs";
+import { emitJsonError, emitJsonResult } from "../cli-output.mjs";
 import { readPendingExclude, syncPendingExclude } from "../exclude.mjs";
 import { writeFileAtomic } from "../init.mjs";
 
-export function syncAdapterTargets(root, { dryRun = false, force = false, isPathSafeInRoot } = {}) {
+export function syncAdapterTargets(root, { dryRun = false, force = false, isPathSafeInRoot, asJson = false } = {}) {
+  const log = asJson ? () => {} : console.log;
+  const errLog = asJson ? () => {} : console.error;
+  const errors = [];
+  const conflictPaths = [];
   const rendered = renderAllAdapterTargets(root);
   if (!rendered.ok) {
-    for (const e of rendered.errors) console.error(`sync: adapter error: ${e}`);
-    return { ok: false, conflicts: 0, written: 0, unchanged: 0, skippedMissing: false };
+    for (const e of rendered.errors) {
+      const msg = `sync: adapter error: ${e}`;
+      errors.push(msg);
+      errLog(msg);
+    }
+    return { ok: false, conflicts: 0, conflictPaths, written: 0, unchanged: 0, targetCount: 0, skippedMissing: false, errors };
   }
   if (rendered.dirMissing) {
-    return { ok: true, conflicts: 0, written: 0, unchanged: 0, skippedMissing: true };
+    return { ok: true, conflicts: 0, conflictPaths, written: 0, unchanged: 0, targetCount: 0, skippedMissing: true, errors };
   }
   let written = 0;
   let unchanged = 0;
@@ -23,8 +32,10 @@ export function syncAdapterTargets(root, { dryRun = false, force = false, isPath
   for (const t of rendered.targets) {
     const dest = join(root, ...t.path.split("/"));
     if (!isPathSafeInRoot(root, t.path)) {
-      console.error(`sync: unsafe adapter target path: ${t.path}`);
-      return { ok: false, conflicts, written, unchanged, skippedMissing: false };
+      const msg = `sync: unsafe adapter target path: ${t.path}`;
+      errors.push(msg);
+      errLog(msg);
+      return { ok: false, conflicts, conflictPaths, written, unchanged, targetCount: rendered.targets.length, skippedMissing: false, errors };
     }
     if (existsSync(dest)) {
       const existing = readFileSync(dest, "utf8");
@@ -33,7 +44,10 @@ export function syncAdapterTargets(root, { dryRun = false, force = false, isPath
         continue;
       }
       if (!force && hasManualEdit(existing, t.content)) {
-        console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${t.path}`);
+        const msg = `sync: CONFLICT (locally modified, use --force to overwrite): ${t.path}`;
+        errors.push(msg);
+        conflictPaths.push(t.path);
+        errLog(msg);
         conflicts += 1;
         continue;
       }
@@ -43,8 +57,8 @@ export function syncAdapterTargets(root, { dryRun = false, force = false, isPath
     }
     written += 1;
   }
-  console.log(`sync${modeLabel}: ${rendered.targets.length} adapter target(s) from templates/core-instructions.json (written=${written}, unchanged=${unchanged}, conflicts=${conflicts})`);
-  return { ok: conflicts === 0, conflicts, written, unchanged, skippedMissing: false };
+  log(`sync${modeLabel}: ${rendered.targets.length} adapter target(s) from templates/core-instructions.json (written=${written}, unchanged=${unchanged}, conflicts=${conflicts})`);
+  return { ok: conflicts === 0, conflicts, conflictPaths, written, unchanged, targetCount: rendered.targets.length, skippedMissing: false, errors };
 }
 
 export function runSync(
@@ -52,6 +66,7 @@ export function runSync(
   {
     dryRun = false,
     force = false,
+    asJson = false,
     skillsRoot = ".agents/skills",
     generatedSkillTargets = [],
     canonicalSkillFiles,
@@ -59,36 +74,109 @@ export function runSync(
     isPathSafeInRoot,
   } = {},
 ) {
+  const log = asJson ? () => {} : console.log;
+  const errLog = asJson ? () => {} : console.error;
+  const warnings = [];
+  const errors = [];
+  const targetReports = [];
+
   let pendingSynced = false;
+  let pendingExcludeInfo = null;
   if (readPendingExclude(root)) {
     const pRes = syncPendingExclude(root, { dryRun });
     if (!pRes.ok) {
-      console.error(`sync: exclude error: ${pRes.error}`);
+      const msg = `sync: exclude error: ${pRes.error}`;
+      errors.push(msg);
+      if (asJson) {
+        emitJsonError("SYNC_EXCLUDE_ERROR", pRes.error, { dryRun, force, warnings, errors });
+      } else {
+        errLog(msg);
+      }
       return 1;
     }
     if (pRes.applied) {
       pendingSynced = true;
+      pendingExcludeInfo = { applied: true, count: pRes.entries.length, excludePath: pRes.excludePath };
       const modeLabel = dryRun ? " (dry-run)" : "";
-      console.log(`sync${modeLabel}: applied ${pRes.entries.length} pending exclude entry/entries -> ${pRes.excludePath}`);
+      log(`sync${modeLabel}: applied ${pRes.entries.length} pending exclude entry/entries -> ${pRes.excludePath}`);
     } else if (pRes.warning) {
-      console.log(`sync: WARNING ${pRes.warning}`);
+      pendingExcludeInfo = { applied: false, warning: pRes.warning };
+      warnings.push(pRes.warning);
+      log(`sync: WARNING ${pRes.warning}`);
     }
   }
 
-  const adapterRes = syncAdapterTargets(root, { dryRun, force, isPathSafeInRoot });
+  const adapterRes = syncAdapterTargets(root, { dryRun, force, isPathSafeInRoot, asJson });
   let totalConflicts = adapterRes.conflicts;
+  errors.push(...adapterRes.errors);
   if (!adapterRes.ok && adapterRes.conflicts === 0) {
+    if (asJson) {
+      emitJsonError("SYNC_ADAPTER_ERROR", adapterRes.errors[0] || "Adapter sync failed.", {
+        dryRun,
+        force,
+        pendingExclude: pendingExcludeInfo,
+        adapters: {
+          written: adapterRes.written,
+          unchanged: adapterRes.unchanged,
+          conflicts: adapterRes.conflicts,
+          conflictPaths: adapterRes.conflictPaths,
+          targetCount: adapterRes.targetCount,
+          skippedMissing: adapterRes.skippedMissing,
+        },
+        targets: targetReports,
+        warnings,
+        errors,
+      });
+    }
     return 1;
   }
 
   let canonical;
-  try { canonical = canonicalSkillFiles(root); } catch (e) { console.error(`sync: ${e.message}`); return 1; }
-  if (Object.keys(canonical).length === 0) {
-    if (pendingSynced || !adapterRes.skippedMissing) return totalConflicts > 0 ? 1 : 0;
-    const modeLabel = dryRun ? " (dry-run)" : "";
-    console.log(`sync${modeLabel}: no skills found under ${skillsRoot} (nothing to sync)`);
-    return totalConflicts > 0 ? 1 : 0;
+  try {
+    canonical = canonicalSkillFiles(root);
+  } catch (e) {
+    const msg = `sync: ${e.message}`;
+    errors.push(msg);
+    if (asJson) {
+      emitJsonError("SYNC_SKILL_SCAN_ERROR", e.message, { dryRun, force, warnings, errors });
+    } else {
+      errLog(msg);
+    }
+    return 1;
   }
+
+  const canonicalCount = Object.keys(canonical).length;
+  if (canonicalCount === 0) {
+    if (!pendingSynced && adapterRes.skippedMissing) {
+      const modeLabel = dryRun ? " (dry-run)" : "";
+      log(`sync${modeLabel}: no skills found under ${skillsRoot} (nothing to sync)`);
+    }
+    const ok = totalConflicts === 0;
+    if (asJson) {
+      emitJsonResult({
+        ok,
+        schemaVersion: 1,
+        dryRun,
+        force,
+        pendingExclude: pendingExcludeInfo,
+        adapters: {
+          written: adapterRes.written,
+          unchanged: adapterRes.unchanged,
+          conflicts: adapterRes.conflicts,
+          conflictPaths: adapterRes.conflictPaths,
+          targetCount: adapterRes.targetCount,
+          skippedMissing: adapterRes.skippedMissing,
+        },
+        canonicalSkillFiles: 0,
+        targets: targetReports,
+        conflicts: totalConflicts,
+        warnings,
+        errors,
+      });
+    }
+    return ok ? 0 : 1;
+  }
+
   for (const target of generatedSkillTargets) {
     const destDir = join(root, target.dir);
     const manifestFull = join(root, target.manifest);
@@ -161,15 +249,56 @@ export function runSync(
         writeFileAtomic(manifestFull, `${JSON.stringify(manifest, null, 2)}\n`);
       }
     } catch (e) {
-      console.error(`sync: ${e.message}`);
+      const msg = `sync: ${e.message}`;
+      errors.push(msg);
+      if (asJson) {
+        emitJsonError("SYNC_TARGET_ERROR", e.message, { dryRun, force, targets: targetReports, warnings, errors });
+      } else {
+        errLog(msg);
+      }
       return 1;
     }
     for (const c of conflicts) {
-      console.error(`sync: CONFLICT (locally modified, use --force to overwrite): ${c}`);
+      const msg = `sync: CONFLICT (locally modified, use --force to overwrite): ${c}`;
+      errors.push(msg);
+      errLog(msg);
     }
     totalConflicts += conflicts.length;
+    targetReports.push({
+      dir: target.dir,
+      canonicalCount,
+      written,
+      unchanged,
+      removed,
+      conflicts: conflicts.length,
+      conflictPaths: conflicts,
+    });
     const modeLabel = dryRun ? " (dry-run)" : "";
-    console.log(`sync${modeLabel}: ${Object.keys(canonical).length} canonical file(s) -> ${target.dir} (written=${written}, unchanged=${unchanged}, removed=${removed}, conflicts=${conflicts.length})`);
+    log(`sync${modeLabel}: ${canonicalCount} canonical file(s) -> ${target.dir} (written=${written}, unchanged=${unchanged}, removed=${removed}, conflicts=${conflicts.length})`);
   }
-  return totalConflicts > 0 ? 1 : 0;
+
+  const ok = totalConflicts === 0;
+  if (asJson) {
+    emitJsonResult({
+      ok,
+      schemaVersion: 1,
+      dryRun,
+      force,
+      pendingExclude: pendingExcludeInfo,
+      adapters: {
+        written: adapterRes.written,
+        unchanged: adapterRes.unchanged,
+        conflicts: adapterRes.conflicts,
+        conflictPaths: adapterRes.conflictPaths,
+        targetCount: adapterRes.targetCount,
+        skippedMissing: adapterRes.skippedMissing,
+      },
+      canonicalSkillFiles: canonicalCount,
+      targets: targetReports,
+      conflicts: totalConflicts,
+      warnings,
+      errors,
+    });
+  }
+  return ok ? 0 : 1;
 }

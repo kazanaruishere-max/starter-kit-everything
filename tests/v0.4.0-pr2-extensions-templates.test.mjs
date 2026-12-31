@@ -102,7 +102,13 @@ test("5 GitHub target packs enforce license, attribution, costTier, loadMode, an
     if (p.pinnedCommit !== null) {
       assert.match(p.pinnedCommit, /^[0-9a-f]{40}$/);
     }
-    assert.equal(p.integrity, null);
+    if (p.verificationStatus === "first-party-curated") {
+      assert.equal(p.trustLevel, "first-party-verified");
+      assert.match(String(p.integrity), /^sha256-[0-9a-f]{64}$/);
+    } else {
+      assert.equal(p.trustLevel, "external-unverified");
+      assert.equal(p.integrity, null);
+    }
   }
 
   const unslop = byId.get("unslop");

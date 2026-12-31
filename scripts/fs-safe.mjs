@@ -8,19 +8,38 @@ import { fileURLToPath } from "node:url";
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 export const SKE_PACKAGE_ROOT = resolve(MODULE_DIR, "..");
 
-export const DEFAULT_SKIP_DIRS = new Set([
-  ".git",
-  ".ske",
-  "node_modules",
-  ".venv",
+export const CACHE_SKIP_DIRS = new Set([
   "__pycache__",
   ".pytest_cache",
   ".ruff_cache",
   ".mypy_cache",
+]);
+
+export const BUILD_OUTPUT_DIRS = new Set([
+  ".next",
+  "dist",
+  "build",
+  "target",
+  "coverage",
+  "out",
+  ".turbo",
+  ".nuxt",
+  ".svelte-kit",
+]);
+
+export const BASE_SKIP_DIRS = new Set([
+  ".git",
+  ".ske",
+  "node_modules",
+  ".venv",
+  ...CACHE_SKIP_DIRS,
   ".worktrees",
+  ".next",
   "dist",
   "build",
 ]);
+
+export const DEFAULT_SKIP_DIRS = BASE_SKIP_DIRS;
 
 export function toPosix(p) {
   return String(p).split(sep).join("/").replace(/\\/g, "/");

@@ -10,7 +10,7 @@ export const PINNED_COMMIT_RE = /^[0-9a-f]{40}$/;
 export const INTEGRITY_SHA256_RE = /^sha256-[0-9a-f]{64}$/;
 export const EXTENSION_LOAD_MODES = Object.freeze(["lazy-load", "reference-only"]);
 export const EXTENSION_COST_TIERS = Object.freeze(["light", "medium", "heavy-paid-audit", "subagent-swarm"]);
-export const EXTENSION_TRUST_LEVELS = Object.freeze(["first-party", "external-pinned", "external-unverified"]);
+export const EXTENSION_TRUST_LEVELS = Object.freeze(["first-party", "first-party-verified", "external-pinned", "external-unverified"]);
 export const EXTENSION_PRECEDENCES = Object.freeze(["advisory", "ske-core-wins"]);
 const ATTRIBUTION_REQUIRED_LICENSES = new Set(["CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0"]);
 
