@@ -101,6 +101,24 @@ export const OPERATOR_OWNED_STARTER_FILES = Object.freeze([
   "ske.config.json",
 ]);
 
+export const BROWNFIELD_PROTECTED_FILES = Object.freeze([
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  "VERIFY.md",
+]);
+
+function isSkeGeneratedGovernanceFile(rel, destPath, existingManifest) {
+  if (existingManifest?.files?.[rel]) return true;
+  if (!existsSync(destPath)) return false;
+  try {
+    const content = readFileSync(destPath, "utf8");
+    return content.includes("<!-- ske-generated:") || content.includes("SKE Verification Contract");
+  } catch {
+    return false;
+  }
+}
+
 export function sha256Content(content) {
   const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
   const isText = buf.includes(0) === false;
@@ -538,6 +556,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   const created = [];
   const skipped = [];
   const overwritten = [];
+  const preservedCustom = [];
+  const proposed = [];
   const warnings = [];
   const manifestFiles = {};
 
@@ -563,6 +583,19 @@ export function initProject(targetDir = process.cwd(), options = {}) {
 
     if (exists && !force) {
       skipped.push(rel);
+      const isBrownfieldGovernance = BROWNFIELD_PROTECTED_FILES.includes(rel);
+      if (isBrownfieldGovernance && !isSkeGeneratedGovernanceFile(rel, dest, existingManifest)) {
+        preservedCustom.push(rel);
+        const proposedRel = `.ske/proposed/${rel}`;
+        if (!dryRun) {
+          const proposedDest = join(resolvedTarget, ...proposedRel.split("/"));
+          writeFileAtomic(proposedDest, item.content);
+        }
+        proposed.push(proposedRel);
+        warnings.push(
+          `Preserved custom brownfield file '${rel}' (not SKE-generated). Review merge suggestion at '${proposedRel}' or re-run with --force to overwrite.`,
+        );
+      }
       const prevEntry = existingManifest?.files?.[rel];
       if (prevEntry && typeof prevEntry.sha256 === "string") {
         manifestFiles[rel] = {
@@ -609,6 +642,15 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       overwritten.push(rel);
     } else {
       created.push(rel);
+    }
+  }
+
+  // Detect custom CLAUDE.md even though init does not generate CLAUDE.md directly.
+  if (!force) {
+    const claudeDest = join(resolvedTarget, "CLAUDE.md");
+    if (existsSync(claudeDest) && !isSkeGeneratedGovernanceFile("CLAUDE.md", claudeDest, existingManifest)) {
+      preservedCustom.push("CLAUDE.md");
+      warnings.push("Preserved custom brownfield file 'CLAUDE.md' (not SKE-generated). Merge SKE pointers manually if needed.");
     }
   }
 
@@ -692,6 +734,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     created,
     skipped,
     overwritten,
+    preservedCustom,
+    proposed,
     manifestPath: MANIFEST_REL,
     exclude: excludeResult,
     gitignore: gitignoreResult,
@@ -719,6 +763,7 @@ export function formatInitReport(result) {
     `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
     `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
     `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,
+    ...(result.preservedCustom?.length ? [`  preserved custom: ${result.preservedCustom.join(", ")}`] : []),
     `  manifest: ${result.manifestPath}`,
   ];
   if (result.exclude) {

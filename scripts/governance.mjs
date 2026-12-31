@@ -96,7 +96,7 @@ const REQUIRED_FIELDS = [
   "verificationCommands",
 ];
 const ALLOWED_FIELDS = new Set(REQUIRED_FIELDS);
-const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const ID_RE = /^[A-Z0-9][A-Z0-9_-]{1,63}$/;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 
 function toPosix(p) {

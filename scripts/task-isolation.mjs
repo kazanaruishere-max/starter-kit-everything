@@ -23,6 +23,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { resolveGitExcludePath } from "./exclude.mjs";
 import { checkSafePathInRoot, toPosix } from "./fs-safe.mjs";
 import { writeFileAtomic } from "./init.mjs";
+import { resolveTierAndProfiles } from "./tier-config.mjs";
 
 export const TASKS_DIR_REL = ".handoff/tasks";
 export const WORKTREES_DIR_REL = ".handoff/worktrees";
@@ -51,7 +52,9 @@ export const ERROR_CODES = Object.freeze({
   LEASE_EXPIRED: "LEASE_EXPIRED",
   LEASE_TOKEN_MISMATCH: "LEASE_TOKEN_MISMATCH",
   SHARED_PATH_CONFLICT: "SHARED_PATH_CONFLICT",
+  SHARED_PATH_CONTRACT_REQUIRED: "SHARED_PATH_CONTRACT_REQUIRED",
   ALLOWED_PATH_VIOLATION: "ALLOWED_PATH_VIOLATION",
+  REVIEWER_INDEPENDENCE_REQUIRED: "REVIEWER_INDEPENDENCE_REQUIRED",
   INVALID_TRANSITION: "INVALID_TRANSITION",
   INVALID_TASK_MANIFEST: "INVALID_TASK_MANIFEST",
   WORKTREE_CONFLICT: "WORKTREE_CONFLICT",
@@ -69,7 +72,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   INTEGRATED: new Set([]),
 });
 
-const TASK_ID_RE = /^[A-Z0-9][A-Z0-9_-]{1,63}$/;
+export const TASK_ID_RE = /^[A-Z0-9][A-Z0-9_-]{1,63}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHELL_META_RE = /[;&|`$<>\\]/;
 
@@ -488,6 +491,9 @@ export function validateTaskManifest(manifest) {
       if (!norm.ok) errors.push(`sharedPaths: ${norm.error}`);
     }
   }
+  if (manifest.contractLock !== undefined && typeof manifest.contractLock !== "boolean") {
+    errors.push("task.json contractLock must be a boolean.");
+  }
   if (manifest.baseBranch !== undefined && manifest.baseBranch !== null && !isValidRefName(manifest.baseBranch)) {
     errors.push(`Invalid baseBranch '${manifest.baseBranch}'.`);
   }
@@ -506,6 +512,9 @@ export function validateLeaseObject(lease) {
   if (!isValidTaskId(lease.taskId)) errors.push(`lease.json invalid taskId '${lease.taskId}'.`);
   if (typeof lease.leaseToken !== "string" || !UUID_RE.test(lease.leaseToken)) {
     errors.push("lease.json leaseToken must be a valid UUID.");
+  }
+  if (lease.reviewerAgent !== undefined && lease.reviewerAgent !== null && (typeof lease.reviewerAgent !== "string" || !lease.reviewerAgent.trim())) {
+    errors.push("lease.json reviewerAgent must be a non-empty string.");
   }
   if (!Number.isInteger(lease.holderPid) || lease.holderPid < 1) {
     errors.push("lease.json holderPid must be a positive integer.");
@@ -573,13 +582,45 @@ function verifyActiveLease(lease, { leaseToken, nowMs = Date.now() }) {
   return { ok: true };
 }
 
+function collectPairwiseOverlaps(taskA, taskB) {
+  const aAllowed = taskA.allowedPaths ?? [];
+  const aShared = taskA.sharedPaths ?? [];
+  const bAllowed = taskB.allowedPaths ?? [];
+  const bShared = taskB.sharedPaths ?? [];
+  const overlapped = [];
+  const seenKeys = new Set();
+
+  const pushOverlap = (kind, rawA, rawB) => {
+    if (!patternsOverlap(rawA, rawB)) return;
+    const normA = normalizePatternPath(rawA).pattern ?? toPosix(rawA);
+    const normB = normalizePatternPath(rawB).pattern ?? toPosix(rawB);
+    const pairKey = normA <= normB ? `${normA}<->${normB}` : `${normB}<->${normA}`;
+    if (seenKeys.has(pairKey)) return;
+    seenKeys.add(pairKey);
+    overlapped.push({ kind, candidate: normA, active: normB });
+  };
+
+  // Contract-first separation: sharedPaths are checked independently first (highest priority),
+  // then allowedPaths, then cross-overlaps, deduplicating identical path pairs.
+  for (const cs of aShared) {
+    for (const os of bShared) pushOverlap("shared", cs, os);
+  }
+  for (const ca of aAllowed) {
+    for (const ob of bAllowed) pushOverlap("allowed", ca, ob);
+  }
+  for (const ca of aAllowed) {
+    for (const os of bShared) pushOverlap("cross", ca, os);
+  }
+  for (const cs of aShared) {
+    for (const ob of bAllowed) pushOverlap("cross", cs, ob);
+  }
+
+  return overlapped;
+}
+
 function checkPathConflicts(root, candidateTask, excludeTaskId) {
   const tasksBase = join(resolve(root), ...TASKS_DIR_REL.split("/"));
   if (!existsSync(tasksBase)) return { ok: true, conflicts: [] };
-  const candidateWritable = [
-    ...(candidateTask.allowedPaths ?? []),
-    ...(candidateTask.sharedPaths ?? []),
-  ];
   const conflicts = [];
 
   for (const entry of readdirSync(tasksBase, { withFileTypes: true })) {
@@ -589,24 +630,7 @@ function checkPathConflicts(root, candidateTask, excludeTaskId) {
     if (!other.ok) continue;
     if (!ACTIVE_PARALLEL_STATES.includes(other.state?.status)) continue;
 
-    const otherPaths = [
-      ...(other.task.allowedPaths ?? []),
-      ...(other.task.sharedPaths ?? []),
-    ];
-    const overlapped = [];
-    const seenPairs = new Set();
-    for (const ca of candidateWritable) {
-      for (const ob of otherPaths) {
-        if (patternsOverlap(ca, ob)) {
-          const normCa = normalizePatternPath(ca).pattern ?? toPosix(ca);
-          const normOb = normalizePatternPath(ob).pattern ?? toPosix(ob);
-          const pairKey = normCa <= normOb ? `${normCa}<->${normOb}` : `${normOb}<->${normCa}`;
-          if (seenPairs.has(pairKey)) continue;
-          seenPairs.add(pairKey);
-          overlapped.push({ candidate: normCa, active: normOb });
-        }
-      }
-    }
+    const overlapped = collectPairwiseOverlaps(candidateTask, other.task);
     if (overlapped.length > 0) {
       conflicts.push({
         taskId: entry.name,
@@ -619,7 +643,7 @@ function checkPathConflicts(root, candidateTask, excludeTaskId) {
 
   if (conflicts.length > 0) {
     const details = conflicts
-      .map((c) => `${c.taskId} (owner=${c.ownerId}, status=${c.status}: ${c.paths.map((p) => `${p.candidate}<->${p.active}`).join(", ")})`)
+      .map((c) => `${c.taskId} (owner=${c.ownerId}, status=${c.status}: ${c.paths.map((p) => `[${p.kind}] ${p.candidate}<->${p.active}`).join(", ")})`)
       .join("; ");
     return fail(
       ERROR_CODES.SHARED_PATH_CONFLICT,
@@ -630,13 +654,39 @@ function checkPathConflicts(root, candidateTask, excludeTaskId) {
   return { ok: true, conflicts: [] };
 }
 
-function validateChangedPathsAgainstAllowed(changedPaths, allowedPaths) {
+function validateChangedPathsAgainstAllowed(changedPaths, allowedPaths, sharedPaths = [], { contractLock = false } = {}) {
   const violations = [];
+  const sharedViolations = [];
   for (const p of changedPaths) {
+    const inShared = sharedPaths.some((pat) => pathMatchesPattern(p, pat));
+    if (inShared) {
+      if (!contractLock) {
+        sharedViolations.push(p);
+      }
+      continue;
+    }
     const allowed = allowedPaths.some((pat) => pathMatchesPattern(p, pat));
     if (!allowed) violations.push(p);
   }
-  return violations;
+  return { violations, sharedViolations };
+}
+
+function readProjectReviewPolicy(root) {
+  const cfgPath = join(resolve(root), "ske.config.json");
+  if (!existsSync(cfgPath)) {
+    return { ok: true, mode: "local", tier: "standard", requiresIndependentReviewer: false, source: "default" };
+  }
+  const parsed = readJsonFile(cfgPath);
+  if (!parsed.ok || !parsed.data || typeof parsed.data !== "object") {
+    return { ok: false, error: `Invalid ske.config.json: ${parsed.error ?? "expected object"}`, requiresIndependentReviewer: true };
+  }
+  const resolved = resolveTierAndProfiles(parsed.data);
+  if (!resolved.ok) {
+    return { ok: false, error: resolved.error, requiresIndependentReviewer: true };
+  }
+  const mode = parsed.data.mode === "team" ? "team" : "local";
+  const requiresIndependentReviewer = resolved.tier === "strict" || mode === "team";
+  return { ok: true, mode, tier: resolved.tier, requiresIndependentReviewer, source: resolved.source };
 }
 
 // ---- Public Task Isolation Operations ------------------------------------
@@ -738,6 +788,7 @@ export function createTask(root, options = {}) {
     title: typeof options.title === "string" && options.title.trim() ? options.title.trim() : taskId,
     allowedPaths,
     sharedPaths,
+    contractLock: Boolean(options.contractLock),
     dependsOn: Array.isArray(options.dependsOn) ? options.dependsOn : [],
     baseBranch,
     baseCommit: baseCommit ?? null,
@@ -986,12 +1037,24 @@ export function markTaskReady(root, taskId, { leaseToken, command = "manual", ex
       return fail(ERROR_CODES.WORKTREE_CONFLICT, `Unable to inspect worktree diff: ${changedRes.error}`);
     }
 
-    const violations = validateChangedPathsAgainstAllowed(changedRes.paths, bundle.task.allowedPaths ?? []);
-    if (violations.length > 0) {
+    const scopeCheck = validateChangedPathsAgainstAllowed(
+      changedRes.paths,
+      bundle.task.allowedPaths ?? [],
+      bundle.task.sharedPaths ?? [],
+      { contractLock: Boolean(bundle.task.contractLock) },
+    );
+    if (scopeCheck.sharedViolations.length > 0) {
+      return fail(
+        ERROR_CODES.SHARED_PATH_CONTRACT_REQUIRED,
+        `Worktree modifies sharedPaths without explicit contractLock: ${scopeCheck.sharedViolations.join(", ")}`,
+        { violations: scopeCheck.sharedViolations, sharedPaths: bundle.task.sharedPaths },
+      );
+    }
+    if (scopeCheck.violations.length > 0) {
       return fail(
         ERROR_CODES.ALLOWED_PATH_VIOLATION,
-        `Worktree modifies files outside allowedPaths: ${violations.join(", ")}`,
-        { violations, allowedPaths: bundle.task.allowedPaths },
+        `Worktree modifies files outside allowedPaths: ${scopeCheck.violations.join(", ")}`,
+        { violations: scopeCheck.violations, allowedPaths: bundle.task.allowedPaths },
       );
     }
 
@@ -1164,7 +1227,11 @@ export function reclaimTask(root, taskId, { ownerId = "agent", ttlMs = DEFAULT_L
   });
 }
 
-export function integrateTask(root, taskId, { leaseToken, verifyCmd = null, cleanupWorktree = false, force = false } = {}) {
+export function integrateTask(
+  root,
+  taskId,
+  { leaseToken, verifyCmd = null, cleanupWorktree = false, force = false, reviewerAgent = null } = {},
+) {
   const resolvedRoot = resolve(root);
   if (!isValidTaskId(taskId)) {
     return fail(ERROR_CODES.INVALID_TASK_MANIFEST, `Invalid taskId '${taskId}'.`);
@@ -1184,6 +1251,35 @@ export function integrateTask(root, taskId, { leaseToken, verifyCmd = null, clea
           `Task '${taskId}' must be READY_FOR_INTEGRATION before integrate (current: '${bundle.state.status}').`,
         );
       }
+
+      const policy = readProjectReviewPolicy(resolvedRoot);
+      if (!policy.ok) {
+        return fail(
+          ERROR_CODES.REVIEWER_INDEPENDENCE_REQUIRED,
+          `Unable to resolve tier/mode policy for reviewer check: ${policy.error}`,
+        );
+      }
+      const builderId = String(bundle.lease?.ownerId ?? bundle.state?.ownerId ?? "").trim();
+      const reviewerId = String(reviewerAgent ?? bundle.lease?.reviewerAgent ?? bundle.evidence?.reviewerAgent ?? "").trim();
+      const builderNorm = builderId.toLowerCase();
+      const reviewerNorm = reviewerId.toLowerCase();
+      if (policy.requiresIndependentReviewer) {
+        if (!reviewerNorm) {
+          return fail(
+            ERROR_CODES.REVIEWER_INDEPENDENCE_REQUIRED,
+            `Independent reviewerAgent is required in tier='${policy.tier}' / mode='${policy.mode}' before integrating task '${taskId}'.`,
+          );
+        }
+        if (builderNorm && reviewerNorm === builderNorm) {
+          return fail(
+            ERROR_CODES.REVIEWER_INDEPENDENCE_REQUIRED,
+            `Builder and reviewer must be distinct agents (builder='${builderId}', reviewer='${reviewerId}').`,
+          );
+        }
+      }
+      const reviewerStatus = reviewerNorm
+        ? (builderNorm && reviewerNorm === builderNorm ? "self-solo" : "independent")
+        : "unreviewed-solo";
 
       const cleanTarget = isWorkingTreeClean(resolvedRoot, { ignoreTaskRuntime: true });
       if (!cleanTarget.ok || !cleanTarget.clean) {
@@ -1215,12 +1311,24 @@ export function integrateTask(root, taskId, { leaseToken, verifyCmd = null, clea
       if (!changedRes.ok) {
         return fail(ERROR_CODES.WORKTREE_CONFLICT, `Failed to inspect worktree changes: ${changedRes.error}`);
       }
-      const violations = validateChangedPathsAgainstAllowed(changedRes.paths, bundle.task.allowedPaths ?? []);
-      if (violations.length > 0) {
+      const scopeCheck = validateChangedPathsAgainstAllowed(
+        changedRes.paths,
+        bundle.task.allowedPaths ?? [],
+        bundle.task.sharedPaths ?? [],
+        { contractLock: Boolean(bundle.task.contractLock) },
+      );
+      if (scopeCheck.sharedViolations.length > 0) {
+        return fail(
+          ERROR_CODES.SHARED_PATH_CONTRACT_REQUIRED,
+          `Worktree modifies sharedPaths without explicit contractLock: ${scopeCheck.sharedViolations.join(", ")}`,
+          { violations: scopeCheck.sharedViolations, sharedPaths: bundle.task.sharedPaths },
+        );
+      }
+      if (scopeCheck.violations.length > 0) {
         return fail(
           ERROR_CODES.ALLOWED_PATH_VIOLATION,
-          `Worktree modifies files outside allowedPaths: ${violations.join(", ")}`,
-          { violations },
+          `Worktree modifies files outside allowedPaths: ${scopeCheck.violations.join(", ")}`,
+          { violations: scopeCheck.violations },
         );
       }
 
@@ -1290,6 +1398,8 @@ export function integrateTask(root, taskId, { leaseToken, verifyCmd = null, clea
         command: verifyCommand,
         exitCode: verifyExitCode,
         status: verificationStatus,
+        reviewerAgent: reviewerId || null,
+        reviewerStatus,
         commit: integratedCommit,
         verifiedAt: now,
       };
@@ -1466,19 +1576,14 @@ export function validateIsolatedTasks(root) {
     }
   }
 
-  // Pairwise active task path overlap check
+  // Pairwise active task path overlap check (allowedPaths vs sharedPaths separated)
   for (let i = 0; i < activeTasks.length; i += 1) {
     for (let j = i + 1; j < activeTasks.length; j += 1) {
       const a = activeTasks[i];
       const b = activeTasks[j];
-      const aPaths = [...(a.task.allowedPaths ?? []), ...(a.task.sharedPaths ?? [])];
-      const bPaths = [...(b.task.allowedPaths ?? []), ...(b.task.sharedPaths ?? [])];
-      for (const ap of aPaths) {
-        for (const bp of bPaths) {
-          if (patternsOverlap(ap, bp)) {
-            errors.push(`SHARED_PATH_CONFLICT: active tasks '${a.taskId}' and '${b.taskId}' overlap on '${ap}' <-> '${bp}'.`);
-          }
-        }
+      const overlaps = collectPairwiseOverlaps(a.task, b.task);
+      for (const ov of overlaps) {
+        errors.push(`SHARED_PATH_CONFLICT: active tasks '${a.taskId}' and '${b.taskId}' overlap [${ov.kind}] on '${ov.candidate}' <-> '${ov.active}'.`);
       }
     }
   }
@@ -1491,6 +1596,119 @@ export function validateIsolatedTasks(root) {
     warnings,
     expiredLeases,
     orphanLocks,
+  };
+}
+
+export function summarizeTasksHandoff(root) {
+  const resolvedRoot = resolve(root);
+  const base = join(resolvedRoot, ...TASKS_DIR_REL.split("/"));
+  const generatedAt = new Date().toISOString();
+  if (!existsSync(base)) {
+    return {
+      ok: true,
+      readOnly: true,
+      generatedAt,
+      total: 0,
+      activeCount: 0,
+      expiredCount: 0,
+      readyCount: 0,
+      legacyCount: 0,
+      conflictCount: 0,
+      tasks: [],
+      legacyTasks: [],
+      conflicts: [],
+    };
+  }
+
+  const tasks = [];
+  const legacyTasks = [];
+  const activeBundles = [];
+  const nowMs = Date.now();
+
+  for (const entry of readdirSync(base, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.isDirectory()) {
+      const bundle = readTaskBundle(resolvedRoot, entry.name);
+      if (!bundle.ok) {
+        tasks.push({
+          taskId: entry.name,
+          status: "INVALID",
+          ownerId: null,
+          reviewerAgent: null,
+          allowedPaths: [],
+          sharedPaths: [],
+          contractLock: false,
+          leaseStatus: "NONE",
+          leaseExpired: false,
+          expiresAt: null,
+          verificationStatus: null,
+          error: bundle.error,
+          code: bundle.code,
+        });
+        continue;
+      }
+      const expiresMs = bundle.lease ? Date.parse(bundle.lease.expiresAt) : NaN;
+      const leaseExpired = Boolean(bundle.lease && Number.isFinite(expiresMs) && expiresMs <= nowMs);
+      const leaseStatus = !bundle.lease ? "NONE" : (leaseExpired ? "EXPIRED" : "ACTIVE");
+      const status = bundle.state.status;
+      tasks.push({
+        taskId: bundle.task.taskId,
+        title: bundle.task.title,
+        status,
+        ownerId: bundle.lease?.ownerId ?? bundle.state.ownerId ?? null,
+        reviewerAgent: bundle.lease?.reviewerAgent ?? bundle.evidence?.reviewerAgent ?? null,
+        allowedPaths: bundle.task.allowedPaths ?? [],
+        sharedPaths: bundle.task.sharedPaths ?? [],
+        contractLock: Boolean(bundle.task.contractLock),
+        branch: bundle.state.branch ?? bundle.lease?.branch ?? null,
+        worktreePath: bundle.state.worktreePath ?? bundle.lease?.worktreePath ?? null,
+        leaseStatus,
+        leaseExpired,
+        expiresAt: bundle.lease?.expiresAt ?? null,
+        verificationStatus: bundle.state.verificationStatus ?? bundle.evidence?.status ?? null,
+        commit: bundle.state.integratedCommit ?? bundle.evidence?.commit ?? null,
+      });
+      if (ACTIVE_PARALLEL_STATES.includes(status)) {
+        activeBundles.push(bundle);
+      }
+    } else if (entry.isFile() && entry.name.endsWith(".json")) {
+      legacyTasks.push({
+        taskId: entry.name.slice(0, -5),
+        path: `${TASKS_DIR_REL}/${entry.name}`,
+        format: "legacy-v0.2.0",
+      });
+    }
+  }
+
+  const conflicts = [];
+  for (let i = 0; i < activeBundles.length; i += 1) {
+    for (let j = i + 1; j < activeBundles.length; j += 1) {
+      const a = activeBundles[i];
+      const b = activeBundles[j];
+      const overlaps = collectPairwiseOverlaps(a.task, b.task);
+      if (overlaps.length > 0) {
+        conflicts.push({
+          taskA: a.task.taskId,
+          taskB: b.task.taskId,
+          paths: overlaps,
+        });
+      }
+    }
+  }
+
+  const active = tasks.filter((t) => ACTIVE_PARALLEL_STATES.includes(t.status));
+  return {
+    ok: true,
+    readOnly: true,
+    generatedAt,
+    total: tasks.length,
+    activeCount: active.length,
+    expiredCount: active.filter((t) => t.leaseExpired).length,
+    readyCount: active.filter((t) => t.status === "READY_FOR_INTEGRATION").length,
+    legacyCount: legacyTasks.length,
+    conflictCount: conflicts.length,
+    tasks,
+    legacyTasks,
+    conflicts,
   };
 }
 
@@ -1514,6 +1732,25 @@ export function formatTaskResult(result) {
   }
   if (result.dryRun) {
     return `task (dry-run): ok`;
+  }
+  if (result.readOnly && Array.isArray(result.tasks)) {
+    const lines = [
+      `task summary (read-only): total=${result.total} active=${result.activeCount} expired=${result.expiredCount} ready=${result.readyCount} conflicts=${result.conflictCount} legacy=${result.legacyCount}`,
+    ];
+    for (const t of result.tasks) {
+      const rev = t.reviewerAgent ? ` reviewer=${t.reviewerAgent}` : "";
+      const owner = t.ownerId ? ` owner=${t.ownerId}` : "";
+      const lease = ` lease=${t.leaseStatus}`;
+      lines.push(`- ${t.taskId}: ${t.status}${lease}${owner}${rev}`);
+    }
+    for (const c of result.conflicts ?? []) {
+      const desc = c.paths.map((p) => `[${p.kind}] ${p.candidate}<->${p.active}`).join(", ");
+      lines.push(`  CONFLICT ${c.taskA} <-> ${c.taskB}: ${desc}`);
+    }
+    for (const l of result.legacyTasks ?? []) {
+      lines.push(`- ${l.taskId}: LEGACY (${l.path})`);
+    }
+    return lines.join("\n");
   }
   if (result.tasks) {
     if (result.tasks.length === 0 && result.legacyTasks.length === 0) {

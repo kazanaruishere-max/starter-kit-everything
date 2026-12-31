@@ -171,8 +171,8 @@ test("1. cross-phase E2E: init -> next -> docs -> add -> task parallel/integrate
     assert.notEqual(baseSha, initialSha);
 
     // 4. ske task: 2 non-overlapping + 1 conflicting sharedPaths
-    assert.equal(createTask(dir, { taskId: "TASK-001", allowedPaths: ["src/auth/**"], sharedPaths: ["src/auth/**"] }).ok, true);
-    assert.equal(createTask(dir, { taskId: "TASK-002", allowedPaths: ["src/billing/**"], sharedPaths: ["src/billing/**"] }).ok, true);
+    assert.equal(createTask(dir, { taskId: "TASK-001", allowedPaths: ["src/auth/**"], sharedPaths: ["src/auth/**"], contractLock: true }).ok, true);
+    assert.equal(createTask(dir, { taskId: "TASK-002", allowedPaths: ["src/billing/**"], sharedPaths: ["src/billing/**"], contractLock: true }).ok, true);
     assert.equal(createTask(dir, { taskId: "TASK-003", allowedPaths: ["src/auth/**"], sharedPaths: ["src/auth/**"] }).ok, true);
 
     const c1 = claimTask(dir, "TASK-001", { ownerId: "agent-1" });

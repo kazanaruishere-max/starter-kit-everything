@@ -19,7 +19,7 @@ Use `--mode team` when two or more contributors share a repository and want SKE 
 **Commit and review in PRs:**
 - `AGENTS.md`, `GEMINI.md`, `VERIFY.md`, `ske.config.json`
 - `.handoff/DISCOVERY.md`
-- `docs/project/task-packet-template.md`, `docs/project/task-packet.example.json`, and active task packets (`TASK-NNN.json`)
+- `docs/project/task-packet-template.md`, `docs/project/task-packet.example.json`, and active task bundles (`.handoff/tasks/<TASK-ID>/`: `task.json`, `state.json`, `lease.json`, `evidence.json`; legacy flat `TASK-NNN.json` remains read-only compatible)
 - `docs/adr/ADR-*.md`
 - `.github/workflows/ske-ci.yml` (and optional `.github/workflows/ske-cd.yml`)
 - `docs/profiles/<id>.md` (installed `project-profile` recipes)
@@ -30,10 +30,21 @@ Use `--mode team` when two or more contributors share a repository and want SKE 
 
 ## Avoiding Merge Conflicts
 
-1. **One PR per TaskPacket (`TASK-NNN.json`).** Give each task its own unique ID and file rather than appending multiple parallel tasks to a single shared JSON file.
-2. **Update `HIGH` decisions via dedicated PR.** Changes to `.handoff/DISCOVERY.md` that resolve or add `HIGH`-impact items should be reviewed and merged before dependent feature PRs branch off `main`.
-3. **Never share `.handoff/STATE.md`.** Each contributor tracks their own active task locally.
-4. **Keep `docs/profiles/` small and focused.** Only install platform recipes the project actually uses.
+1. **One PR per TaskPacket (`.handoff/tasks/<TASK-ID>/`).** Give each task its own unique ID and directory (`task.json`, `state.json`, `lease.json`, `evidence.json`) rather than appending multiple parallel tasks to a single shared JSON file. Legacy flat `TASK-NNN.json` files remain readable as read-only inputs.
+2. **Read-only handoff aggregation.** Use `ske task summary [--json]` to inspect status, owner/builder, reviewer, `allowedPaths`/`sharedPaths`, lease expiry, and cross-task conflicts without writing to `.handoff/STATE.md`.
+3. **Contract-first `sharedPaths`.** Overlapping `sharedPaths` declarations across active tasks fail closed. Modifying a file in `sharedPaths` requires explicit `contractLock: true` (`--contract-lock`) on the task holding the contract phase.
+4. **Update `HIGH` decisions via dedicated PR.** Changes to `.handoff/DISCOVERY.md` that resolve or add `HIGH`-impact items should be reviewed and merged before dependent feature PRs branch off `main`.
+5. **Never share `.handoff/STATE.md`.** Each contributor tracks their own active task locally.
+6. **Keep `docs/profiles/` small and focused.** Only install platform recipes the project actually uses.
+
+## Multi-Project Usage (`SKE_CLI_PATH`)
+
+When managing multiple repositories with one SKE version without a central policy server:
+
+- **Option A — shared local checkout via `SKE_CLI_PATH`:**
+  Set `SKE_CLI_PATH` to the pinned SKE CLI script path (e.g. `export SKE_CLI_PATH=/path/to/starter-kit-everything/scripts/ske.mjs` on POSIX, or `$env:SKE_CLI_PATH = "C:\path\to\starter-kit-everything\scripts\ske.mjs"` on PowerShell) and invoke `node "$SKE_CLI_PATH" check` / `node "$SKE_CLI_PATH" task summary --json` inside each repo.
+- **Option B — pinned `.tgz` tarball:**
+  Build once with `npm pack` and reference the same checksum-verified `starter-kit-everything-<version>.tgz` artifact across repos in CI (`SKE_CLI_PATH`) so every repo runs the exact same rules without adding a runtime dependency server.
 
 ## PR Review & Human Merge Gate
 
