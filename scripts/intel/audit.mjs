@@ -1,19 +1,25 @@
 // Deterministic Hygiene & Blind-Spot Audit (Node >=18, ESM, zero runtime dependencies).
 // Detects:
 //   1. Orphan / dead-code candidates (explicitly labeled "candidate", never absolute verdict)
-//   2. Hardcoded production traps (local machine paths, loopback hosts, FIXME/HACK/XXX markers)
+//   2. Hardcoded production traps (local machine paths, loopback hosts, technical debt comment markers)
 //   3. Native linter / dead-code tool recommendations from repo manifests
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, posix, resolve } from "node:path";
 import { getAdapterForFile } from "./adapters/index.mjs";
 import { isTestFile, isTextFile, toPosix } from "./files.mjs";
-import { buildReverseGraph } from "./impact.mjs";
+import { buildReverseGraph, loadTsPathConfigs } from "./impact.mjs";
 import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
 import { SCANNER_EXTRACTOR } from "./scanner.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
 const MAX_AUDIT_FILE_BYTES = 512 * 1024; // 512 KB
+
+const FIXTURE_DIR_PREFIXES = [
+  "benchmarks/fixtures/",
+  "benchmarks/wave2-fixtures/",
+  "__fixtures__/",
+];
 
 const EXCLUDED_DIR_PREFIXES = [
   "docs/",
@@ -203,8 +209,16 @@ function normalizeRel(filePath) {
   return toPosix(String(filePath)).replace(/^\.\//, "").replace(/^\/+/, "");
 }
 
+function isFixturePath(rel) {
+  return (
+    FIXTURE_DIR_PREFIXES.some((prefix) => rel.startsWith(prefix)) ||
+    rel.includes("/__fixtures__/")
+  );
+}
+
 function isDocOrMetaPath(rel) {
   if (isBuildArtifactPath(rel)) return true;
+  if (isFixturePath(rel)) return true;
   const ext = extname(rel).toLowerCase();
   if (DOC_EXTS.has(ext)) return true;
   if (EXCLUDED_CONFIG_FILES.has(basename(rel))) return true;
@@ -247,12 +261,18 @@ function collectDeclaredEntryPoints(facts) {
 }
 
 function findOrphanCandidates(root, knownFiles, facts) {
-  const { reverseDeps } = buildReverseGraph(facts, knownFiles);
+  const tsConfigs = loadTsPathConfigs(root);
+  const { reverseDeps } = buildReverseGraph(facts, knownFiles, { tsConfigs });
   const declaredEntries = collectDeclaredEntryPoints(facts);
   const connectedGoFiles = buildConnectedGoSamePackageFiles(root, knownFiles, reverseDeps);
   const candidates = [];
+  let excludedFixtures = 0;
 
   for (const rel of [...knownFiles].sort(compareStrings)) {
+    if (isFixturePath(rel)) {
+      excludedFixtures += 1;
+      continue;
+    }
     if (isOrphanExcluded(rel, declaredEntries)) continue;
     const incoming = reverseDeps.get(rel);
     if (incoming && incoming.size > 0) continue;
@@ -280,7 +300,7 @@ function findOrphanCandidates(root, knownFiles, facts) {
     });
   }
 
-  return candidates;
+  return { candidates, excludedFixtures };
 }
 
 function scanFileForTraps(root, rel) {
@@ -461,7 +481,7 @@ export function auditProject(root, { domainProfile = null } = {}) {
   const facts = snapshot?.facts ?? [];
   const knownFiles = new Set(Object.keys(snapshot?.index?.files ?? {}).map(normalizeRel));
 
-  const orphanCandidates = findOrphanCandidates(absRoot, knownFiles, facts);
+  const { candidates: orphanCandidates, excludedFixtures } = findOrphanCandidates(absRoot, knownFiles, facts);
 
   const trapFindings = [];
   for (const rel of [...knownFiles].sort(compareStrings)) {
@@ -499,6 +519,7 @@ export function auditProject(root, { domainProfile = null } = {}) {
     summary: {
       filesIndexed: knownFiles.size,
       orphanCandidates: orphanCandidates.length,
+      ...(excludedFixtures > 0 ? { excludedFixtures } : {}),
       trapFindings: trapFindings.length,
       high: bySeverity.high,
       medium: bySeverity.medium,
@@ -579,7 +600,8 @@ export function formatAuditSummaryReport(summaryResult) {
   const s = summaryResult.summary;
   const lines = [];
   const sevTag = summaryResult.minSeverity ? ` minSeverity=${summaryResult.minSeverity}` : "";
-  lines.push(`audit (summary): files=${s.filesIndexed} orphans=${s.orphanCandidates} (candidate) traps=${s.trapFindings} (high=${s.high}, medium=${s.medium}, info=${s.info})${sevTag}${summaryResult.scanned ? " (auto-scanned)" : ""}`);
+  const fixtureTag = s.excludedFixtures > 0 ? ` excludedFixtures=${s.excludedFixtures}` : "";
+  lines.push(`audit (summary): files=${s.filesIndexed} orphans=${s.orphanCandidates} (candidate)${fixtureTag} traps=${s.trapFindings} (high=${s.high}, medium=${s.medium}, info=${s.info})${sevTag}${summaryResult.scanned ? " (auto-scanned)" : ""}`);
   for (const w of summaryResult.warnings ?? []) {
     lines.push(`WARNING: ${w}`);
   }

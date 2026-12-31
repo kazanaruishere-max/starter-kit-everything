@@ -1,7 +1,7 @@
 // Deterministic repository scanner (no LLM, zero runtime dependencies).
 // Emits verified/inferred ProjectFact entries with complete provenance.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { readPackageVersion } from "../fs-safe.mjs";
 import { createFact } from "./facts.mjs";
@@ -16,6 +16,14 @@ const KNOWN_FRAMEWORKS = new Set([
   "express", "fastify", "koa", "hono", "nestjs", "@nestjs/core",
   "django", "flask", "fastapi", "pytest", "ruff", "pyright",
   "tailwindcss", "vite", "vitest", "jest", "playwright",
+]);
+
+const PYTHON_REQUIREMENTS_RE = /^requirements(?:-[A-Za-z0-9._-]+)?\.txt$/;
+const MAX_REQUIREMENTS_BYTES = 256 * 1024;
+const MAX_REQUIREMENTS_DEPTH = 3;
+const PYTHON_FRAMEWORK_SIGNALS = new Set([
+  "django", "flask", "fastapi", "pytest",
+  "onnxruntime", "torch", "transformers", "pytesseract",
 ]);
 
 const ENTRY_BASENAMES = new Set([
@@ -279,6 +287,68 @@ function scanGoMod(relPosix, text, meta) {
   return facts;
 }
 
+function scanRequirementsTxt(relPosix, fullPath, meta) {
+  const facts = [];
+  const depth = relPosix.split("/").length - 1;
+  if (depth > MAX_REQUIREMENTS_DEPTH) return facts;
+  let st;
+  try {
+    st = statSync(fullPath);
+  } catch {
+    return facts;
+  }
+  if (!st.isFile() || st.size > MAX_REQUIREMENTS_BYTES) return facts;
+
+  const text = readSafeText(fullPath, relPosix);
+  if (text == null) return facts;
+
+  facts.push(createFact({
+    type: "manifest",
+    subject: relPosix,
+    value: { ecosystem: "python", name: null },
+    provenance: makeProv(relPosix, meta),
+    confidence: "verified",
+  }));
+
+  const seen = new Set();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line || line.startsWith("-")) continue;
+    const pkgRaw = line.split(/[\s<>=!~;@[]/, 1)[0];
+    const pkg = pkgRaw.trim().toLowerCase().replaceAll("_", "-");
+    if (!pkg || seen.has(pkg)) continue;
+    seen.add(pkg);
+    const versionMatch = line.match(/(==|>=|<=|~=|!=|>|<)\s*([^\s;,]+)/);
+    const version = versionMatch ? `${versionMatch[1]}${versionMatch[2]}` : "*";
+    facts.push(createFact({
+      type: "dependency",
+      subject: `${relPosix}:requirements:${pkg}`,
+      value: { name: pkg, version, section: "requirements", ecosystem: "python" },
+      provenance: makeProv(relPosix, meta, pkg),
+      confidence: "verified",
+    }));
+    if (PYTHON_FRAMEWORK_SIGNALS.has(pkg)) {
+      facts.push(createFact({
+        type: "framework",
+        subject: `${relPosix}:${pkg}`,
+        value: { name: pkg, ecosystem: "python" },
+        provenance: makeProv(relPosix, meta, pkg),
+        confidence: "verified",
+      }));
+    }
+    if (pkg === "pytest") {
+      facts.push(createFact({
+        type: "test_runner",
+        subject: `${relPosix}:pytest`,
+        value: { command: "uv run pytest -q", tool: "pytest", kind: "test" },
+        provenance: makeProv(relPosix, meta, "pytest"),
+        confidence: "inferred",
+      }));
+    }
+  }
+  return facts;
+}
+
 export function scanFile(root, relPosix, meta) {
   const facts = [];
   const fullPath = join(root, relPosix);
@@ -293,6 +363,10 @@ export function scanFile(root, relPosix, meta) {
       provenance: makeProv(relPosix, meta),
       confidence: "verified",
     }));
+  }
+
+  if (PYTHON_REQUIREMENTS_RE.test(base)) {
+    return facts.concat(scanRequirementsTxt(relPosix, fullPath, meta));
   }
 
   const text = readSafeText(fullPath, relPosix);
