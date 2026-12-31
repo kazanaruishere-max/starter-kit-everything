@@ -6,23 +6,25 @@ import { basename, join, resolve } from "node:path";
 import { loadProjectProfileCatalog } from "../extensions.mjs";
 import { checkSafePathInRoot, SKE_PACKAGE_ROOT, toPosix } from "../fs-safe.mjs";
 import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
+import { SKIP_DIRS } from "./files.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
 const MAX_MANIFEST_READ_BYTES = 64 * 1024;
+const MAX_LOCKFILE_READ_BYTES = 1024 * 1024;
+const MAX_ADOPT_SCAN_DEPTH = 3;
+
+const LOCKFILE_NAMES = new Set([
+  "uv.lock",
+  "poetry.lock",
+  "Cargo.lock",
+  "package-lock.json",
+]);
 
 const ADOPT_SKIP_DIRS = new Set([
-  ".git",
-  ".ske",
+  ...SKIP_DIRS,
   ".opencode",
-  "node_modules",
-  ".venv",
   "venv",
-  "dist",
-  "build",
-  "__pycache__",
-  "target",
-  "coverage",
-  ".worktrees",
+  "data",
 ]);
 
 const EXTRA_MANIFEST_RE = /^(?:requirements(?:-[A-Za-z0-9._-]+)?\.txt|uv\.lock|poetry\.lock|CMakeLists\.txt)$/;
@@ -91,8 +93,8 @@ function readFileHeadSafe(root, relPath, maxBytes = MAX_MANIFEST_READ_BYTES) {
   }
 }
 
-// List regular non-symlink files at root and up to depth 1, skipping ignored/symlink directories.
-function listBoundedManifestPaths(absRoot, regex) {
+// List regular non-symlink files at root and up to depth 3, skipping ignored/data/symlink directories.
+function listBoundedManifestPaths(absRoot, regex, maxDepth = MAX_ADOPT_SCAN_DEPTH) {
   const found = [];
   let topEntries;
   try {
@@ -100,7 +102,7 @@ function listBoundedManifestPaths(absRoot, regex) {
   } catch {
     return found;
   }
-  const inspectDir = (dirAbs, prefixRel, allowRecurse) => {
+  const inspectDir = (dirAbs, prefixRel, depth) => {
     let entries;
     try {
       entries = prefixRel ? readdirSync(dirAbs, { withFileTypes: true }) : topEntries;
@@ -120,12 +122,12 @@ function listBoundedManifestPaths(absRoot, regex) {
       if (lst.isSymbolicLink()) continue;
       if (lst.isFile() && regex.test(entry.name)) {
         found.push(relPath);
-      } else if (allowRecurse && lst.isDirectory()) {
-        inspectDir(fullPath, relPath, false);
+      } else if (depth < maxDepth && lst.isDirectory()) {
+        inspectDir(fullPath, relPath, depth + 1);
       }
     }
   };
-  inspectDir(absRoot, "", true);
+  inspectDir(absRoot, "", 0);
   return found.sort(compareStrings);
 }
 
@@ -225,39 +227,97 @@ function extractDepsFromManifestText(fileName, text) {
   return deps;
 }
 
-function scanManifestSignals(absRoot) {
-  const signalHits = new Set();
-  const signalSources = new Set();
+function matchMlInferenceSignal(rawPkg) {
+  const pkg = normalizePkgToken(rawPkg);
+  if (!pkg) return null;
+  if (pkg === "onnxruntime" || pkg.startsWith("onnxruntime-")) return "onnxruntime";
+  if (pkg === "torch" || pkg === "pytorch") return "torch";
+  if (pkg === "transformers") return "transformers";
+  if (pkg === "tesseract.js") return "tesseract.js";
+  if (pkg === "pytesseract") return "pytesseract";
+  return null;
+}
+
+function scanManifestSignals(absRoot, knownFiles = []) {
+  const llmSignalHits = new Set();
+  const llmSignalSources = new Set();
+  const mlSignalHits = new Set();
+  const mlSignalSources = new Set();
   const allDeps = new Set();
   const manifestPaths = listBoundedManifestPaths(absRoot, AI_SCAN_MANIFEST_RE);
 
   for (const relPath of manifestPaths) {
-    const text = readFileHeadSafe(absRoot, relPath, MAX_MANIFEST_READ_BYTES);
+    const fileName = basename(relPath);
+    const readCap = LOCKFILE_NAMES.has(fileName) ? MAX_LOCKFILE_READ_BYTES : MAX_MANIFEST_READ_BYTES;
+    const text = readFileHeadSafe(absRoot, relPath, readCap);
     if (text === null) continue;
-    const deps = extractDepsFromManifestText(basename(relPath), text);
-    let hitInFile = false;
+    const deps = extractDepsFromManifestText(fileName, text);
+    let llmHit = false;
+    let mlHit = false;
     for (const dep of deps) {
       allDeps.add(dep);
-      const signal = matchAiLlmSignal(dep);
-      if (signal) {
-        signalHits.add(signal);
-        hitInFile = true;
+      const llmSignal = matchAiLlmSignal(dep);
+      if (llmSignal) {
+        llmSignalHits.add(llmSignal);
+        llmHit = true;
+      }
+      const mlSignal = matchMlInferenceSignal(dep);
+      if (mlSignal) {
+        mlSignalHits.add(mlSignal);
+        mlHit = true;
       }
     }
-    if (hitInFile) signalSources.add(relPath);
+    if (llmHit) llmSignalSources.add(relPath);
+    if (mlHit) mlSignalSources.add(relPath);
   }
 
-  const aiLlmAdvisory = signalHits.size > 0
+  // Detect tracked/indexed .onnx artifacts without walking large data directories.
+  const onnxFiles = [];
+  for (const rel of knownFiles) {
+    if (rel.toLowerCase().endsWith(".onnx")) {
+      onnxFiles.push(rel);
+      mlSignalHits.add(".onnx");
+      mlSignalSources.add(rel);
+    }
+  }
+
+  const allSignals = [...new Set([...llmSignalHits, ...mlSignalHits])].sort(compareStrings);
+  const allSources = [...new Set([...llmSignalSources, ...mlSignalSources])].sort(compareStrings);
+  const hasLlm = llmSignalHits.size > 0;
+  const hasMl = mlSignalHits.size > 0;
+
+  const notes = [];
+  if (hasLlm) {
+    notes.push(
+      "LLM/Agent SDK: treat external, user, and retrieved text as untrusted data (prompt injection defense).",
+      "LLM/Agent SDK: add deterministic evals/regression fixtures before changing prompts or models.",
+      "LLM/Agent SDK: set explicit token, rate, and budget limits on API calls.",
+      "LLM/Agent SDK: keep provider API keys in environment variables only (verify with `ske secret-scan`).",
+    );
+  }
+  if (hasMl) {
+    notes.push(
+      "Local ML/ONNX/OCR: version model artifacts and checksums cleanly outside source control or via LFS/registry.",
+      "Local ML/ONNX/OCR: enforce deterministic inference checks and confidence/threshold gates.",
+      "Local ML/ONNX/OCR: validate input shapes/types and track inference latency budgets.",
+    );
+  }
+
+  const categories = [
+    ...(hasLlm ? ["llm-sdk"] : []),
+    ...(hasMl ? ["ml-onnx-ocr"] : []),
+  ];
+
+  const aiLlmAdvisory = allSignals.length > 0
     ? {
         detected: true,
-        signals: [...signalHits].sort(compareStrings),
-        sources: [...signalSources].sort(compareStrings),
-        notes: [
-          "Prompt injection defense: treat external, user, and retrieved text as untrusted data.",
-          "Evaluation: add deterministic evals/regression fixtures before changing prompts or models.",
-          "Cost & quota controls: set explicit token, rate, and budget limits on API calls.",
-          "Secret hygiene: keep provider API keys in environment variables only (verify with `ske secret-scan`).",
-        ],
+        categories,
+        signals: allSignals,
+        llmSignals: [...llmSignalHits].sort(compareStrings),
+        mlSignals: [...mlSignalHits].sort(compareStrings),
+        ...(onnxFiles.length > 0 ? { onnxArtifacts: onnxFiles.sort(compareStrings) } : {}),
+        sources: allSources,
+        notes,
       }
     : null;
 
@@ -352,9 +412,21 @@ function buildRecommendations(checks, summary, robotics, aiLlmAdvisory) {
     recs.push("No supported manifest detected (package.json, pyproject.toml, requirements.txt, uv.lock, poetry.lock, Cargo.toml, go.mod, CMakeLists.txt); confirm repository root.");
   }
   if (aiLlmAdvisory?.detected) {
-    recs.push(
-      `AI/LLM stack detected (${aiLlmAdvisory.signals.join(", ")}): apply prompt-injection defenses, deterministic evals, API cost/rate limits, and secret hygiene (\`ske secret-scan\`).`,
-    );
+    const hasLlm = Array.isArray(aiLlmAdvisory.llmSignals) && aiLlmAdvisory.llmSignals.length > 0;
+    const hasMl = Array.isArray(aiLlmAdvisory.mlSignals) && aiLlmAdvisory.mlSignals.length > 0;
+    if (hasLlm && hasMl) {
+      recs.push(
+        `AI/LLM & local ML/ONNX/OCR stack detected (${aiLlmAdvisory.signals.join(", ")}): apply prompt-injection/eval/API budget controls for LLM SDKs, plus model artifact versioning, deterministic confidence gates, and latency checks for local inference.`,
+      );
+    } else if (hasMl) {
+      recs.push(
+        `Local ML/ONNX/OCR stack detected (${aiLlmAdvisory.mlSignals.join(", ")}): version model artifacts, enforce deterministic confidence/threshold gates, and validate input shapes/latency.`,
+      );
+    } else {
+      recs.push(
+        `AI/LLM stack detected (${aiLlmAdvisory.signals.join(", ")}): apply prompt-injection defenses, deterministic evals, API cost/rate limits, and secret hygiene (\`ske secret-scan\`).`,
+      );
+    }
   }
   if (robotics.active) {
     const hasPython = summary.stack.languages.some((l) => l.name === "python")
@@ -411,7 +483,7 @@ export function adoptProject(root, { domainProfile = null, persist = false } = {
   }
   manifests.sort((a, b) => compareStrings(a.path, b.path));
 
-  const { aiLlmAdvisory, allDeps } = scanManifestSignals(absRoot);
+  const { aiLlmAdvisory, allDeps } = scanManifestSignals(absRoot, knownFiles);
 
   const testRunners = facts
     .filter((f) => f.type === "test_runner")
