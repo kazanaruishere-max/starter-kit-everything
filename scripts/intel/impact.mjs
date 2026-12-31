@@ -505,12 +505,17 @@ function computeRiskSummary({ directChangedFiles, reverseDependencies, entryPoin
   };
 }
 
-export function analyzeImpact(root, { files, baseCommit, maxHops = 2 } = {}) {
+export function analyzeImpact(root, { files, baseCommit, maxHops = 2, readOnly = false } = {}) {
   let snapshot = readSnapshot(root);
   let scanned = false;
   if (!snapshot) {
-    scanProject(root);
-    snapshot = readSnapshot(root);
+    if (readOnly) {
+      const scanRes = scanProject(root, { persist: false });
+      snapshot = scanRes.snapshot;
+    } else {
+      scanProject(root);
+      snapshot = readSnapshot(root);
+    }
     scanned = true;
   }
 

@@ -155,7 +155,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
   },
   {
     name: "ske_adopt",
-    description: "Run non-destructive brownfield adoption readiness audit (writes only .ske/ cache).",
+    description: "Run non-destructive brownfield adoption readiness audit (read-only by default; does not write .ske/).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -246,16 +246,22 @@ const TOOL_HANDLERS = {
           "Invalid arguments for 'ske_impact': 'files' must be an array of non-empty strings",
         );
       }
+      for (const filePath of args.files) {
+        assertInsideRoot(root, filePath, "files", "ske_impact");
+      }
     }
-    if (args.baseCommit !== undefined && !isNonEmptyString(args.baseCommit)) {
-      throw rpcError(
-        JSON_RPC_ERRORS.INVALID_PARAMS,
-        "Invalid arguments for 'ske_impact': 'baseCommit' must be a non-empty string",
-      );
+    if (args.baseCommit !== undefined) {
+      if (!isNonEmptyString(args.baseCommit) || args.baseCommit.trim().startsWith("-")) {
+        throw rpcError(
+          JSON_RPC_ERRORS.INVALID_PARAMS,
+          "Invalid arguments for 'ske_impact': 'baseCommit' must be a non-empty git ref not starting with '-'",
+        );
+      }
     }
     const result = analyzeImpact(root, {
       ...(args.files !== undefined ? { files: args.files } : {}),
       ...(args.baseCommit !== undefined ? { baseCommit: args.baseCommit } : {}),
+      readOnly: true,
     });
     if (!result.ok) {
       return toToolResult(result, { isError: true, text: formatImpactReport(result) });

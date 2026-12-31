@@ -1569,7 +1569,7 @@ const HELP_TEXT = {
     "git worktrees, and serial integration locking.",
     "",
     "Subcommands:",
-    "  create <TASK-ID> --allowed <p1,p2> [--shared <p1,p2>] [--contract-lock] [--depends <id1,id2>] [--title <t>] [--base <branch>] [--dry-run]",
+    "  create <TASK-ID> --allowed <p1,p2> [--shared <p1,p2>] [--contract-lock] [--max-attempts <n>] [--depends <id1,id2>] [--title <t>] [--base <branch>] [--dry-run]",
     "  list [--json]",
     "  summary [--root <dir>] [--json]",
     "  status <TASK-ID> [--json]",
@@ -1578,7 +1578,7 @@ const HELP_TEXT = {
     "  heartbeat <TASK-ID> --token <uuid> [--ttl-ms <ms>] [--json]",
     "  ready <TASK-ID> --token <uuid> [--cmd <label>] [--exit-code <n>] [--status <PASS|FAIL|UNVERIFIED>] [--json]",
     "  release <TASK-ID> --token <uuid> [--cleanup-worktree] [--force] [--json]",
-    "  reclaim <TASK-ID> [--owner <id>] [--ttl-ms <ms>] [--json]",
+    "  reclaim <TASK-ID> [--owner <id>] [--ttl-ms <ms>] [--force-reclaim] [--json]",
     "  integrate <TASK-ID> --token <uuid> [--reviewer <id>] [--verify-cmd <cmd>] [--cleanup-worktree] [--force] [--json]",
     "  migrate <TASK-ID> [--dry-run] [--json]",
   ].join("\n"),
@@ -2313,6 +2313,7 @@ function runTaskCli(args, defaultRoot) {
   const asJson = args.includes("--json");
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
+  const forceReclaim = args.includes("--force-reclaim");
   const cleanupWorktree = args.includes("--cleanup-worktree");
 
   if (!sub || sub === "--help" || sub === "-h" || sub === "help") {
@@ -2322,7 +2323,7 @@ function runTaskCli(args, defaultRoot) {
 
   const valueFlags = [
     "--root", "--owner", "--reviewer", "--ttl-ms", "--token", "--allowed", "--shared",
-    "--depends", "--title", "--base", "--verify-cmd", "--cmd", "--exit-code", "--status",
+    "--depends", "--title", "--base", "--verify-cmd", "--cmd", "--exit-code", "--status", "--max-attempts",
   ];
   const rootOpt = resolveOptionWithError(rest, "--root");
   if (rootOpt.error) {
@@ -2354,8 +2355,9 @@ function runTaskCli(args, defaultRoot) {
   const cmdOpt = resolveOptionWithError(rest, "--cmd");
   const exitCodeOpt = resolveOptionWithError(rest, "--exit-code");
   const statusOpt = resolveOptionWithError(rest, "--status");
+  const maxAttemptsOpt = resolveOptionWithError(rest, "--max-attempts");
 
-  for (const opt of [ownerOpt, reviewerOpt, ttlOpt, tokenOpt, allowedOpt, sharedOpt, dependsOpt, titleOpt, baseOpt, verifyCmdOpt, cmdOpt, exitCodeOpt, statusOpt]) {
+  for (const opt of [ownerOpt, reviewerOpt, ttlOpt, tokenOpt, allowedOpt, sharedOpt, dependsOpt, titleOpt, baseOpt, verifyCmdOpt, cmdOpt, exitCodeOpt, statusOpt, maxAttemptsOpt]) {
     if (opt.error) {
       const msg = opt.error;
       if (asJson) console.log(JSON.stringify({ ok: false, code: "INVALID_TASK_MANIFEST", error: msg }, null, 2));
@@ -2382,6 +2384,7 @@ function runTaskCli(args, defaultRoot) {
       allowedPaths: splitCsvOption(allowedOpt.value),
       sharedPaths: splitCsvOption(sharedOpt.value),
       contractLock: args.includes("--contract-lock"),
+      ...(maxAttemptsOpt.present ? { maxAttempts: Number(maxAttemptsOpt.value) } : {}),
       dependsOn: splitCsvOption(dependsOpt.value),
       baseBranch: baseOpt.present ? baseOpt.value : undefined,
       dryRun,
@@ -2425,6 +2428,7 @@ function runTaskCli(args, defaultRoot) {
     result = reclaimTask(targetRoot, taskId, {
       ownerId: ownerOpt.present ? ownerOpt.value : "agent",
       ttlMs,
+      forceReclaim,
     });
   } else if (sub === "integrate") {
     if (!taskId) { console.error("task ERROR: integrate requires <TASK-ID>."); return 2; }

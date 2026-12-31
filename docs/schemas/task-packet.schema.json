@@ -85,6 +85,11 @@
         "minLength": 1
       },
       "description": "Runnable deterministic commands proving acceptance criteria."
+    },
+    "maxAttempts": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional maximum number of attempts before the task transitions to BLOCKED."
     }
   }
 }
