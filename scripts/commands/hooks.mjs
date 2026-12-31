@@ -31,10 +31,10 @@ export function diagnoseHookEnvironment({
   if (!hasSh) {
     if (platform === "win32") {
       warn(
-        "hooks: WARNING: POSIX 'sh' not found on PATH. hooks/pre-commit is a POSIX sh script; on Windows PowerShell, install Git for Windows (Git Bash) and ensure sh.exe is on PATH so the hook runs reliably.",
+        "hooks: WARNING: POSIX 'sh' not found on PATH. hooks/pre-commit delegates to scripts/commands/pre-commit-runner.mjs; on Windows PowerShell, install Git for Windows (Git Bash) and ensure sh.exe is on PATH for automatic git hooks, or run 'node scripts/commands/pre-commit-runner.mjs' directly before committing.",
       );
     } else {
-      warn("hooks: WARNING: POSIX 'sh' not found on PATH; hooks/pre-commit requires 'sh' to execute.");
+      warn("hooks: WARNING: POSIX 'sh' not found on PATH; hooks/pre-commit requires 'sh' to execute (or run 'node scripts/commands/pre-commit-runner.mjs' directly).");
     }
   }
   if (!hasGitleaks) {

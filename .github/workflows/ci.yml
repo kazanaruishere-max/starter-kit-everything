@@ -25,6 +25,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
       - name: Run template integrity check (Node core)
         run: node scripts/ske.mjs check
       - name: Run unit & integration tests (intel)
@@ -185,6 +188,26 @@ jobs:
             rmSync(leakDir, { recursive: true, force: true });
           }
           EOF
+
+  ske-check-node-matrix:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest", "windows-latest"]
+        node-version: [18, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run template integrity check (Node core)
+        run: node scripts/ske.mjs check
+      - name: Run unit & integration tests (intel)
+        run: npm test
 
   example-cli-todo:
     timeout-minutes: 10

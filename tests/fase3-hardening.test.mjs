@@ -50,9 +50,10 @@ function extractTeamCheckRunScript(yamlText) {
   return lines.map((l) => l.slice(Math.min(l.length, minIndent))).join("\n").trim() + "\n";
 }
 
-test("Fix 1: ske-ci-team.yml fails closed when SKE_CLI_PATH is unset or missing", () => {
+test("Fix 1: ske-ci-team.yml fails closed when project-verify placeholder or SKE_CLI_PATH is unconfigured", () => {
   const teamYaml = readFileSync(join(REPO_ROOT, "templates/ci/ske-ci-team.yml"), "utf8");
-  assert.match(teamYaml, /Project verification \(placeholder\)[\s\S]*::warning::/);
+  assert.match(teamYaml, /Project verification \(placeholder\)[\s\S]*::error::[\s\S]*exit 1/);
+  assert.doesNotMatch(teamYaml, /Project verification \(placeholder\)[\s\S]*::warning::/);
   assert.doesNotMatch(teamYaml, /::warning::[^\n]*SKE_CLI_PATH/);
   assert.match(teamYaml, /::error::[^\n]*SKE_CLI_PATH/);
   assert.match(teamYaml, /\bexit 1\b/);

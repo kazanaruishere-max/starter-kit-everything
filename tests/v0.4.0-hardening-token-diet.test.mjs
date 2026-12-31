@@ -98,8 +98,9 @@ test("v0.4.0 secret-scan --json reports fallbackReason/warning, oversized files,
 
 test("v0.4.0 hooks/pre-commit is fail-closed when scanners are missing or strict mode lacks gitleaks", () => {
   const hookText = readFileSync(HOOK_PATH, "utf8");
+  const runnerText = readFileSync(join(REPO_ROOT, "scripts/commands/pre-commit-runner.mjs"), "utf8");
   assert.match(hookText, /SKE_ALLOW_UNSCANNED_COMMIT/);
-  assert.match(hookText, /SKE_STRICT_PRECOMMIT/);
+  assert.match(hookText + "\n" + runnerText, /SKE_STRICT_PRECOMMIT/);
   assert.match(hookText, /exit 1/);
 
   // Resolve absolute path to sh so spawnSync still launches it when env.PATH is emptied.

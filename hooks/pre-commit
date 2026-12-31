@@ -1,26 +1,24 @@
 #!/usr/bin/env sh
 # SKE pre-commit hook (works on macOS/Linux/Windows via git hooksPath).
-# Uses gitleaks when installed; otherwise the zero-dep Node regex fallback.
+# Prefers the cross-OS Node runner (scripts/commands/pre-commit-runner.mjs), which runs
+# gitleaks when installed or falls back to the zero-dep Node regex scanner.
 # Fail-closed by default when neither scanner is available.
 set -u
 
-STRICT_MODE=0
-if [ "${SKE_STRICT_PRECOMMIT:-0}" = "1" ] || [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ]; then
-  STRICT_MODE=1
+case "$0" in
+  */*) SCRIPT_DIR="${0%/*}" ;;
+  *\\*) SCRIPT_DIR="${0%\\*}" ;;
+  *) SCRIPT_DIR="." ;;
+esac
+NODE_RUNNER="$SCRIPT_DIR/../scripts/commands/pre-commit-runner.mjs"
+
+if command -v node >/dev/null 2>&1 && [ -f "$NODE_RUNNER" ]; then
+  node "$NODE_RUNNER"
+  exit $?
 fi
 
 if command -v gitleaks >/dev/null 2>&1; then
   gitleaks git --pre-commit --redact --staged --no-banner
-  exit $?
-fi
-
-if command -v node >/dev/null 2>&1; then
-  if [ "$STRICT_MODE" = "1" ]; then
-    echo "ERROR: gitleaks is required in strict/CI mode (SKE_STRICT_PRECOMMIT=1 or CI=true). Commit blocked." >&2
-    exit 1
-  fi
-  echo "WARNING: gitleaks not installed; falling back to Node regex scanner (narrower rule coverage)." >&2
-  node "$(dirname "$0")/../scripts/ske.mjs" secret-scan --staged
   exit $?
 fi
 

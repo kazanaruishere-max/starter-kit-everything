@@ -30,8 +30,8 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("PR-8.1: package.json is 0.4.0, private: true, zero runtime deps, and ske --version matches", () => {
-  assert.equal(PKG.version, "0.4.0");
+test("PR-8.1: package.json is 0.4.1, private: true, zero runtime deps, and ske --version matches", () => {
+  assert.equal(PKG.version, "0.4.1");
   assert.equal(PKG.private, true);
   assert.equal(Object.keys(PKG.dependencies ?? {}).length, 0);
 

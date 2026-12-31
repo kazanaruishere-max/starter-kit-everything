@@ -1,17 +1,12 @@
 # SKE State
 
-> Mandatory session-start read. Keep <= 60 lines; archive older notes to `.handoff/archive/`.
-
-- Updated: 2026-12-30
-- Project: Starter Kit Everything (SKE)
-- Baseline: `main` (`2b0be66`, PR #67 merged; `v0.4.0` tagged)
+- Updated: 2026-12-31
+- Baseline: `main` (`2bce5d7`, PR #71; tag `v0.4.0`)
 - Mode: template (`steered: false`) / `active_task: null`
-- Active task: none
+- Branch: `fix/batch1-compat-ci-and-fail-closed` (`0.4.1` prep)
 
 ## Status
-- `main` (`2b0be66`): PR #60–#67 merged (live checks via `node scripts/ske.mjs check`, target `<= 1200 / 2000` tokens, 0 deps).
-- Branch: `fix/fase3-hardening-and-evergreen-docs` (fail-closed team CI, Windows hook/fallback diagnostics, broader adopt, evergreen docs).
+- Batch 1: `.next` skip, Node pre-commit runner, Node 18/20/22 CI matrix, fail-closed `project-verify`, `0.4.1` bump.
 
 ## Blockers
-- Release/merge/tag require human approval (agents never merge/release).
-- Wave 2 blind quality score `PENDING`; Wave 3 A/B pending; `ci-macos.yml` has 0 runs.
+- Merge/release/tag need human approval; `ci-macos.yml` has 0 runs.

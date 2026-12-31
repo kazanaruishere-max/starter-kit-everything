@@ -29,9 +29,11 @@ jobs:
 
       # Replace the placeholder step below with your project's actual lint,
       # typecheck, build, and test commands (see VERIFY.md).
+      # Fail-closed by default so unconfigured team CI never reports green.
       - name: Project verification (placeholder)
         run: |
-          echo "::warning::Replace this placeholder step with your project's actual lint, typecheck, build, and test commands (see VERIFY.md)."
+          echo "::error::Replace this placeholder step with your project's actual lint, typecheck, build, and test commands (see VERIFY.md)."
+          exit 1
 
   ske-team-checks:
     runs-on: ubuntu-latest

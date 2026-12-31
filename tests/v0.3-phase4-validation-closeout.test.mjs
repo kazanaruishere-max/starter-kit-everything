@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   compareBenchmarkFiles,
   validateBenchmarkFile,
@@ -14,7 +15,7 @@ import {
 import { createBlindPacket, prepareTaskWorkspace } from "../scripts/benchmark-runner.mjs";
 import { computeSnapshotSha256 } from "../benchmarks/fixtures/_lib/grader-utils.mjs";
 
-const REPO_ROOT = resolve(import.meta.dirname, "..");
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function makeRun(overrides = {}) {
   return {

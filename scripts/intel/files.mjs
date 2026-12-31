@@ -17,6 +17,7 @@ export const SKIP_DIRS = new Set([
   ".ruff_cache",
   ".mypy_cache",
   ".worktrees",
+  ".next",
   "dist",
   "build",
   "target",
