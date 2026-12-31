@@ -2695,10 +2695,12 @@ function main(argv) {
     const rootRes = extractRootArg(rest, cwdRoot, ["--cmd", "--timeout"]);
     if (!rootRes.ok) { console.error(`e2e ERROR: ${rootRes.error}`); return 2; }
     runE2eCli(rest, rootRes.root)
-      .then((code) => process.exit(code))
+      .then((code) => {
+        if (typeof code === "number") process.exitCode = code;
+      })
       .catch((err) => {
         console.error(`e2e: ERROR: ${err.message}`);
-        process.exit(1);
+        process.exitCode = 1;
       });
     return undefined;
   }
@@ -2744,4 +2746,4 @@ function main(argv) {
 }
 
 const exitCode = main(process.argv.slice(2));
-if (typeof exitCode === "number") process.exit(exitCode);
+if (typeof exitCode === "number") process.exitCode = exitCode;
