@@ -4,9 +4,14 @@
 import { resolve } from "node:path";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS } from "../ci-templates.mjs";
 import { formatInitReport, initProject, resolveProfileAndPreset } from "../init.mjs";
+import { parseProfileIds, VALID_TIERS } from "../tier-config.mjs";
 
 export function parseInitArgs(args) {
+  let tier = null;
+  let tierProvided = false;
+  let tierError = null;
   let profile = null;
+  let profileValues = [];
   let profileProvided = false;
   let profileError = null;
   let preset = null;
@@ -45,20 +50,38 @@ export function parseInitArgs(args) {
         cd = val;
       }
       consumed.add(i);
+    } else if (a === "--tier") {
+      tierProvided = true;
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        tierError = `Missing value for --tier. Valid tiers: ${VALID_TIERS.join(", ")}.`;
+        consumed.add(i);
+      } else {
+        tier = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--tier=")) {
+      tierProvided = true;
+      tier = a.slice("--tier=".length);
+      consumed.add(i);
     } else if (a === "--profile") {
       profileProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        profileError = "Missing value for --profile. Valid profiles: hackathon, standard, robotics.";
+        profileError = "Missing value for --profile.";
         consumed.add(i);
       } else {
         profile = args[i + 1];
+        profileValues.push(args[i + 1]);
         consumed.add(i);
         consumed.add(i + 1);
         i += 1;
       }
     } else if (a.startsWith("--profile=")) {
       profileProvided = true;
-      profile = a.slice("--profile=".length);
+      const val = a.slice("--profile=".length);
+      profile = val;
+      profileValues.push(val);
       consumed.add(i);
     } else if (a === "--preset") {
       presetProvided = true;
@@ -94,7 +117,11 @@ export function parseInitArgs(args) {
   const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   return {
     targetDir: positional ? resolve(positional) : process.cwd(),
+    tier,
+    tierProvided,
+    tierError,
     profile,
+    profileValues,
     profileProvided,
     profileError,
     preset,
@@ -115,8 +142,8 @@ export function parseInitArgs(args) {
 
 export function runInit(args) {
   const parsed = parseInitArgs(args);
-  let argErr = parsed.profileError || parsed.presetError || parsed.modeError || parsed.cdError;
-  let isUsageError = Boolean(parsed.cdError);
+  let argErr = parsed.tierError || parsed.profileError || parsed.presetError || parsed.modeError || parsed.cdError;
+  let isUsageError = Boolean(parsed.cdError || parsed.tierError);
   if (!argErr && parsed.cdProvided && !parsed.withCi) {
     argErr = "--cd requires --with-ci.";
     isUsageError = true;
@@ -146,14 +173,17 @@ export function runInit(args) {
     return isUsageError ? 2 : 1;
   }
 
-  if (parsed.presetProvided) {
+  if (parsed.presetProvided && !parsed.tierProvided) {
     const mapped = resolveProfileAndPreset({ preset: parsed.preset });
     const hint = mapped.ok ? ` (use --profile ${mapped.profile})` : "";
     console.error(`DEPRECATION: --preset is a deprecated alias for --profile${hint}.`);
   }
 
+  const parsedProfiles = parsed.profileProvided ? parseProfileIds(parsed.profileValues) : null;
   const result = initProject(parsed.targetDir, {
-    profile: parsed.profileProvided ? parsed.profile : null,
+    tier: parsed.tierProvided ? parsed.tier : null,
+    profiles: parsed.tierProvided ? (parsedProfiles ?? []) : null,
+    profile: !parsed.tierProvided && parsed.profileProvided ? parsed.profile : null,
     preset: parsed.presetProvided ? parsed.preset : null,
     mode: parsed.mode,
     dryRun: parsed.dryRun,

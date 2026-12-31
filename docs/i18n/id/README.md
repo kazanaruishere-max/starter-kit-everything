@@ -75,16 +75,18 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.4.0`)
+## Verifikasi & Status Saat Ini (`v0.4.1`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (`pull_request` + `main`, termasuk smoke E2E `gitleaks` `8.30.1`); macOS dijadwalkan harian / `workflow_dispatch` di `.github/workflows/ci-macos.yml` (belum ada run tercatat) |
+| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (`pull_request` + `main`, Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS dijadwalkan harian / `workflow_dispatch` di `.github/workflows/ci-macos.yml` (0 run tercatat sejauh ini) |
 | `ske check` | `PASS` | Pemeriksaan template & kontrak diverifikasi langsung lewat `node scripts/ske.mjs check` |
 | Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, dicek lewat `node scripts/ske.mjs check`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
 | Benchmark LLM A/B/C | `PENDING_BLIND_QUALITY` | Baseline Wave 1 beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); ringkasan Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) di [`benchmarks/v0.3.0/wave2-results-note.md`](../../../benchmarks/v0.3.0/wave2-results-note.md). SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`) — bukan klaim hemat token di tugas single-turn |
+
+> **Catatan terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif disinkronkan pada `v0.4.1`. 8 file bahasa lain di `docs/i18n/` masih berupa stub `v0.2.0`.
 
 ---
 
@@ -103,20 +105,46 @@ flowchart LR
 
 ---
 
-## Fitur Inti `v0.4.0`
+## Alur Kerja & Fitur Inti (`v0.4.1`)
 
-### 1. Profil Skala (`ske init --profile`)
-- **`hackathon`** — starter ringan (file minimal, `warn` pada protected branch di `--mode local`).
-- **`standard`** — menambahkan `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`, dan blokir protected branch.
-- **`robotics`** — memperluas `standard` dengan `domainProfile: "robotics"` dan pemeriksaan path keselamatan Tier C/D tambahan.
+SKE memisahkan **ketatnya gerbang alur kerja (`--tier`)** dari **tema/domain proyek yang dipilih (`--profile`)** dan **cara git melacak file SKE (`--mode`)**.
 
-### 2. Katalog Opt-In (`ske list` / `ske add` / `ske remove`)
+### Tipe Alur Kerja (`--tier`)
+
+| Tier | Cocok Untuk | File Starter & Gerbang | `TBD-VERIFY` | Protected Branch |
+| --- | --- | --- | --- | --- |
+| `lite` (simple) | Skrip cepat, prototipe, hackathon solo | File starter minimal; 2 dokumen inti (`README.md`, `docs/PRD.md`) | Diperbolehkan | `warn` **hanya** di `--mode local`; `block` di `--mode team` |
+| `standard` (medium, default) | Aplikasi web, API, CLI, tim kecil–menengah | Menambah `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`; 4 dokumen inti | Diperbolehkan saat `steered: false` | Selalu `block` |
+| `strict` (hard, non-enterprise) | Sistem multi-modul, polyglot, robotics, repo sensitif keselamatan | Artefak sama seperti `standard` dengan gerbang verifikasi ketat | **Diblokir** (`ske check` gagal) | Selalu `block` |
+
+**Security Floor (wajib aktif di semua tier, termasuk `lite`):**
+- `secret-scan` tetap fail-closed (tidak bisa dilewati bila ada secret atau kegagalan scanner).
+- Path Tier D (`.env*`, `.pem`, `.key`, kredensial, file keselamatan robotics) tetap `BLOCKED`.
+- Pemeriksaan cakupan `allowedPaths` / `forbiddenPaths` tetap ditegakkan.
+- `--mode team` selalu memaksa `protectedBranchPolicy: "block"` sekalipun di `tier: "lite"`.
+- `SKE_CLI_PATH` pada `ske-ci-team.yml` tetap fail-closed (`exit 1` bila tidak diset atau hilang).
+
+```bash
+# Prototipe solo sederhana (exclude git lokal)
+ske init ./my-proto --tier lite --profile hackathon --mode local
+
+# Aplikasi web tim standar
+ske init ./my-app --tier standard --profile web-app --mode team
+
+# Layanan ketat siap produksi
+ske init ./my-service --tier strict --profile backend-api --mode team
+```
+
+*(Flag legacy `--profile hackathon|standard|robotics` dan `--preset minimal|standard|robotics` tetap didukung lewat `resolveTierAndProfiles()`.)*
+
+### Tema Proyek (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
+
 Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjaga file always-loaded `<= 2000` token:
-- **6 `skill-pack`** (seluruhnya membawa `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (disiplin kode, copy, dan visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (panduan `external-unverified`), `ecc` (panduan `external-reference`).
-- **10 `project-profile`:**
+- **10 `project-profile`:** (saat ini di `docs/registry/project-profiles.json`)
   - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
   - *Infra & Auth:* `custom-domain`, `auth-better-auth`
+- **6 `skill-pack`** (seluruhnya membawa `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (disiplin kode, copy, dan visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (panduan `external-unverified`), `ecc` (panduan `external-reference`).
 
 ### 3. Template Diagram Arsitektur & ADR
 - [`docs/project/adr-stack-template.md`](../../../docs/project/adr-stack-template.md) — template ADR stack ringkas yang wajib saat `steered: true`.
@@ -147,7 +175,8 @@ Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjag
 - **`hooks/pre-commit` di Windows:** Git hook opt-in berupa skrip POSIX `sh`; pengguna Windows PowerShell memerlukan `sh` (misalnya Git Bash) di `PATH`. `ske hooks` mendiagnosa ketersediaan `node`, `sh`, dan `gitleaks` beserta petunjuk ringkas.
 - **Validasi mode tim:** `--mode team` terverifikasi lewat tes otomatis (termasuk `SKE_CLI_PATH` fail-closed pada `ske-ci-team.yml`), belum diuji dalam repositori tim multi-manusia nyata.
 - **Heuristik statis:** `ske audit`, `ske adopt`, dan `ske scan` memakai heuristik regex/manifest deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`, dan catatan AI/LLM serta saran `project-profile` di `ske adopt` bersifat advisory (hanya ID valid dari `docs/registry/project-profiles.json`).
-- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.4.0` sampai maintainer menerbitkan rilis publik.
+- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.4.1` sampai maintainer menerbitkan rilis publik.
+- **Cakupan terjemahan:** Hanya `README.md` (EN) dan `docs/i18n/id/README.md` (ID) yang disinkronkan pada `v0.4.1`; 8 file `docs/i18n/*/README.md` lainnya masih berupa stub `v0.2.0`.
 - **Benchmark agent nyata:** Blind `quality_score` Wave 2 masih `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE diposisikan sebagai deterministic control plane, bukan klaim hemat token di tugas single-turn.
 
 ---

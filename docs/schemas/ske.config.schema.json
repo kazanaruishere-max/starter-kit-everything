@@ -12,9 +12,19 @@
       "enum": ["local", "team"],
       "description": "Artifact isolation mode: local (excluded via .git/info/exclude) or team (shareable artifacts committed, runtime state ignored)."
     },
+    "tier": {
+      "enum": ["lite", "standard", "strict"],
+      "description": "Workflow rigor tier: lite (simple/prototype), standard (default), or strict (hard non-enterprise)."
+    },
+    "profiles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true,
+      "description": "Opt-in lazy-load project profile IDs (decoupled from workflow tier)."
+    },
     "profile": {
       "enum": ["mvp", "production", "hackathon", "minimal", "standard", "robotics"],
-      "description": "Governance/init profile (separate from stackPreset under docs/presets/*.md)."
+      "description": "Legacy governance/init profile (separate from stackPreset under docs/presets/*.md). Prefer tier + profiles."
     },
     "steered": { "type": "boolean" },
     "preset": {
@@ -68,7 +78,7 @@
         "ciRequiredInProduction": { "type": "boolean" },
         "protectedBranchPolicy": {
           "enum": ["block", "warn"],
-          "description": "Policy for direct edits on protected branches (main/master). 'warn' is honored only when profile='hackathon' and mode='local'; all other modes/profiles enforce 'block'."
+          "description": "Policy for direct edits on protected branches (main/master). 'warn' is honored only when tier='lite' (or legacy profile='hackathon') and mode='local'; all other tiers/modes enforce 'block'."
         }
       }
     },

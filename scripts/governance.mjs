@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { assertSafeFileInRoot, isWithinRoot } from "./fs-safe.mjs";
 import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
+import { resolveTierAndProfiles } from "./tier-config.mjs";
 
 export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
 export const TASK_STATUSES = ["pending", "in_progress", "blocked", "verified", "failed"];
@@ -301,14 +302,16 @@ export function getCurrentBranch(root) {
 
 function loadGuardConfig(root) {
   const cfgPath = join(root, "ske.config.json");
-  const fallback = { mode: null, profile: null, protectedBranchPolicy: "block" };
+  const fallback = { mode: null, tier: null, profile: null, protectedBranchPolicy: "block" };
   if (!existsSync(cfgPath)) return fallback;
   try {
     const parsed = JSON.parse(readFileSync(cfgPath, "utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback;
     const rawPolicy = parsed.gates?.protectedBranchPolicy;
+    const resolved = resolveTierAndProfiles(parsed);
     return {
       mode: typeof parsed.mode === "string" ? parsed.mode : null,
+      tier: resolved.ok ? resolved.tier : null,
       profile: typeof parsed.profile === "string" ? parsed.profile : null,
       protectedBranchPolicy: rawPolicy === "warn" ? "warn" : "block",
     };
@@ -426,7 +429,7 @@ export function evaluateGuard(
   const guardCfg = loadGuardConfig(root);
   const effectiveProtectedBranchPolicy =
     guardCfg.protectedBranchPolicy === "warn" &&
-    guardCfg.profile === "hackathon" &&
+    guardCfg.tier === "lite" &&
     guardCfg.mode === "local"
       ? "warn"
       : "block";
@@ -446,7 +449,7 @@ export function evaluateGuard(
     violations.push({ file: currentBranch, reason: "protected_branch_mutation" });
   } else if (protectedBranchHit) {
     warnings.push(
-      `Direct mutation on protected branch '${currentBranch}' allowed with warning (profile=hackathon, mode=local, protectedBranchPolicy=warn). Tier D, secrets, and allowedPaths remain strictly enforced.`,
+      `Direct mutation on protected branch '${currentBranch}' allowed with warning (tier=lite, mode=local, protectedBranchPolicy=warn). Tier D, secrets, and allowedPaths remain strictly enforced.`,
     );
   }
 
