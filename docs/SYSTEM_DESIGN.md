@@ -1,0 +1,302 @@
+# SKE System Design, CLI UX Contract, Internal Workflow, & AI Agent Loop
+
+> **Baseline Audit:** Commit `d83c48c` (`main`), `package.json` version `0.4.1`, tag `v0.4.0` (`026015c`) terverifikasi ancestor `HEAD`.
+> **Status Dokumen:** Audit *read-only* berbasis kode aktual (tanpa perubahan runtime, schema, registry, atau file inti *always-loaded*).
+> **Status PR Sebelumnya:** PR #71 (`docs/rfc-v0.5.0-tiers-and-multi-agent`), PR #72 (Batch 1), PR #73 (Batch 2), PR #74 (Batch 3), dan PR #75 (Batch 4) **sudah merged** di `main`. Workflow `.github/workflows/ci-macos.yml` memiliki **0 run** (`BELUM TERVERIFIKASI`).
+> **Legenda Status Klaim:** `ENFORCED_BY_CODE` (dipaksa kode deterministik), `PARTIAL` (sebagian dipaksa kode, masih ada celah/bypass), `DOC_CONVENTION_ONLY` (hanya aturan prompt/dokumen), `BELUM ADA`, `BELUM TERVERIFIKASI`, `USULAN / TARGET`.
+
+---
+
+## 1. Posisi Produk, Prinsip Desain, & Batas Peran (`Human > AI > SKE`)
+
+**Definisi Kanonik:** *Starter Kit Everything (SKE)* adalah toolkit *zero-runtime-dependency* berbasis Node.js `>=18` (ESM) yang menyediakan kontrak governance *harness-neutral*, validator deterministik, scanner rahasia/risiko statis, dan koordinasi *single-host* *worktree* agar kolaborasi manusia dan AI agent tetap terikat pada bukti kode aktual — terlepas dari *framework* atau LLM yang dipakai (`package.json:1-43`, `scripts/ske.mjs:1-4`).
+
+### 1.1 Tabel Pembagian Wewenang (`Human > AI > SKE`)
+
+| Peran | Wewenang Utama | Batasan Tegas |
+| :--- | :--- | :--- |
+| **Human (Operator)** | Menentukan tujuan, *scope*, arsitektur, `HIGH` decisions, approval Tier C/D (`--approve-tier-c`), rotasi secret, merge PR ke `main`, tag/release/deploy, dan *blind grading* benchmark. | Satu-satunya entitas yang boleh menandatangani risiko destruktif, *override* branch protection, dan memvalidasi klaim produk secara nyata (`AGENTS.md:20-21`, `docs/TEAM_WORKFLOW.md:50-55`). |
+| **AI Agent (Builder / Reviewer)** | Eksplorasi *read-only*, menyusun opsi A/B/C & rencana, mengedit file di dalam `allowedPaths`, menjalankan verifikasi lokal, menyusun bundle review berbasis diff, dan melaporkan bukti mentah + exit code. | Dilarang meng-enable `--approve-tier-c` sendiri, mengedit di luar `allowedPaths`, *push* langsung ke `main`/`master`, merge PR sendiri, atau mengklaim selesai tanpa output mentah (`AGENTS.md:10-32`). |
+| **SKE (Deterministic Tooling)** | Memvalidasi schema, budget token, link internal, parity registry, *task lease* atomik, konflik `allowedPaths`/`sharedPaths`, secret *staged*/tree, serta menghasilkan bundle review & laporan *read-only* dengan exit code pasti. | **Tidak** memanggil API LLM eksternal, **tidak** mengeksekusi skrip repo target tanpa flag eksplisit (`--verify-cmd` / `ske e2e`), **tidak** menjadi runtime dependency proyek user (`package.json:6`, `scripts/task-isolation.mjs:4-6`, `scripts/review-bundle.mjs:1-6`). |
+
+### 1.2 Non-Negotiable Invariants (Security Floor)
+
+Seluruh *workflow tier* (`lite`, `standard`, `strict`) mempertahankan *Security Floor* berikut:
+- Secret scan sebelum commit (`hooks/pre-commit:1-31`, `scripts/commands/pre-commit-runner.mjs:1-58`) dan saat `ske guard` / `ske review`.
+- Pemblokiran jalur Tier D (`.env`, `.env.*`, `.git/**`, `**/*.pem`, `**/*.key`, `**/id_rsa*`) kecuali template `.env.example`/`.env.sample`/`.env.template` (`scripts/governance.mjs:18-63`).
+- Penegakan `allowedPaths`/`forbiddenPaths` pada `ske guard` dan `ske task ready`/`integrate` (`scripts/task-isolation.mjs:1033-1052`, `scripts/task-isolation.mjs:1318-1337`).
+- Pemblokiran edit langsung pada *protected branch* (`main`, `master`) pada `tier=standard`/`strict` atau `mode=team`; *warn-only* hanya diizinkan pada `tier=lite` (atau legacy `profile=hackathon`) **dan** `mode=local` (`docs/schemas/ske.config.schema.json:77-80`).
+- **Non-Goals:** SKE sengaja **bukan** distributed lock server, **bukan** CI/CD scheduler remote, **bukan** policy server terpusat, dan **bukan** pengganti branch protection di GitHub/GitLab (`docs/references/task-isolation.md:5`, `docs/TEAM_WORKFLOW.md:40-48`).
+
+---
+
+## 2. Hasil Audit Kondisi Aktual SKE (Baseline Jujur)
+
+### 2.1 Peta Modul & Lapisan Repositori
+
+| Lapisan | File / Direktori Aktual | Tanggung Jawab | Catatan Audit |
+| :--- | :--- | :--- | :--- |
+| **CLI Dispatcher & Validator** | `scripts/ske.mjs` (2.654 baris) | Dispatch 24 subcommand (`+ --version/--help`), `runCheck` (`template` & `project`), validator schema generik (`validateValueAgainstSchema`). | Monolitik; 6 command sudah diekstrak ke `scripts/commands/`, sisanya masih inline di `scripts/ske.mjs`. |
+| **Extracted Command Handlers** | `scripts/commands/hooks.mjs`, `scripts/commands/init.mjs`, `scripts/commands/pre-commit-runner.mjs`, `scripts/commands/review.mjs`, `scripts/commands/secret-scan.mjs`, `scripts/commands/sync.mjs`, `scripts/commands/upgrade.mjs` | Handler terisolasi untuk `hooks`, `init`, `pre-commit`, `review`, `secret-scan`, `sync`, dan `upgrade`. | Pola ekstraksi bagus, namun `task`, `docs`, `audit`, `adopt`, `guard`, `next`, `ci`, `list`, `add`, `remove`, `release-prep` masih di `scripts/ske.mjs`. |
+| **Config, Tier & Safety** | `scripts/init.mjs`, `scripts/tier-config.mjs`, `scripts/exclude.mjs`, `scripts/fs-safe.mjs`, `scripts/security.mjs`, `scripts/governance.mjs`, `scripts/preflight.mjs` | Resolusi `tier`/`profile`/`preset`, `.git/info/exclude` & `.gitignore` managed block, `checkSafePathInRoot`, secret scanner (`gitleaks` / regex fallback), TaskPacket guard, preflight `HIGH`. | Memiliki beberapa daftar skip-dir dan batas keamanan yang belum seluruhnya disatukan. |
+| **Repo Intelligence (`scripts/intel/`)** | `scripts/intel/files.mjs`, `scripts/intel/scanner.mjs`, `scripts/intel/store.mjs`, `scripts/intel/facts.mjs`, `scripts/intel/context.mjs`, `scripts/intel/impact.mjs`, `scripts/intel/adopt.mjs`, `scripts/intel/audit.mjs`, `scripts/intel/robotics.mjs`, `scripts/intel/benchmark.mjs`, `scripts/intel/adapters/` (8 adapter bahasa) | Indexing inkremental `.ske/`, ekstraksi `ProjectFact`, retrieval konteks ber-budget, analisis dampak, audit statis, adopsi *brownfield* (*zero-write default*). | `scripts/intel/benchmark.mjs` terdeteksi *orphan candidate* oleh `ske audit .` (memang dikecualikan di `package.json:10`). |
+| **Task Isolation & Review** | `scripts/task-isolation.mjs` (1.786 baris), `scripts/review-bundle.mjs`, `scripts/docs-engine.mjs`, `scripts/next.mjs`, `scripts/e2e.mjs`, `scripts/release-prep.mjs`, `scripts/mcp-server.mjs` | Atomic single-host lease, worktree isolation, serial merge lock, `task summary`, bundle review *read-only*, manajemen 4+4 project docs, MCP stdio server. | `integrateTask` memakai `git commit --no-verify`; `reclaimTask` tidak memblokir PID hidup. |
+| **Extensions & Adapters** | `scripts/extensions.mjs`, `scripts/extension-resolver.mjs`, `scripts/registry.mjs`, `scripts/adapters/renderer.mjs`, `scripts/adapters/manifests/` | Resolusi SemVer/konflik ekstensi offline, render `AGENTS.md`/`GEMINI.md`/`CLAUDE.md` dari `templates/core-instructions.json`. | Seluruh 6 `skill-pack` memiliki `integrity: null` dan `trustLevel: "external-unverified"`. |
+| **Hooks & CI** | `hooks/pre-commit`, `scripts/ci-templates.mjs`, `templates/ci/` (5 file), `.github/workflows/ci.yml`, `.github/workflows/ci-macos.yml` | Pre-commit secret gate lintas OS, CI template `local`/`team` + 3 CD template, CI repo sendiri (Ubuntu/Windows Node 18/20/22 + `gitleaks` E2E + fresh install smoke). | `ci-macos.yml` hanya cron/manual dispatch dan **0 run** (`BELUM TERVERIFIKASI`). |
+| **Schemas, Registry, Templates** | `docs/schemas/` (adapter, extension, ske.config, task-lease, task-packet), `docs/registry/project-profiles.json` (16 profil), `docs/registry/skill-packs.json` (6 pack), `templates/project-profiles/` (16), `templates/skill-packs/` (6), `templates/project-docs/` (8) | Kontrak JSON, katalog kurasi offline, dan template *lazy-load*. | Diperiksa oleh `ske check` (968 checks passed). |
+| **Tests & Benchmarks** | `tests/` (53 file `*.test.mjs`), `benchmarks/` (`BF-01..05`, `GF-01..05`, `RS-01..05`, `wave2-fixtures/`) | Unit/integration test, parity test dokumen-registry, security adversarial test, dan fixture benchmark. | `npm test` menjalankan seluruh file di `tests/*.test.mjs` secara dinamis (`package.json:38`). |
+
+### 2.2 Status Budget *Always-Loaded* Aktual (Output Live `node scripts/ske.mjs check`)
+
+| File *Always-Loaded* | Baris Aktual | Batas Baris (`ske.config.json`) | Estimasi Token | Sisa Margin ke Soft Target (`<= 1200`) | Sisa Margin ke Hard Cap (`2000`) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `AGENTS.md` | 32 | 100 | ~659 | — | — |
+| `GEMINI.md` | 10 | 20 | ~164 | — | — |
+| `CLAUDE.md` | 10 | 20 | ~160 | — | — |
+| `.handoff/STATE.md` | 12 | 60 | ~105 | — | — |
+| **Total** | **64** | — | **~1088** | **112 token tersisa** | **912 token tersisa** |
+
+Total pemeriksaan `node scripts/ske.mjs check` saat audit: **968 checks passed** (exit `0`), `steered=false`, `preset=unset`, `tbd-preset-markers=16`, `verify: tier=lite profile=mvp tbd-verify-markers=2`.
+
+### 2.3 Daftar Temuan Gap, Drift, Duplikasi Primitive, & Celah *Fail-Closed*
+
+| ID | Severity | Kondisi Aktual + Bukti (`file:line`) | Dampak | Target Perbaikan |
+| :--- | :--- | :--- | :--- | :--- |
+| **G-01** | **HIGH** | `integrateTask` menjalankan `git commit --no-verify` (`scripts/task-isolation.mjs:1383`), melewati `hooks/pre-commit` secret scan saat merge tugas ke branch integrasi. | Secret yang masuk melalui branch worktree (mis. jika hook tidak aktif di worktree) tidak tersaring ulang saat commit merge. | v0.4.x / Batch 5 (hapus `--no-verify` atau jalankan `secret-scan` deterministik sebelum commit merge). |
+| **G-02** | **HIGH** | `reclaimTask` hanya mengecek `expiresMs > nowMs` (`scripts/task-isolation.mjs:1179-1186`) dan mengembalikan `previousHolderAlive` (`scripts/task-isolation.mjs:1222`) tanpa memblokir reclaim saat PID pemilik lama masih hidup. Berlawanan dengan `docs/references/task-isolation.md:42`. | Worker lain dapat merebut lease milik proses yang masih aktif bila heartbeat terlambat, berisiko *split-brain* lokal. | v0.4.x / Batch 5 (fail-closed bila PID masih hidup, sediakan override eksplisit `--force-reclaim`). |
+| **G-03** | **HIGH** | `readProjectReviewPolicy` & `integrateTask` membandingkan `builderNorm === reviewerNorm` hanya sebagai string *case-insensitive* (`scripts/task-isolation.mjs:646-647`, `scripts/task-isolation.mjs:1265-1280`). Tidak ada verifikasi identitas kriptografis/session harness. | Satu AI agent dapat melewati syarat `builder != reviewer` di `tier=strict`/`mode=team` dengan mengisi `--reviewer` berbeda. | Batas arsitektur SKE (`USULAN / TARGET`: integrasi attestasi dari harness eksternal). |
+| **G-04** | **HIGH** | `.handoff/STATE.md` basi: masih mencatat `Baseline: main (2bce5d7, PR #71)` dan `Branch: fix/batch1-compat-ci-and-fail-closed` (`.handoff/STATE.md:4-6`) padahal `HEAD` sudah `d83c48c` pasca PR #72–#75. | Orientasi agent yang membaca `.handoff/STATE.md` mendapat status yang menyesatkan. | Tindakan manual / PR terpisah (tidak disentuh sesi *read-only* ini). |
+| **G-05** | **MEDIUM** | Snapshot lokal `.ske/` stale saat diaudit: `ske audit . --summary --json` melaporkan `staleSnapshotDetected: true` (`missing extractor metadata, expected=ske-intel-scanner@0.4.1`). | Audit tetap aman karena *re-scan in memory*, tetapi `.ske/` lokal tidak mencerminkan versi `0.4.1`. | Operasional lokal (jalankan `node scripts/ske.mjs scan --full` jika perlu cache segar). |
+| **G-06** | **MEDIUM** | Duplikasi daftar `SKIP_DIRS` di 5+ tempat berbeda: `scripts/fs-safe.mjs:11` (`DEFAULT_SKIP_DIRS`), `scripts/intel/files.mjs:10` (`SKIP_DIRS`), `scripts/ske.mjs:105` (`SKIP_DIRS`), `scripts/ske.mjs:854` (`DETECT_SKIP_DIRS`), `scripts/intel/adopt.mjs:23` (`ADOPT_SKIP_DIRS`), `scripts/governance.mjs:56` (`IGNORED_SKIP_DIRS`), dan `scripts/security.mjs:12` (`SECRET_SCAN_BUILD_DIRS`). | Risiko file terlewat/terpindai berbeda antar subcommand (mis. `.next` ada di `intel/files.mjs:20` & `security.mjs:13`, **tidak ada** di `fs-safe.mjs:11` atau `ske.mjs:105`). | Refactor shared primitive (`USULAN / TARGET`: v0.5.0). |
+| **G-07** | **MEDIUM** | Kontrak flag & `--json` CLI tidak seragam: `sync`, `hooks`, `upgrade`, `mcp` belum mendukung `--json`; `upgrade` memakai `--apply` (bukan `--dry-run` eksplisit di help `scripts/ske.mjs:1767`, meski CI memanggil `upgrade --dry-run` di `.github/workflows/ci.yml:321`); beberapa command (`guard`, `context`, `release-prep`, `capabilities`, `task` error argumen) mencetak error teks ke `stderr` bahkan ketika `--json` dikirim (`scripts/ske.mjs:1849-1859`, `scripts/ske.mjs:2040-2046`, `scripts/ske.mjs:2140-2177`, `scripts/ske.mjs:2356-2375`). | Automasi/agent wrapper harus menulis parser berbeda per subcommand; `stderrBytes: 0` tidak terjamin saat error. | v0.5.0 CLI UX Contract unification. |
+| **G-08** | **MEDIUM** | Duplikasi regex task ID: `scripts/task-isolation.mjs:75` (`TASK_ID_RE = /^[A-Z0-9][A-Z0-9_-]{1,63}$/`) cocok dengan `docs/schemas/task-packet.schema.json:24`, tetapi `scripts/benchmark-runner.mjs:110` memakai pola berbeda (`/^[A-Z0-9]{2,3}(?:-[A-Z0-9]{2,4})*-\d{2}$/`). | Wajar untuk ID fixture benchmark, namun berisiko membingungkan jika tidak diberi nama `BENCHMARK_TASK_ID_RE`. | Refactor penamaan minor (`USULAN / TARGET`). |
+| **G-09** | **MEDIUM** | Seluruh 6 `skill-pack` di `docs/registry/skill-packs.json:1-168` memiliki `integrity: null` dan `trustLevel: "external-unverified"` (bahkan 4 yang `verificationStatus: "first-party-curated"`). Pack `ecc` memiliki `pinnedCommit: null` dan `license: null` (`docs/registry/skill-packs.json:143-166`). | Sinyal *trust* membingungkan antara template *first-party* kurasi SKE vs referensi eksternal belum terverifikasi. | v0.5.0 (hitung SHA-256 snapshot lokal & perjelas `trustLevel` untuk `first-party`). |
+| **G-10** | **MEDIUM** | Drift referensi test di dokumen: `docs/TEAM_WORKFLOW.md:5` menyebut `tests/local-team-mode.test.mjs` yang **tidak ada** di `tests/` (sebenarnya `tests/exclude-and-mode.test.mjs`) dan masih berlabel `v0.4.0`. | Pembaca tidak menemukan test yang dirujuk untuk memverifikasi klaim `--mode team`. | PR docs terpisah (di luar cakupan read-only sesi ini). |
+| **G-11** | **LOW** | `.github/workflows/ci-macos.yml:1-77` hanya dipicu oleh `schedule` (`0 3 * * *`) dan `workflow_dispatch`; saat pre-flight memiliki **0 run**. | Kompatibilitas runtime macOS (`arm64`/`x64`, `gitleaks`) **`BELUM TERVERIFIKASI`**. | Tindakan manual user (trigger `workflow_dispatch` atau tunggu jadwal). |
+| **G-12** | **LOW** | Tumpang tindih istilah konfigurasi legacy vs baru di `docs/schemas/ske.config.schema.json:18-45`: `tier`, `profiles`, `profile`, `preset`, `stackPreset`, `domainProfile`, dan `mode` hidup berdampingan. | Memerlukan resolusi multi-fallback (`scripts/ske.mjs:1158-1174`, `scripts/tier-config.mjs`) dan menyulitkan pembacaan skema oleh user baru. | Deprecation terjadwal di v0.5.0 / v1.0. |
+| **G-13** | **LOW** | `runAudit` mengembalikan exit `0` bahkan bila ada temuan `high` kecuali `--strict` diberikan (`scripts/ske.mjs:1475`), sementara `runCheck` dan `runGuard` gagal *fail-closed* secara default. | Perlu pendokumentasian tegas agar CI tidak lupa menambahkan `--strict` saat memakai `ske audit`. | Dokumentasi & keseragaman kontrak CLI (Bagian 4). |
+
+---
+
+## 3. System Architecture & Lapisan Data / Modul
+
+### 3.1 Diagram Arsitektur Internal SKE
+
+```mermaid
+flowchart TD
+    User["Human / AI Agent / Harness"] --> CLI["scripts/ske.mjs (CLI Dispatcher)"]
+    User --> Hook["hooks/pre-commit -> scripts/commands/pre-commit-runner.mjs"]
+    User --> MCP["scripts/mcp-server.mjs (stdio MCP)"]
+
+    subgraph Core["Core Governance & Config"]
+        Config["ske.config.json + scripts/tier-config.mjs"]
+        FSSafe["scripts/fs-safe.mjs (path containment, walk)"]
+        Exclude["scripts/exclude.mjs (.git/info/exclude & .gitignore)"]
+        Adapters["scripts/adapters/renderer.mjs + templates/core-instructions.json"]
+    end
+
+    subgraph Commands["Extracted Commands (scripts/commands/)"]
+        CmdInit["init.mjs / upgrade.mjs / sync.mjs"]
+        CmdSec["secret-scan.mjs + scripts/security.mjs"]
+        CmdRev["review.mjs + scripts/review-bundle.mjs"]
+        CmdHooks["hooks.mjs"]
+    end
+
+    subgraph Subsystems["Subsystems"]
+        Intel["scripts/intel/* (files, scanner, store, impact, adopt, audit, robotics)"]
+        TaskIso["scripts/task-isolation.mjs (leases, worktrees, merge lock)"]
+        Guard["scripts/governance.mjs + scripts/preflight.mjs"]
+        Docs["scripts/docs-engine.mjs + scripts/next.mjs"]
+        Ext["scripts/extensions.mjs + scripts/extension-resolver.mjs"]
+        CI["scripts/ci-templates.mjs + templates/ci/"]
+    end
+
+    CLI --> Core
+    CLI --> Commands
+    CLI --> Subsystems
+    Hook --> CmdSec
+
+    Intel -->|read/write opt-in| SkeCache[".ske/ (gitignored/excluded)"]
+    TaskIso -->|read/write| TaskState[".handoff/tasks/<TASK-ID>/"]
+    TaskIso -->|lock| IntLock[".ske/state/integration.lock"]
+    CmdInit -->|write| CoreFiles["AGENTS.md / GEMINI.md / CLAUDE.md / ske.config.json"]
+    CmdRev -->|read-only diff| Git["Git CLI / Worktrees"]
+    CmdSec -->|external optional| Gitleaks["gitleaks (fallback: Node regex <=512KB)"]
+    CI -->|generate| GH[".github/workflows/"]
+```
+
+### 3.2 Kontrak 4 Layer Konseptual
+
+| Layer | Status Aktual | Isi / Mekanisme | Aturan Token / Muatan |
+| :--- | :--- | :--- | :--- |
+| **1. Core Always-Loaded** | `ENFORCED_BY_CODE` (`scripts/ske.mjs:503-533`) | `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md` (dirender dari `templates/core-instructions.json`). | Wajib `<= 2000` token (hard cap `ske check`), target kerja `<= 1200` (aktual `~1088`). |
+| **2. Tier Alur Kerja (`--tier`)** | `ENFORCED_BY_CODE` (`scripts/tier-config.mjs`, `docs/schemas/ske.config.schema.json:18-21`) | `lite`, `standard`, `strict` (menggantikan legacy `profile` / `preset`). | Mengatur *rigor* branch protection, `TBD-VERIFY`, dan syarat `reviewerAgent` independen (`scripts/task-isolation.mjs:646`). |
+| **3. Domain Profiles & Skill-Packs (Lazy-Load)** | `ENFORCED_BY_CODE` (`scripts/extensions.mjs`, `docs/registry/`) | 16 `project-profile` + 6 `skill-pack`. Tidak pernah masuk *always-loaded* (`tests/docs-registry-parity.test.mjs:78`). | Disimpan di `templates/project-profiles/` & `templates/skill-packs/`; dipasang offline ke `.ske/profiles/` (local) atau `docs/profiles/` (team). |
+| **4. External Harness Adapters** | `ENFORCED_BY_CODE` (`scripts/adapters/renderer.mjs`) | 3 manifest adapter (`agents-core`, `gemini-antigravity`, `claude-code`) + konfigurasi `opencode.json`. | Dijaga oleh `ske sync` dan hash check di `ske check`. |
+
+### 3.3 Audit Shared Primitives (*Single Source of Truth*)
+
+| Primitive | Lokasi Aktual (`file:line`) | Status Konsistensi | Kontrak Kanonik (`USULAN / TARGET`) |
+| :--- | :--- | :--- | :--- |
+| **Skip Directories** | `scripts/fs-safe.mjs:11`, `scripts/intel/files.mjs:10`, `scripts/ske.mjs:105`, `scripts/ske.mjs:854`, `scripts/intel/adopt.mjs:23`, `scripts/governance.mjs:56`, `scripts/security.mjs:12` | **DRIFT** (7 definisi terpisah; `.next` hilang di `fs-safe.mjs` & `ske.mjs:105`) | Satu `BASE_SKIP_DIRS` di `scripts/fs-safe.mjs` dengan ekstensi eksplisit bernama (`BUILD_DIRS`, `CACHE_DIRS`). |
+| **Task ID Regex** | `scripts/task-isolation.mjs:75`, `docs/schemas/task-packet.schema.json:24`, `scripts/benchmark-runner.mjs:110` | **SEBAGIAN KONSISTEN** (task produksi identik; benchmark beda pola) | Ekspor `TASK_ID_RE` dari satu modul bersama; ubah nama di benchmark menjadi `BENCHMARK_TASK_ID_RE`. |
+| **Versi & `SCANNER_EXTRACTOR`** | `scripts/fs-safe.mjs:194` (`readPackageVersion`), `scripts/intel/scanner.mjs:11-12` (`ske-intel-scanner@<ver>`) | **BAIK** (sudah satu sumber `package.json`) | Pertahankan `readPackageVersion(SKE_PACKAGE_ROOT)` sebagai satu-satunya sumber. |
+| **Path Safety / Symlink / Traversal** | `scripts/fs-safe.mjs:44` (`checkSafePathInRoot`), `scripts/task-isolation.mjs:103` (`normalizePatternPath`) | **BAIK** (keduanya menolak `..`, NUL, absolut, symlink) | Pertahankan `checkSafePathInRoot` sebagai gerbang tunggal untuk operasi disk. |
+| **Secret Placeholder & Masking** | `scripts/security.mjs:33-95` (`PLACEHOLDER_VOCAB`, `isPlaceholderSecret`, `maskSecret`) | **BAIK** (terpusat di `scripts/security.mjs`) | Gunakan kembali `maskSecret` di setiap reporter yang menyentuh string kredensial. |
+| **Schema Version & Validator** | `scripts/ske.mjs:611` (`validateValueAgainstSchema`), `scripts/task-isolation.mjs:32` (`SCHEMA_VERSION = 1`), `scripts/extension-resolver.mjs:318` | **TERPISAH** (validator ad-hoc di tiap modul, semua `schemaVersion: 1`) | Ekstrak validator JSON schema minimal ke modul bersama agar pesan error seragam. |
+| **Error Envelope Formatting** | Tersebar per command handler (`scripts/ske.mjs`, `scripts/commands/*.mjs`) | **DRIFT** (sebagian JSON ke `stdout`, sebagian teks ke `stderr` walau `--json`) | Satu helper `emitJsonError(code, message, extra)` untuk seluruh command. |
+
+---
+
+## 4. Kontrak UX CLI (`CLI Design System`)
+
+### 4.1 Matriks Lengkap Subcommand Aktual (`scripts/ske.mjs` — 24 Subcommand)
+
+| Subcommand | Default Side-Effect | Opt-in Write / Override Flag | `--json` | `--dry-run` | Exit Codes Aktual | Inkonsistensi / Catatan |
+| :--- | :--- | :--- | :---: | :---: | :--- | :--- |
+| `init` | **Write** (aksi init) | `--force`, `--clean-exclude` | Ya | Ya | `0` ok, `1`/`2` fail | Aman (tidak menimpa tanpa `--force`). |
+| `next` | **Read-only** | — | Ya | — | `0` ok, `2` arg err | `stderr` teks saat error argumen dengan `--json`? Tidak, `next` sudah emit JSON (`scripts/ske.mjs:2296`). |
+| `check` | **Read-only** | `--strict` | Ya | — | `0` ok, `1` fail, `2` bad dir | JSON lengkap (`schemaVersion: 1`). |
+| `docs <init\|status\|check>` | `status`/`check` **Read-only**; `init` **Write** | `--force`, `--with` | Ya | `init` | `0` ok, `1` fail, `2` arg err | Konsisten emit JSON saat `--json` (`scripts/ske.mjs:2235-2285`). |
+| `review --diff` | **Read-only** (`stdout`) | `--output <path>`, `--fail-on-secret` | Ya | — | `0` ok, `1` secret/fail, `2` arg err | Konsisten emit JSON saat `--json` (`scripts/commands/review.mjs:89-160`). |
+| `task <12 sub>` | `list`/`summary`/`status` **Read-only**; lainnya **Write** | `--dry-run` (`create`/`claim`/`start`/`migrate`), `--force`, `--cleanup-worktree` | Ya | Sebagian | `0` ok, `1` fail, `2` arg err | Beberapa error `<TASK-ID>` hilang masih cetak ke `stderr` walau `--json` (`scripts/ske.mjs:2376-2437`). |
+| `guard` | **Read-only** | `--approve-tier-c`, `--allow-protected-branch` | Ya | — | `0` pass, `1` block, `2` arg err | Error argumen `--packet` hilang selalu teks `stderr` walau `--json` (`scripts/ske.mjs:2040-2046`). |
+| `preflight` | **Read-only** | `--strict` | Ya | — | `0` ok, `1` blocked, `2` arg err | Error argumen ke `stderr` walau `--json`. |
+| `secret-scan` | **Read-only** | `--staged`, `--files`, `--include-build`, `--include-ignored` | Ya | — | `0` clean, `1` finding, `2` git err | Terbaik: `--json` menjaga `stderrBytes: 0` termasuk warning fallback (`scripts/commands/secret-scan.mjs:75-140`). |
+| `audit` | **Read-only** | `--severity`, `--summary`, `--strict` | Ya | — | `0` (walau `high` tanpa `--strict`), `1` (`--strict`+high), `2` arg err | Perilaku exit `0` default berbeda dari `check`/`guard`. |
+| `scan` | **Write** (`.ske/`) | `--full` | Ya | Tidak | `0` ok, `2` arg err | Menulis cache `.ske/state/*` & `.ske/memory/*` secara default. |
+| `context` | **Read-only** (baca `.ske/`) | `--budget` | Ya | — | `0` ok, `1` error, `2` arg err | Error ke `stderr` walau `--json` (`scripts/ske.mjs:1849-1870`). |
+| `impact` | **Read-only** | `--files`, `--base` | Ya | — | `0` ok, `1` fail, `2` arg err | Sudah emit JSON saat `!result.ok`. |
+| `adopt` | **Read-only** (*zero-write*) | `--persist` (tulis `.ske/`) | Ya | — | `0` ok, `2` arg err | Teladan *zero-write by default* (`scripts/ske.mjs:1707`). |
+| `e2e` | **Exec** (jalankan `--cmd`) | `--cmd`, `--timeout` | Ya | — | `result.exitCode`, `2` arg err | Menjalankan perintah target secara eksplisit. |
+| `capabilities` | **Read-only** | `--strict` | Ya | — | `0` ok/N/A, `1` fail, `2` arg err | Error saat `!result.ok` selalu ke `stderr` walau `--json` (`scripts/ske.mjs:1911-1916`). |
+| `list` | **Read-only** | `--kind`, `--category`, `--installed` | Ya | — | `result.exitCode`, `2` arg err | Konsisten. |
+| `add` | **Write** (offline copy) | `--replace`, `--force` | Ya | Ya | `result.exitCode`, `2` arg err | Offline-only, tanpa fetch jaringan. |
+| `remove` | **Write** (hapus aman) | `--force` | Ya | Ya | `result.exitCode`, `2` arg err | Menjaga edit lokal kecuali `--force`. |
+| `ci` | **Write** (`.github/workflows/`) | `--cd`, `--force` | Ya | Ya | `result.exitCode`, `2` arg err | Fail-closed placeholder untuk `team`. |
+| `detect` | **Read-only** | — | Ya | — | `0` ok, `2` arg err | Bersih & read-only. |
+| `sync` | **Write** (adapter & `.claude/skills/`) | `--force` | **Tidak** | Ya | `0` ok, `1` conflict/err, `2` arg err | **Gap:** tidak punya `--json`. |
+| `hooks` | **Read-only** (default) / **Write** (`--install`) | `--install` | **Tidak** | Tidak | `0` ok, `2` git err | **Gap:** tidak punya `--json`. |
+| `upgrade` | **Read-only** (default preview) | `--apply`, `--force` | **Tidak** | Implicit | `0` ok, `1` conflict/err, `2` arg err | **Gap:** tidak punya `--json`; help (`scripts/ske.mjs:1767`) tidak menyebut `--dry-run` eksplisit. |
+| `release-prep` | **Read-only** (`stdout`, tanpa `--stage`) / **Write** (`--stage` atau `--write`) | `--stage`, `--write`, `--out`, `--out-dir`, `--force` | Ya | Ya (`--stage`) | `0` ok, `result.exitCode`, `2` arg err | **Gap:** mode `--stage` default menulis ke `release/` kecuali `--dry-run` diberikan. |
+| `mcp` | **Server** (stdio) | — | N/A | N/A | Proses panjang | Transport JSON-RPC stdio. |
+
+*(Catatan: `scripts/ske.mjs` memiliki 26 nama subcommand di `HELP_TEXT.main`: 3 Core + 23 Advanced; tabel di atas merangkum seluruh 26 subcommand tersebut ditambah `help`/`--version`/`--help`.)*
+
+### 4.2 Aturan Baku CLI SKE (Target Kontrak `USULAN / TARGET`)
+
+1. **Default *Read-Only*:** Semua perintah inspeksi/analitik (`adopt`, `audit`, `detect`, `secret-scan`, `check`, `list`, `review`, `next`, `preflight`, `guard`, `impact`, `capabilities`, `task list/summary/status`) wajib *zero-write*. Mutasi hanya lewat flag opt-in (`--persist`, `--write`, `--apply`, `--install`, `--output`) atau kata kerja aksi (`init`, `sync`, `add`, `remove`, `ci`, `task create/claim/start/...`).
+2. **Kontrak `--json` Ketat:** `stdout` wajib berupa **tepat 1 dokumen JSON valid**; `stderrBytes: 0` untuk warning/info terstruktur; sertakan `schemaVersion: 1`, `ok`, `warnings[]`, `errors[]`, dan metadata mode (`readOnly`, `engine`, `staleSnapshotDetected`, `cacheWritten` bila relevan).
+3. **Kontrak Exit Code Baku:**
+   - `0`: Lulus / bersih / tidak ada error (warning boleh di `warnings[]`).
+   - `1`: Gagal validasi, *finding* terdeteksi (`secret-scan`, `guard`, `preflight`, `check`, `audit --strict`), atau kondisi *fail-closed* / konflik.
+   - `2`: Error penggunaan / argumen / flag tidak dikenal / direktori atau JSON input tidak valid.
+4. **Kontrak Output Teks Manusia:** Ringkas dengan awalan `OK` / `WARN` / `ERROR`, selalu menyertakan satu aksi perbaikan konkret, tanpa *stack trace* untuk error pengguna, dan selalu menyensor nilai secret (`maskSecret`).
+5. **Graceful Degradation Lintas OS:** Pada Windows PowerShell tanpa `sh.exe`, `hooks` memberi peringatan untuk memakai `scripts/commands/pre-commit-runner.mjs` (`scripts/commands/hooks.mjs:31-35`); tanpa `gitleaks`, `secret-scan` turun ke `node-regex-fallback` (batas >512 KB & tanpa binary); tanpa Git, `secret-scan` fallback ke file walk atau mengembalikan exit `2` bila `--staged` diminta.
+
+---
+
+## 5. Workflow SKE di Dalam Dirinya Sendiri (Execution Flow & Self-Governance)
+
+### 5.1 Alur Eksekusi Internal & Self-Governance
+
+```mermaid
+flowchart LR
+    subgraph Exec["1. Alur Eksekusi Perintah (Contoh)"]
+        E1["secret-scan --json"] --> E2["Probe gitleaks -> JSON / fallback regex"] --> E3["Mask preview + stdout JSON (stderr=0)"]
+        A1["audit / adopt"] --> A2["Baca .ske/ atau in-memory scan"] --> A3["Zero-write kecuali adopt --persist"]
+        S1["sync --dry-run"] --> S2["Render templates/core-instructions.json"] --> S3["Hash check .agents/skills/ -> .claude/skills/"]
+        T1["task claim/ready/integrate"] --> T2["Atomic .lock (wx) + UUID token"] --> T3["Worktree diff check + merge lock"]
+    end
+
+    subgraph Dogfood["2. Alur Self-Governance / Dogfooding Repo SKE"]
+        D1["Edit kode/dok"] --> D2["ske sync --dry-run"]
+        D2 --> D3["ske check (968 checks, <=1200 tok)"]
+        D3 --> D4["npm test (53 file + parity test)"]
+        D4 --> D5["ske secret-scan . --json"]
+        D5 --> D6["ske audit . --summary --json"]
+        D6 --> D7["PR -> CI Ubuntu/Windows (Node 18/20/22) + gitleaks + npm pack smoke"]
+    end
+```
+
+### 5.2 Tabel Kepemilikan File & Siklus Hidup State
+
+| Kategori | File / Direktori | Tracked di Git? | Mutator Resmi | Kondisi Aktual Repo Saat Audit |
+| :--- | :--- | :---: | :--- | :--- |
+| **Source of Truth (SSOT)** | `templates/core-instructions.json`, `docs/registry/*.json`, `docs/schemas/*.json`, `scripts/**` | Ya | Human / PR | Bersih & sinkron dengan parity test. |
+| **Generated Artifacts** | `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.claude/skills/.ske-generated.json` | Ya | `ske sync` | Bersih (`sync --dry-run`: 0 written, 0 conflicts). |
+| **Ephemeral Cache** | `.ske/` | Tidak (ignored/excluded) | `ske scan`, `ske adopt --persist` | **Stale** (`missing extractor metadata`, expected `0.4.1`). |
+| **Session State** | `.handoff/STATE.md` | Ya (di template repo ini) / Ignored (di `mode=team`) | Human / agent saat handoff | **Basi** (masih menunjuk PR #71 / Batch 1). |
+| **Per-Task State** | `.handoff/tasks/<TASK-ID>/` (`task.json`, `state.json`, `lease.json`, `evidence.json`) | Opsional (`mode=team`) | `ske task` | Tidak ada tugas paralel aktif saat audit (`active_task: null`). |
+
+---
+
+## 6. Arsitektur Loop AI Agent (Single-Agent & Multi-Agent)
+
+### 6.1 Siklus Hidup End-to-End & Jalur Recovery
+
+```mermaid
+stateDiagram-v2
+    [*] --> PreFlight: Human Intent
+    PreFlight --> ContextLoad: ske next + ske preflight PASS
+    PreFlight --> Blocked: Open HIGH in DISCOVERY.md
+    ContextLoad --> TaskClaim: Load always-loaded + lazy profile
+    TaskClaim --> WorktreeStart: ske task claim (atomic lease + path check)
+    TaskClaim --> ConflictWait: SHARED_PATH_CONFLICT / TASK_LOCKED
+    WorktreeStart --> ScopedEdit: ske task start (isolated git worktree)
+    ScopedEdit --> SelfVerify: Edit inside allowedPaths
+    SelfVerify --> ReadyForReview: ske check + npm test + secret-scan + task ready PASS
+    SelfVerify --> ScopedEdit: Fix (retry <= cap)
+    SelfVerify --> Blocked: Retry cap exceeded / timeout
+    ReadyForReview --> IndependentReview: ske review --diff (builder != reviewer)
+    IndependentReview --> SerialIntegrate: Approved + commit-bound evidence
+    IndependentReview --> ScopedEdit: Changes requested
+    SerialIntegrate --> HumanMerge: ske task integrate (integration.lock)
+    SerialIntegrate --> ScopedEdit: Merge conflict / verify-cmd FAIL
+    HumanMerge --> Teardown: Human merges PR
+    Teardown --> [*]: Cleanup worktree & release lease
+    Blocked --> [*]
+```
+
+### 6.2 Tabel Penegakan Loop (`ENFORCED_BY_CODE` vs `PARTIAL` vs `DOC_CONVENTION_ONLY`)
+
+| Tahap Loop | Mekanisme | Status Penegakan | Bukti (`file:line`) & Celah Konkret |
+| :--- | :--- | :--- | :--- |
+| **1. Orientasi & Pre-Flight** | `ske next` + `ske preflight` blokir item `HIGH` terbuka. | `ENFORCED_BY_CODE` (bila dipanggil) | `scripts/ske.mjs:2292`, `scripts/preflight.mjs` — SKE tidak bisa memaksa agent memanggilnya tanpa instruksi harness. |
+| **2. Tiered Context Load** | Budget token *always-loaded* + lazy-load profiles. | `PARTIAL` | `scripts/ske.mjs:503-533` membatasi ukuran file *always-loaded*, tetapi tidak bisa mengontrol apa yang dimasukkan LLM harness ke *prompt window*. |
+| **3. Klaim & Lease Atomik** | `openSync(..., "wx")` + UUID `leaseToken` + deteksi overlap `allowedPaths`/`sharedPaths`. | `ENFORCED_BY_CODE` | `scripts/task-isolation.mjs:391-415`, `scripts/task-isolation.mjs:594-627`. |
+| **4. Isolasi Worktree** | `git worktree add` di `.handoff/worktrees/<TASK-ID>` + auto-exclude. | `ENFORCED_BY_CODE` | `scripts/task-isolation.mjs:935-947`. |
+| **5. Scoped Edit & Path Guard** | Cek `allowedPaths`, `forbiddenPaths`, `sharedPaths` (`contractLock`), Tier C/D. | `ENFORCED_BY_CODE` (saat `guard`/`ready`/`integrate`) | `scripts/governance.mjs`, `scripts/task-isolation.mjs:1033-1052`, `scripts/task-isolation.mjs:1318-1337`. Edit bebas sebelum tool dipanggil tidak terblokir otomatis. |
+| **6. Self-Verify & Secret Scan** | `hooks/pre-commit`, `ske secret-scan`, `ske check`, `npm test`. | `PARTIAL` | `hooks/pre-commit:1-31` & `scripts/commands/pre-commit-runner.mjs:1-58` melindungi commit lokal, **tetapi** `integrateTask` memakai `git commit --no-verify` (`scripts/task-isolation.mjs:1383`) dan `ske audit` default exit `0` tanpa `--strict`. |
+| **7. Independent Review** | `ske review --diff` (read-only bundle) + cek `builder != reviewer`. | `PARTIAL` | `scripts/commands/review.mjs:89-160` benar-benar deterministik; namun cek `builder != reviewer` (`scripts/task-isolation.mjs:1265-1280`) hanya membandingkan string CLI tanpa bukti identitas harness. |
+| **8. Evidence & Handoff** | `evidence.json` terikat SHA + `ske task summary` (*read-only*). | `ENFORCED_BY_CODE` | `scripts/task-isolation.mjs:1067-1075`, `scripts/task-isolation.mjs:1299-1305`, `scripts/task-isolation.mjs:1622`. `.handoff/STATE.md` tunggal masih manual sehingga mudah basi. |
+| **9. Reclaim / Failure Recovery** | TTL lease expiry + `ske task reclaim` + abort merge bila `--verify-cmd` gagal. | `PARTIAL` | Abort merge bekerja bersih (`scripts/task-isolation.mjs:1363-1378`), **tetapi** `reclaimTask` tidak memblokir saat `isPidAlive(holderPid)` bernilai `true` (`scripts/task-isolation.mjs:1179-1186`). |
+| **10. Retry Cap & Stop Condition** | Batas percobaan gagal berulang, kuota, timeout LLM. | `DOC_CONVENTION_ONLY` | `state.json` mencatat angka `attempts` (`scripts/task-isolation.mjs:873`), tetapi **tidak** ada batas `maxAttempts` yang memblokir di `scripts/task-isolation.mjs`. |
+| **11. Merge PR & Teardown** | Branch protection GitHub (`GH006`) + larangan agent merge/push `main`. | `PARTIAL` | Di remote GitHub ditegakkan branch protection; di lokal ditegakkan konvensi `AGENTS.md:30` dan `ske guard` (bila dijalankan). |
+
+**Batas Tegas:** SKE hanya bisa menegakkan aturan **di titik eksekusi CLI, git hook, dan CI**. Kepatuhan model AI di antara pemanggilan tool (seperti tidak berhalusinasi, mematuhi batas retry, tidak memalsukan string `--reviewer`, dan menjalankan `ske next` lebih dulu) harus dijaga oleh **orchestrator/harness dan gate manusia**.
+
+---
+
+## 7. Gap Matrix & Rencana Penyelarasan (`v0.4.x` -> `v0.5.0`)
+
+| Prioritas | ID Gap | Cakupan Batch / Milestone | Aksi yang Direkomendasikan |
+| :--- | :--- | :--- | :--- |
+| **P0 Blocker** | **G-01** | `v0.4.2` / Post-Batch 4 hardening | Hapus `--no-verify` di `scripts/task-isolation.mjs:1383` atau jalankan `secret-scan` deterministik sebelum commit merge. |
+| **P1 High** | **G-02** | `v0.4.2` / Post-Batch 4 hardening | Buat `reclaimTask` fail-closed saat `isPidAlive(holderPid) === true` (selaraskan dengan `docs/references/task-isolation.md:42`). |
+| **P1 High** | **G-04** | PR Maintenance Terpisah | Segarkan `.handoff/STATE.md` agar mencerminkan `main` pasca Batch 4 (`0.4.1`). |
+| **P1 High** | **G-10** | PR Maintenance Terpisah | Perbaiki rujukan `tests/local-team-mode.test.mjs` di `docs/TEAM_WORKFLOW.md:5` menjadi `tests/exclude-and-mode.test.mjs`. |
+| **P2 Medium** | **G-06** | `v0.5.0` Refactor | Satukan seluruh `SKIP_DIRS` ke satu konstanta dasar di `scripts/fs-safe.mjs`. |
+| **P2 Medium** | **G-07** | `v0.5.0` CLI UX Contract | Tambah `--json` pada `sync`/`hooks`/`upgrade`, seragamkan `--dry-run` di help `upgrade`, dan pastikan error `--json` tidak menulis teks mentah ke `stderr`. |
+| **P2 Medium** | **G-09** | `v0.5.0` Registry Trust | Isi SHA-256 `integrity` untuk template lokal & bedakan `trustLevel` pack *first-party* dari referensi eksternal (`ecc`). |
+| **P2 Medium** | **G-11** | Tindakan Manual User | Jalankan `workflow_dispatch` untuk `.github/workflows/ci-macos.yml` agar runtime macOS terverifikasi sebelum rilis `v0.5.0`. |
+| **P3 Low** | **G-05, G-08, G-12, G-13** | `v0.5.0` / `v1.0` | Refresh `.ske/` lokal, rapikan nama `BENCHMARK_TASK_ID_RE`, rencanakan depresiasi legacy `profile`/`preset`, dan dokumentasikan `--strict` pada `audit`. |
+| **Deferred** | **G-03** | Enterprise / Eksternal Harness | Attestasi identitas kriptografis `builder != reviewer` membutuhkan integrasi runner/harness di luar cakupan SKE *zero-dep single-host*. |
+
+### Decision Checklist & Pertanyaan Terbuka (Maks 5 Poin)
+
+1. **`integrateTask` tanpa `--no-verify`:** Apakah commit merge `ske task integrate` wajib melewati `hooks/pre-commit` penuh, atau cukup memanggil `runSecretScan` internal agar tetap berjalan di lingkungan tanpa `sh`?
+2. **`reclaimTask` & PID liveness:** Apakah reclaim lease kedaluwarsa dengan `holderPid` masih hidup harus **diblokir mutlak** atau diizinkan dengan flag eksplisit `--force-reclaim`?
+3. **Kontrak `--json` Error di `v0.5.0`:** Apakah disetujui menjadikan `stderrBytes: 0` + JSON `{ ok: false, schemaVersion: 1, errorCode, error }` wajib di seluruh 26 subcommand?
+4. **Trust Metadata `skill-packs.json`:** Apakah 4 pack lokal *first-party* (`unslop`, `karpathy-engineering`, `security-audit`, `founder-product`) harus memiliki `trustLevel` tersendiri (bukan `"external-unverified"`) untuk membedakannya dari panduan eksternal?
+5. **Batas `maxAttempts` di `ske task`:** Apakah penegakan *retry cap* sebaiknya ditambahkan ke `scripts/task-isolation.mjs` (`BLOCKED` otomatis setelah N gagal) atau tetap diserahkan ke orchestrator/harness eksternal?
