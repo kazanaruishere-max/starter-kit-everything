@@ -67,16 +67,18 @@ If you prefer running the commands yourself:
 
 ---
 
-## Verification & Current Status (`v0.4.0`)
+## Verification & Current Status (`v0.4.1`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, incl. `gitleaks` `8.30.1` smoke E2E); macOS is scheduled daily / `workflow_dispatch` via `.github/workflows/ci-macos.yml` (0 recorded runs yet) |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS is scheduled daily / `workflow_dispatch` via `.github/workflows/ci-macos.yml` (0 recorded runs yet) |
 | `ske check` | `PASS` | Template & contract checks verified live via `node scripts/ske.mjs check` |
 | Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, verified via `node scripts/ske.mjs check`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
 | LLM A/B/C Benchmark | `PENDING_BLIND_QUALITY` | Wave 1 frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](benchmarks/v0.3.0/wave2-results-note.md). SKE is positioned as a **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolation, `ske check`) — not a single-turn token-saving claim |
+
+> **Translations note:** Only English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are actively synchronized with `v0.4.1`. The 8 other language files under `docs/i18n/` remain `v0.2.0` stubs until translated.
 
 ---
 
@@ -95,20 +97,46 @@ flowchart LR
 
 ---
 
-## Core `v0.4.0` Features
+## Core Workflow & Features (`v0.4.1`)
 
-### 1. Scale Profiles (`ske init --profile`)
-- **`hackathon`** — lightweight starter (minimal files, `warn` on protected branch in `--mode local`).
-- **`standard`** — adds `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`, and protected-branch blocking.
-- **`robotics`** — extends `standard` with `domainProfile: "robotics"` and extra Tier C/D safety path checks.
+SKE separates **how strict the workflow gates are (`--tier`)** from **which project domain checklists you opt into (`--profile`)** and **how git tracks SKE files (`--mode`)**.
 
-### 2. Opt-In Catalog (`ske list` / `ske add` / `ske remove`)
+### Workflow Tiers (`--tier`)
+
+| Tier | Best For | Starter Files & Gates | `TBD-VERIFY` | Protected Branch |
+| --- | --- | --- | --- | --- |
+| `lite` (simple) | Quick scripts, prototypes, solo hackathon | Minimal starter files; 2 core docs (`README.md`, `docs/PRD.md`) | Allowed | `warn` **only** in `--mode local`; `block` in `--mode team` |
+| `standard` (medium, default) | Web apps, APIs, CLIs, small–medium teams | Adds `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`; 4 core docs | Allowed while `steered: false` | Always `block` |
+| `strict` (hard, non-enterprise) | Multi-module, polyglot, robotics, safety-sensitive repos | Same artifacts as `standard` with strict verification gates | **Blocked** (`ske check` fails) | Always `block` |
+
+**Security Floor (non-negotiable across all tiers, including `lite`):**
+- `secret-scan` stays fail-closed (no bypass when a secret or scanner failure occurs).
+- Tier D paths (`.env*`, `.pem`, `.key`, credentials, robotics safety files) stay `BLOCKED`.
+- `allowedPaths` / `forbiddenPaths` scope checks stay enforced.
+- `--mode team` always forces `protectedBranchPolicy: "block"` even on `tier: "lite"`.
+- `SKE_CLI_PATH` in `ske-ci-team.yml` stays fail-closed (`exit 1` when unset or missing).
+
+```bash
+# Simple solo prototype (local-only git exclude)
+ske init ./my-proto --tier lite --profile hackathon --mode local
+
+# Standard team web app
+ske init ./my-app --tier standard --profile web-app --mode team
+
+# Strict production-grade service
+ske init ./my-service --tier strict --profile backend-api --mode team
+```
+
+*(Legacy `--profile hackathon|standard|robotics` and `--preset minimal|standard|robotics` remain supported via `resolveTierAndProfiles()`.)*
+
+### Project Profiles (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
+
 Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions `<= 2000` tokens:
-- **6 `skill-pack` items** (all carry `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
-- **10 `project-profile` items:**
+- **10 `project-profile` items:** (currently in `docs/registry/project-profiles.json`)
   - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
   - *Infra & Auth:* `custom-domain`, `auth-better-auth`
+- **6 `skill-pack` items** (all carry `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
 
 ### 3. Architecture Diagrams & ADR Templates
 - `docs/project/adr-stack-template.md` — concise stack ADR template required when `steered: true`.
@@ -139,7 +167,8 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 - **`hooks/pre-commit` on Windows:** The opt-in git hook is a POSIX `sh` script; Windows PowerShell users need `sh` (e.g., Git Bash) on `PATH`. `ske hooks` reports `node`, `sh`, and `gitleaks` availability with setup hints.
 - **Team mode validation:** `--mode team` is covered by automated tests (including fail-closed `SKE_CLI_PATH` enforcement in `ske-ci-team.yml`), not yet validated in a real multi-human team repository.
 - **Static heuristics:** `ske audit`, `ske adopt`, and `ske scan` use deterministic regex/manifest heuristics (not full AST parsers); orphan findings are labeled `candidate`, and `ske adopt` AI/LLM notes and `project-profile` suggestions are advisory (only IDs from `docs/registry/project-profiles.json`).
-- **Private distribution:** `package.json` remains `"private": true` in `v0.4.0` until a maintainer publishes a public release.
+- **Private distribution:** `package.json` remains `"private": true` in `v0.4.1` until a maintainer publishes a public release.
+- **Translation coverage:** Only `README.md` (EN) and `docs/i18n/id/README.md` (ID) are synchronized with `v0.4.1`; the other 8 `docs/i18n/*/README.md` files remain `v0.2.0` stubs.
 - **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.
 
 ---

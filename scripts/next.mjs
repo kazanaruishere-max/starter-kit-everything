@@ -8,6 +8,7 @@ import { inspectProjectDocs } from "./docs-engine.mjs";
 import { PENDING_EXCLUDE_REL } from "./exclude.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
 import { summarizeIsolatedTasksForNext } from "./task-isolation.mjs";
+import { resolveTierAndProfiles } from "./tier-config.mjs";
 
 function readTextSafe(fullPath) {
   if (!existsSync(fullPath)) return null;
@@ -33,20 +34,19 @@ function inspectGit(root) {
 
 function readSkeConfig(root) {
   const text = readTextSafe(join(root, "ske.config.json"));
-  if (!text) return { exists: false, mode: null, profile: "standard", steered: false };
+  if (!text) return { exists: false, mode: null, tier: "standard", profile: "standard", steered: false };
   try {
     const cfg = JSON.parse(text);
-    const profile = typeof cfg?.profile === "string" && cfg.profile.trim()
-      ? cfg.profile.trim()
-      : (typeof cfg?.preset === "string" && cfg.preset.trim() ? cfg.preset.trim() : "standard");
+    const resolved = resolveTierAndProfiles(cfg);
     return {
       exists: true,
       mode: typeof cfg?.mode === "string" ? cfg.mode : null,
-      profile: profile === "minimal" ? "hackathon" : profile,
+      tier: resolved.ok ? resolved.tier : "standard",
+      profile: resolved.ok ? (resolved.tier === "lite" ? "hackathon" : resolved.legacyProfile) : "standard",
       steered: cfg?.steered === true,
     };
   } catch {
-    return { exists: true, invalid: true, mode: null, profile: "standard", steered: false };
+    return { exists: true, invalid: true, mode: null, tier: "standard", profile: "standard", steered: false };
   }
 }
 
@@ -223,6 +223,7 @@ export function evaluateNext(root) {
       hasHeadCommit: git.hasHeadCommit,
       branch: git.branch,
       mode: cfg.mode,
+      tier: cfg.tier,
       profile: cfg.profile,
       steered: cfg.steered,
       pendingExclude,

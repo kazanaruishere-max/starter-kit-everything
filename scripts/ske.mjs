@@ -32,6 +32,7 @@ import { runUpgrade } from "./commands/upgrade.mjs";
 import { formatE2eReport, runE2e } from "./e2e.mjs";
 import { evaluatePreflight, formatPreflightReport } from "./preflight.mjs";
 import { computeExcludeEntries, VALID_MODES, VALID_PRESETS, VALID_PROFILES, getRequiredProjectFiles } from "./init.mjs";
+import { resolveTierAndProfiles, VALID_TIERS } from "./tier-config.mjs";
 import { inspectManagedExclude } from "./exclude.mjs";
 import { renderAllAdapterTargets } from "./adapters/renderer.mjs";
 import { loadAdapterManifests } from "./adapters/manifest.mjs";
@@ -837,11 +838,19 @@ function testTbdVerify(root, errs) {
   const v = readText(root, "VERIFY.md");
   if (v == null) return;
   const count = (v.match(/TBD-VERIFY/g) ?? []).length;
-  const cfg = readText(root, "ske.config.json");
-  let profile = "mvp";
-  if (cfg) { try { profile = JSON.parse(cfg).profile ?? "mvp"; } catch { /* reported by testJson when required */ } }
-  console.log(`verify: profile=${profile} tbd-verify-markers=${count}`);
-  if (profile === "production" && count > 0) errs.add(`production profile: ${count} TBD-VERIFY placeholder(s) in VERIFY.md`);
+  const cfgText = readText(root, "ske.config.json");
+  let resolved = { ok: true, tier: "lite", legacyProfile: "mvp" };
+  if (cfgText) {
+    try {
+      const parsed = JSON.parse(cfgText);
+      const r = resolveTierAndProfiles(parsed);
+      if (r.ok) resolved = r;
+    } catch { /* reported by testJson when required */ }
+  }
+  console.log(`verify: tier=${resolved.tier} profile=${resolved.legacyProfile} tbd-verify-markers=${count}`);
+  if (resolved.ok && resolved.tier === "strict" && count > 0) {
+    errs.add(`strict tier (profile=${resolved.legacyProfile}): ${count} TBD-VERIFY placeholder(s) in VERIFY.md`);
+  }
   errs.bump();
 }
 
@@ -1166,17 +1175,21 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
 
   const preset = typeof cfg?.preset === "string" ? cfg.preset : "";
   const profile = typeof cfg?.profile === "string" ? cfg.profile : "";
+  const resolvedTier = resolveTierAndProfiles(cfg);
   for (const e of validateConfigAgainstSchema(cfg, root, { mode: "project" })) {
     errs.add(e);
   }
+  const hasValidTier = typeof cfg?.tier === "string" && VALID_TIERS.includes(cfg.tier);
   const hasValidPreset = VALID_PRESETS.includes(preset);
-  const hasValidProfile = VALID_PROFILES.includes(profile);
-  if (!hasValidPreset && !hasValidProfile) {
-    errs.add(`ske.config.json 'profile' must be one of [${VALID_PROFILES.join(", ")}] or legacy 'preset' must be one of [${VALID_PRESETS.join(", ")}] (got profile=${JSON.stringify(cfg?.profile)}, preset=${JSON.stringify(cfg?.preset)})`);
+  const hasValidProfile = VALID_PROFILES.includes(profile) || (profile === "mvp" || profile === "production" || profile === "minimal");
+  if (!hasValidTier && !hasValidPreset && !hasValidProfile) {
+    errs.add(`ske.config.json must specify a valid 'tier' [${VALID_TIERS.join(", ")}], legacy 'profile' [${VALID_PROFILES.join(", ")}], or legacy 'preset' [${VALID_PRESETS.join(", ")}] (got tier=${JSON.stringify(cfg?.tier)}, profile=${JSON.stringify(cfg?.profile)}, preset=${JSON.stringify(cfg?.preset)})`);
   }
   errs.bump();
 
-  const fileSelector = hasValidProfile ? profile : (hasValidPreset ? preset : "minimal");
+  const fileSelector = resolvedTier.ok && (resolvedTier.tier === "standard" || resolvedTier.tier === "strict")
+    ? "standard"
+    : (VALID_PROFILES.includes(profile) ? profile : (hasValidPreset ? preset : "minimal"));
   const requiredFiles = getRequiredProjectFiles(fileSelector);
 
   for (const rel of requiredFiles) {
@@ -1273,7 +1286,17 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
     errs.bump();
   }
 
-  console.log(`check: mode=project preset=${preset || "unknown"} artifactMode=${artifactMode ?? "unset"} root=${root}`);
+  const vProject = readText(root, "VERIFY.md");
+  if (vProject != null) {
+    const tbdCount = (vProject.match(/TBD-VERIFY/g) ?? []).length;
+    if (resolvedTier.ok && resolvedTier.tier === "strict" && tbdCount > 0) {
+      errs.add(`strict tier (profile=${resolvedTier.legacyProfile}): ${tbdCount} TBD-VERIFY placeholder(s) in VERIFY.md`);
+    }
+    errs.bump();
+  }
+
+  const tierLabel = resolvedTier.ok ? ` tier=${resolvedTier.tier}` : "";
+  console.log(`check: mode=project${tierLabel} preset=${preset || "unknown"} artifactMode=${artifactMode ?? "unset"} root=${root}`);
   return { preset: VALID_PRESETS.includes(preset) ? preset : "standard", warnings, budget };
 }
 
@@ -1558,16 +1581,18 @@ const HELP_TEXT = {
     "  migrate <TASK-ID> [--dry-run] [--json]",
   ].join("\n"),
   init: [
-    "Usage: ske init [targetDir] [--mode <local|team>] [--profile <hackathon|standard|robotics>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
+    "Usage: ske init [targetDir] [--mode <local|team>] [--tier <lite|standard|strict>] [--profile <id[,id...]>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
     "",
     "Initializes starter files without overwriting existing files unless --force is passed.",
     "Default --mode local keeps SKE artifacts in .git/info/exclude without touching .gitignore.",
-    "Default --profile standard includes task-packet-template.md and task-packet.example.json.",
-    "Note: --preset is a deprecated backward-compatible alias (minimal->hackathon, standard->standard, robotics->robotics).",
+    "Workflow tiers: --tier lite (simple/prototype), standard (default), strict (hard non-enterprise).",
+    "Security Floor (secret-scan, Tier D block, allowedPaths, team protected-branch block) stays active in every tier.",
+    "Legacy --profile <hackathon|standard|robotics> and --preset <minimal|standard|robotics> (deprecated alias) remain supported.",
     "",
     "Examples:",
-    "  ske init ./my-app --mode local --profile hackathon",
-    "  ske init ./my-app --mode team --profile standard",
+    "  ske init ./my-app --mode local --tier lite --profile hackathon",
+    "  ske init ./my-app --mode team --tier standard",
+    "  ske init ./my-app --mode team --tier strict",
     "  ske init ./my-app --profile robotics",
     "  ske init ./my-app --clean-exclude",
   ].join("\n"),

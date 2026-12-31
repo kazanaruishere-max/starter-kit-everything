@@ -9,8 +9,14 @@ import { dirname, join, parse, resolve, sep } from "node:path";
 import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
 import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
+import {
+  resolveTierAndProfiles,
+  TIER_TO_LEGACY_PRESET,
+  TIER_TO_LEGACY_PROFILE,
+  VALID_TIERS,
+} from "./tier-config.mjs";
 
-export { SKE_PACKAGE_ROOT };
+export { SKE_PACKAGE_ROOT, VALID_TIERS };
 
 export const VALID_PROFILES = Object.freeze(["hackathon", "standard", "robotics"]);
 export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
@@ -161,8 +167,9 @@ export function writeFileAtomic(dest, content) {
   }
 }
 
-function buildStarterState(preset, profile = "standard") {
-  return [
+function buildStarterState(preset, profile = "standard", tier = null, profiles = []) {
+  const resolvedTier = tier ?? resolveTierAndProfiles({ profile, preset }).tier ?? "standard";
+  const lines = [
     "# SKE State",
     "",
     "> The only mandatory read at session start. Keep <= 60 lines.",
@@ -170,8 +177,14 @@ function buildStarterState(preset, profile = "standard") {
     "- Updated: TBD",
     "- Project: TBD",
     "- Phase: Discovery",
+    `- Tier: ${resolvedTier}`,
     `- Profile: ${profile}`,
     `- Preset: ${preset}`,
+  ];
+  if (profiles.length > 0) {
+    lines.push(`- Profiles: ${profiles.join(", ")}`);
+  }
+  lines.push(
     "- Mode: active (`steered: false`) / `active_task: null`",
     "- Active task: none",
     "- Task packet: none",
@@ -191,16 +204,28 @@ function buildStarterState(preset, profile = "standard") {
     "## Open Questions",
     "- See `.handoff/DISCOVERY.md`.",
     "",
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
-function buildStarterConfig(preset, mode = "local", profile = "standard") {
-  const isStandardOrAbove = profile === "standard" || profile === "robotics";
-  const isRobotics = profile === "robotics";
+function buildStarterConfig(preset, mode = "local", profile = "standard", tier = null, profiles = null) {
+  const resolved = resolveTierAndProfiles({
+    ...(tier !== null ? { tier } : {}),
+    ...(profiles !== null ? { profiles } : {}),
+    profile,
+    preset,
+  });
+  const finalTier = resolved.ok ? resolved.tier : "standard";
+  const finalProfiles = resolved.ok ? resolved.profiles : [];
+  const isStandardOrAbove = finalTier === "standard" || finalTier === "strict";
+  const isRobotics = finalProfiles.includes("robotics") || profile === "robotics";
+  const warnAllowed = finalTier === "lite" && mode === "local";
   return `${JSON.stringify(
     {
       version: 1,
       mode,
+      tier: finalTier,
+      profiles: finalProfiles,
       profile,
       steered: false,
       preset,
@@ -229,7 +254,7 @@ function buildStarterConfig(preset, mode = "local", profile = "standard") {
         tbdVerifyBlockedInProduction: true,
         secretScanRequired: true,
         ciRequiredInProduction: isStandardOrAbove,
-        protectedBranchPolicy: isStandardOrAbove ? "block" : "warn",
+        protectedBranchPolicy: warnAllowed ? "warn" : "block",
       },
       upgrade: {
         sourceRef: "upstream/main",
@@ -241,7 +266,7 @@ function buildStarterConfig(preset, mode = "local", profile = "standard") {
   )}\n`;
 }
 
-function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard") {
+function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard", tier = null, profiles = []) {
   const readTemplate = (rel) => {
     const full = join(skeRoot, rel);
     if (!existsSync(full)) {
@@ -253,18 +278,19 @@ function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard") {
   const instr = loadCoreInstructions(skeRoot);
   const agentsContent = renderTarget("agents-core", instr, { adapterId: "agents-core" });
   const geminiContent = renderTarget("gemini-pointer", instr, { adapterId: "gemini-antigravity" });
+  const resolvedTier = tier ?? (resolveTierAndProfiles({ profile, preset }).tier ?? "standard");
 
   const plan = [
     { rel: "AGENTS.md", content: agentsContent, templateRel: "AGENTS.md" },
     { rel: "GEMINI.md", content: geminiContent, templateRel: "GEMINI.md" },
     { rel: "VERIFY.md", content: readTemplate("VERIFY.md"), templateRel: "VERIFY.md" },
-    { rel: ".handoff/STATE.md", content: buildStarterState(preset, profile), templateRel: null },
+    { rel: ".handoff/STATE.md", content: buildStarterState(preset, profile, resolvedTier, profiles), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
-    { rel: "ske.config.json", content: buildStarterConfig(preset, mode, profile), templateRel: null },
+    { rel: "ske.config.json", content: buildStarterConfig(preset, mode, profile, resolvedTier, profiles), templateRel: null },
     { rel: ADR_STACK_TEMPLATE_REL, content: readTemplate(ADR_STACK_TEMPLATE_REL), templateRel: ADR_STACK_TEMPLATE_REL },
   ];
 
-  if (profile === "standard" || profile === "robotics") {
+  if (resolvedTier === "standard" || resolvedTier === "strict" || profile === "standard" || profile === "robotics") {
     plan.push({
       rel: "docs/project/task-packet-template.md",
       content: readTemplate("docs/project/task-packet-template.md"),
@@ -317,10 +343,13 @@ function detectBaseCommitHint(targetDir, mode = "local") {
 }
 
 export function initProject(targetDir = process.cwd(), options = {}) {
-  const resolvedProfilePreset = resolveProfileAndPreset({
-    profile: options.profile ?? null,
-    preset: options.preset ?? null,
-  });
+  const hasTierOption = options.tier !== null && options.tier !== undefined;
+  const resolvedProfilePreset = hasTierOption
+    ? { ok: true, profile: null, preset: null }
+    : resolveProfileAndPreset({
+      profile: options.profile ?? null,
+      preset: options.preset ?? null,
+    });
   const mode = options.mode ?? "local";
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
@@ -329,6 +358,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   const rawTarget = String(targetDir ?? "");
   const fallbackProfile = options.profile ?? "standard";
   const fallbackPreset = options.preset ?? "standard";
+  const fallbackTier = hasTierOption ? options.tier : null;
   if (!rawTarget.trim() || rawTarget.includes("\0")) {
     return {
       ok: false,
@@ -398,7 +428,44 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       warnings: [],
     };
   }
-  const { profile, preset } = resolvedProfilePreset;
+
+  let profile;
+  let preset;
+  let tier;
+  let profiles = [];
+  if (hasTierOption) {
+    const resolvedTier = resolveTierAndProfiles({
+      tier: options.tier,
+      ...(options.profiles !== undefined && options.profiles !== null ? { profiles: options.profiles } : {}),
+    });
+    if (!resolvedTier.ok) {
+      return {
+        ok: false,
+        conflict: false,
+        error: resolvedTier.error,
+        tier: fallbackTier,
+        profile: fallbackProfile,
+        preset: fallbackPreset,
+        mode,
+        targetDir: resolvedTarget,
+        dryRun,
+        created: [],
+        skipped: [],
+        overwritten: [],
+        warnings: [],
+      };
+    }
+    tier = resolvedTier.tier;
+    profiles = resolvedTier.profiles;
+    profile = TIER_TO_LEGACY_PROFILE[tier];
+    preset = profiles.includes("robotics") ? "robotics" : TIER_TO_LEGACY_PRESET[tier];
+  } else {
+    profile = resolvedProfilePreset.profile;
+    preset = resolvedProfilePreset.preset;
+    const mapped = resolveTierAndProfiles({ profile, preset });
+    tier = mapped.ok ? mapped.tier : "standard";
+    profiles = mapped.ok ? mapped.profiles : [];
+  }
 
   if (!VALID_MODES.includes(mode)) {
     return {
@@ -466,7 +533,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
   }
 
-  const plan = buildFilePlan(preset, skeRoot, mode, profile);
+  const plan = buildFilePlan(preset, skeRoot, mode, profile, tier, profiles);
   const existingManifest = readExistingManifest(resolvedTarget);
   const created = [];
   const skipped = [];
@@ -598,6 +665,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       version: 1,
       skeVersion: readPackageVersion(skeRoot),
       mode,
+      tier,
+      profiles,
       profile,
       preset,
       generatedAt: new Date().toISOString(),
@@ -613,6 +682,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
 
   return {
     ok: true,
+    tier,
+    profiles,
     profile,
     preset,
     mode,
@@ -641,8 +712,10 @@ export function formatInitReport(result) {
       `  pending removed: ${result.pendingRemoved ? "yes" : "no"}`,
     ].join("\n");
   }
+  const tierPart = result.tier ? ` tier=${result.tier}` : "";
+  const profilesPart = result.profiles?.length ? ` profiles=${result.profiles.join(",")}` : "";
   const lines = [
-    `init${modeLabel}: mode=${result.mode} profile=${result.profile ?? result.preset} preset=${result.preset} target=${result.targetDir}`,
+    `init${modeLabel}: mode=${result.mode}${tierPart}${profilesPart} profile=${result.profile ?? result.preset} preset=${result.preset} target=${result.targetDir}`,
     `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
     `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
     `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,

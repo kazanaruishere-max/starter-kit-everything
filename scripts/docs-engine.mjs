@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkSafePathInRoot, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
+import { resolveTierAndProfiles } from "./tier-config.mjs";
 
 export const DOC_TEMPLATE_DIR = "templates/project-docs";
 
@@ -112,20 +113,21 @@ function writeFileAtomicLocal(dest, content) {
 
 function readConfigProfile(root) {
   const cfgPath = join(root, "ske.config.json");
-  if (!existsSync(cfgPath)) return { profile: "standard", steered: false, mode: null };
+  if (!existsSync(cfgPath)) return { tier: "standard", profile: "standard", steered: false, mode: null };
   try {
     const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-    const profile = typeof cfg?.profile === "string" && cfg.profile.trim()
-      ? cfg.profile.trim()
-      : (typeof cfg?.preset === "string" && cfg.preset.trim() ? cfg.preset.trim() : "standard");
-    const mapped = profile === "minimal" ? "hackathon" : profile;
-    return {
-      profile: mapped,
-      steered: cfg?.steered === true,
-      mode: typeof cfg?.mode === "string" ? cfg.mode : null,
-    };
+    const resolved = resolveTierAndProfiles(cfg);
+    if (resolved.ok) {
+      return {
+        tier: resolved.tier,
+        profile: resolved.tier === "lite" ? "hackathon" : resolved.legacyProfile,
+        steered: cfg?.steered === true,
+        mode: typeof cfg?.mode === "string" ? cfg.mode : null,
+      };
+    }
+    return { tier: "standard", profile: "standard", steered: cfg?.steered === true, mode: typeof cfg?.mode === "string" ? cfg.mode : null };
   } catch {
-    return { profile: "standard", steered: false, mode: null };
+    return { tier: "standard", profile: "standard", steered: false, mode: null };
   }
 }
 

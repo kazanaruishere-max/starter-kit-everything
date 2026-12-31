@@ -9,7 +9,19 @@
 | `local` (default) | Solo/hackathon use without polluting the team repo | Writes `# >>> SKE-MANAGED >>>` block to `.git/info/exclude`; never edits `.gitignore`. |
 | `team` | Shared repository governance for teams | Commits shareable starter files; adds only runtime state (`.ske/`, `.handoff/STATE.md`) to `.gitignore`. |
 
-## Init Profiles (`--profile hackathon | standard | robotics`)
+## Workflow Tiers (`--tier lite | standard | strict`)
+
+`ske.config.json` separates workflow rigor (`tier`) from opt-in domain checklists (`profiles[]`) and artifact isolation (`mode: local | team`), resolved deterministically by `scripts/tier-config.mjs` (`resolveTierAndProfiles()`).
+
+| Tier | Legacy Mapping | `TBD-VERIFY` | `protectedBranchPolicy` |
+| :--- | :--- | :--- | :--- |
+| `lite` (simple) | `minimal`, `mvp`, `hackathon` | Allowed | `"warn"` **only** in `--mode local`; `"block"` in `--mode team` |
+| `standard` (default) | `standard`, `robotics` | Allowed while `steered: false` | Always `"block"` |
+| `strict` (hard, non-enterprise) | `production` | **Blocked** (`ske check` fails) | Always `"block"` |
+
+Security Floor stays active in every tier (including `lite`): `secret-scan` fail-closed, Tier D blocked, `allowedPaths`/`forbiddenPaths` enforced, `--mode team` forces `"block"`, and `SKE_CLI_PATH` fail-closed.
+
+## Legacy Init Profiles (`--profile hackathon | standard | robotics`)
 
 The deprecated `--preset` flag remains supported as a backward-compatible alias (`minimal` -> `hackathon`, `standard` -> `standard`, `robotics` -> `robotics`). Passing conflicting `--profile` and `--preset` values fails fast with exit code `2`.
 
