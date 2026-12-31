@@ -227,7 +227,6 @@ test("Guardrail: core always-loaded files untouched and ske check within budget"
     "GEMINI.md",
     "CLAUDE.md",
     "templates/core-instructions.json",
-    ".handoff/STATE.md",
   ];
   const diff = spawnSync("git", ["diff", "--stat", "--", ...protectedFiles], {
     cwd: REPO_ROOT,

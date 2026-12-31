@@ -22,14 +22,14 @@
   <a href="docs/i18n/pt/README.md">Português</a>
 </p>
 
-[![Version: 0.4.0](https://img.shields.io/badge/version-0.4.0%20(private)-yellow)](package.json)
+[![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.4.0`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack` (unauthenticated direct release downloads apply when the repository is public).
+> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.4.1`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack` (unauthenticated direct release downloads apply when the repository is public).
 
 ---
 

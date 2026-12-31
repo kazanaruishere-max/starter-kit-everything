@@ -20,7 +20,7 @@ ske init ./my-app --mode team --profile standard --with-ci --cd vercel
 ### Mode-Aware CI (`local` vs `team`)
 
 - **`--mode local`:** Because `.handoff/`, `ske.config.json`, `AGENTS.md`, and `GEMINI.md` live in `.git/info/exclude`, they are not available on CI runners. `ske ci` prints an explicit warning and generates a workflow with project verification + optional secret scan only.
-- **`--mode team`:** Generates project verification (emits a `::warning::` reminder until the placeholder step is replaced with real `VERIFY.md` commands) plus **fail-closed** SKE team checks (`ske check` and `ske secret-scan`). Because SKE's `package.json` is currently `"private": true`, set repository variable `SKE_CLI_PATH` to `scripts/ske.mjs` from a vendored copy or pinned local `.tgz` tarball rather than assuming a public `npx` package — if `SKE_CLI_PATH` is unset or missing, the step fails with `::error::` and `exit 1` (no silent bypass).
+- **`--mode team`:** Generates project verification (**fail-closed** `::error::` + `exit 1` placeholder until replaced with real `VERIFY.md` commands) plus **fail-closed** SKE team checks (`ske check` and `ske secret-scan`). Because SKE's `package.json` is currently `"private": true`, set repository variable `SKE_CLI_PATH` to `scripts/ske.mjs` from a vendored copy or pinned local `.tgz` tarball rather than assuming a public `npx` package — if `SKE_CLI_PATH` is unset or missing, the step fails with `::error::` and `exit 1` (no silent bypass).
 - Workflow files under `.github/workflows/` are **never** added to `.git/info/exclude`.
 
 ### Optional CD Targets (`--cd`)

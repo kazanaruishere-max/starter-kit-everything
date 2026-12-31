@@ -28,7 +28,7 @@ synced_rev: v0.4.0
   <a href="../pt/README.md">Português</a>
 </p>
 
-[![Version: 0.4.0](https://img.shields.io/badge/version-0.4.0%20(private)-yellow)](../../../package.json)
+[![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](../../../package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../../../LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](../../../package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](../../../package.json)
@@ -37,7 +37,7 @@ synced_rev: v0.4.0
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](../../../README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](../README.md).
 >
-> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.4.0`). SKE belum dipublikasikan ke registry npm publik. Pasang secara lokal dari satu folder clone (`npm link`) atau tarball `.tgz` dari GitHub Release / `npm pack` (unduhan langsung tanpa auth berlaku jika repositori bersifat publik).
+> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.4.1`). SKE belum dipublikasikan ke registry npm publik. Pasang secara lokal dari satu folder clone (`npm link`) atau tarball `.tgz` dari GitHub Release / `npm pack` (unduhan langsung tanpa auth berlaku jika repositori bersifat publik).
 
 ---
 

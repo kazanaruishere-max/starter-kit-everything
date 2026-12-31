@@ -124,7 +124,7 @@ export function generateCiWorkflows(
     );
   } else if (effectiveMode === "team") {
     warnings.push(
-      "Mode is 'team': replace the placeholder `project-verify` step with your real VERIFY.md commands and set repository variable SKE_CLI_PATH to scripts/ske.mjs (vendored copy or pinned local .tgz tarball). Missing SKE_CLI_PATH fails closed (exit 1).",
+      "Mode is 'team': replace the placeholder `project-verify` step with your real VERIFY.md commands and set repository variable SKE_CLI_PATH to scripts/ske.mjs (vendored copy or pinned local .tgz tarball). Both unconfigured `project-verify` and missing SKE_CLI_PATH fail closed (exit 1).",
     );
   }
 
