@@ -84,6 +84,11 @@ export function parseProfileIds(rawValues) {
   return list;
 }
 
+export function hasRoboticsProfile(profiles = []) {
+  return Array.isArray(profiles)
+    && profiles.some((id) => id === "robotics" || (typeof id === "string" && id.startsWith("robotics-")));
+}
+
 /**
  * Single source of truth for resolving workflow `tier` and lazy-load `profiles[]`.
  * Precedence: explicit `tier`/`profiles` override legacy `profile`/`preset` fields.
@@ -164,10 +169,10 @@ export function resolveTierAndProfiles(config = {}) {
   const profiles = explicitProfiles !== null ? explicitProfiles : derivedProfiles;
   const domainProfile = hasDomainProfile
     ? config.domainProfile
-    : (profiles.includes("robotics") ? "robotics" : "default");
+    : (hasRoboticsProfile(profiles) ? "robotics" : "default");
 
   const legacyProfile = hasProfile ? config.profile : TIER_TO_LEGACY_PROFILE[tier];
-  const legacyPreset = hasPreset ? config.preset : (profiles.includes("robotics") ? "robotics" : TIER_TO_LEGACY_PRESET[tier]);
+  const legacyPreset = hasPreset ? config.preset : (hasRoboticsProfile(profiles) ? "robotics" : TIER_TO_LEGACY_PRESET[tier]);
 
   return {
     ok: true,

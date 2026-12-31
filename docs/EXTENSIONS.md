@@ -20,7 +20,7 @@ SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows an
     - `external-reference` — offline integration guide referencing an upstream GitHub repository (`ecc`, `pinnedCommit: null` / unpinned).
     - `external-unverified` — offline integration guide for an external ecosystem repo whose upstream contents have not been locally reviewed or audited (`superpowers`).
   - `trustLevel` describes the trust posture of the referenced upstream/source (`first-party` | `external-pinned` | `external-unverified`):
-    - `first-party` — all 10 `project-profile` checklists (no external upstream).
+    - `first-party` — all 16 `project-profile` checklists (no external upstream).
     - `external-pinned` — schema slot reserved for pinned external snapshots carrying a verified SHA-256 `integrity` digest (currently unused).
     - `external-unverified` — all 6 `skill-pack` entries currently carry `trustLevel: "external-unverified"` and `integrity: null` (external GitHub repositories have not been locally reviewed/audited or snapshot-hashed).
 - **Precedence & core conflicts:** All 6 `skill-pack` entries declare `precedence: "ske-core-wins"`. Overlaps with SKE core files, commands, or token budgets are declared in `conflictsWithCore`.
@@ -64,6 +64,12 @@ Curated, version-agnostic checklists for deployment, custom domains, auth, and d
 | `backend-api` | `domain` | `first-party-curated` | `first-party` | `null` | `standard` |
 | `saas-data-backend` | `domain` | `first-party-curated` | `first-party` | `null` | `standard` |
 | `high-assurance-polyglot` | `domain` | `first-party-curated` | `first-party` | `null` | `standard`, `robotics` |
+| `ai-agent-app` | `domain` | `first-party-curated` | `first-party` | `null` | `hackathon`, `standard` |
+| `hackathon` | `domain` | `first-party-curated` | `first-party` | `null` | `hackathon` |
+| `robotics` | `domain` | `first-party-curated` | `first-party` | `null` | `robotics` |
+| `robotics-sim` | `domain` | `first-party-curated` | `first-party` | `null` | `robotics`, `standard` |
+| `robotics-ros2` | `domain` | `first-party-curated` | `first-party` | `null` | `robotics` |
+| `robotics-embedded` | `domain` | `first-party-curated` | `first-party` | `null` | `robotics` |
 
 - **`--mode local`:** Written to `.ske/profiles/<id>/PROFILE.md` (excluded via `.git/info/exclude`).
 - **`--mode team`:** Written to `docs/profiles/<id>.md` (committable and shared by the team; `.ske/state/extensions.json` stays ignored).

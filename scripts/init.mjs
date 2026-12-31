@@ -10,6 +10,7 @@ import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
 import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
 import {
+  hasRoboticsProfile,
   resolveTierAndProfiles,
   TIER_TO_LEGACY_PRESET,
   TIER_TO_LEGACY_PROFILE,
@@ -236,7 +237,7 @@ function buildStarterConfig(preset, mode = "local", profile = "standard", tier =
   const finalTier = resolved.ok ? resolved.tier : "standard";
   const finalProfiles = resolved.ok ? resolved.profiles : [];
   const isStandardOrAbove = finalTier === "standard" || finalTier === "strict";
-  const isRobotics = finalProfiles.includes("robotics") || profile === "robotics";
+  const isRobotics = hasRoboticsProfile(finalProfiles) || profile === "robotics";
   const warnAllowed = finalTier === "lite" && mode === "local";
   return `${JSON.stringify(
     {
@@ -476,7 +477,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     tier = resolvedTier.tier;
     profiles = resolvedTier.profiles;
     profile = TIER_TO_LEGACY_PROFILE[tier];
-    preset = profiles.includes("robotics") ? "robotics" : TIER_TO_LEGACY_PRESET[tier];
+    preset = hasRoboticsProfile(profiles) ? "robotics" : TIER_TO_LEGACY_PRESET[tier];
   } else {
     profile = resolvedProfilePreset.profile;
     preset = resolvedProfilePreset.preset;

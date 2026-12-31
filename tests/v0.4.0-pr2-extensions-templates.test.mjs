@@ -77,18 +77,18 @@ test("extension manifest validator enforces GitHub source metadata guardrails", 
   assert.equal(unknownProp.ok, false);
 });
 
-test("repo catalogs and all 16 extension manifests pass strict validation", () => {
+test("repo catalogs and all extension manifests pass strict validation", () => {
   const packVal = validateSkillPackCatalog(REPO_ROOT);
   assert.equal(packVal.ok, true, packVal.errors.join("\n"));
   assert.equal(packVal.count, 6);
 
   const profVal = validateProjectProfileCatalog(REPO_ROOT);
   assert.equal(profVal.ok, true, profVal.errors.join("\n"));
-  assert.equal(profVal.count, 10);
+  assert.equal(profVal.count, 16);
 
   const extVal = validateExtensionManifestsCatalog(REPO_ROOT);
   assert.equal(extVal.ok, true, extVal.errors.join("\n"));
-  assert.equal(extVal.count, 16);
+  assert.equal(extVal.count, packVal.count + profVal.count);
 });
 
 test("5 GitHub target packs enforce license, attribution, costTier, loadMode, and core conflict rules", () => {

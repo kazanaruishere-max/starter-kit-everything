@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "robotics-ros2",
+  "version": "1.0.0",
+  "type": "project-profile",
+  "loadMode": "lazy-load",
+  "costTier": "light",
+  "trustLevel": "first-party",
+  "precedence": "ske-core-wins",
+  "requires": [],
+  "conflictsWith": []
+}
