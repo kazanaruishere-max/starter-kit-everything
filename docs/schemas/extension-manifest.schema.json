@@ -53,7 +53,7 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "trustLevel": {
-      "enum": ["first-party", "external-pinned", "external-unverified"]
+      "enum": ["first-party", "first-party-verified", "external-pinned", "external-unverified"]
     },
     "precedence": {
       "enum": ["advisory", "ske-core-wins"]

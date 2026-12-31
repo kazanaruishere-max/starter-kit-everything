@@ -4,22 +4,12 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
-import { isWithinRoot } from "./fs-safe.mjs";
+import { BUILD_OUTPUT_DIRS, isWithinRoot } from "./fs-safe.mjs";
 import { isTestFile } from "./intel/files.mjs";
 
 export const MAX_SCAN_FILE_BYTES = 512 * 1024;
 
-export const SECRET_SCAN_BUILD_DIRS = new Set([
-  ".next",
-  "dist",
-  "build",
-  "target",
-  "coverage",
-  "out",
-  ".turbo",
-  ".nuxt",
-  ".svelte-kit",
-]);
+export const SECRET_SCAN_BUILD_DIRS = BUILD_OUTPUT_DIRS;
 
 const BINARY_EXTS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".tiff",

@@ -5,21 +5,10 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
-import { isWithinRoot, walkFiles } from "../fs-safe.mjs";
+import { BASE_SKIP_DIRS, isWithinRoot, walkFiles } from "../fs-safe.mjs";
 
 export const SKIP_DIRS = new Set([
-  ".git",
-  ".ske",
-  "node_modules",
-  ".venv",
-  "__pycache__",
-  ".pytest_cache",
-  ".ruff_cache",
-  ".mypy_cache",
-  ".worktrees",
-  ".next",
-  "dist",
-  "build",
+  ...BASE_SKIP_DIRS,
   "target",
   "coverage",
 ]);

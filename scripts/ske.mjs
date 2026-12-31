@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
-import { checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
+import { BASE_SKIP_DIRS, BUILD_OUTPUT_DIRS, checkSafePathInRoot, listSkillDirs as listSharedSkillDirs, readPackageVersion, SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "./fs-safe.mjs";
+import { emitJsonError } from "./cli-output.mjs";
 import { scanProject } from "./intel/store.mjs";
 import { SKIP_DIRS as INTEL_SKIP_DIRS } from "./intel/files.mjs";
 import { estimateTokens, formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
@@ -105,7 +106,7 @@ class Errors {
 
 function toPosix(p) { return p.split(sep).join("/"); }
 
-const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".worktrees", "dist", "build"]);
+const SKIP_DIRS = BASE_SKIP_DIRS;
 
 const SKILLS_ROOT = ".agents/skills";
 const GENERATED_SKILL_TARGETS = [
@@ -859,7 +860,6 @@ function testTbdVerify(root, errs) {
 
 const DETECT_SKIP_DIRS = new Set([
   ...INTEL_SKIP_DIRS,
-  ".next",
   "venv",
   ".handoff",
   ".opencode",
@@ -1730,26 +1730,27 @@ const HELP_TEXT = {
     "  ske detect ./my-app --json",
   ].join("\n"),
   sync: [
-    "Usage: ske sync [root] [--root <dir>] [--dry-run] [--force]",
+    "Usage: ske sync [root] [--root <dir>] [--dry-run] [--force] [--json]",
     "",
     "Examples:",
     "  ske sync",
-    "  ske sync --dry-run",
+    "  ske sync --dry-run --json",
   ].join("\n"),
   hooks: [
-    "Usage: ske hooks [root] [--root <dir>] [--install]",
+    "Usage: ske hooks [root] [--root <dir>] [--install] [--json]",
     "",
     "Examples:",
+    "  ske hooks --json",
     "  ske hooks --install",
     "  ske hooks --root ./my-app --install",
   ].join("\n"),
   upgrade: [
-    "Usage: ske upgrade [root] [--root <dir>] [--apply] [--force]",
+    "Usage: ske upgrade [root] [--root <dir>] [--dry-run] [--apply] [--force] [--json]",
     "",
-    "Defaults to dry-run preview. Pass --apply to write non-conflicting updates.",
+    "Defaults to dry-run preview (--dry-run accepted explicitly). Pass --apply to write non-conflicting updates.",
     "",
     "Examples:",
-    "  ske upgrade",
+    "  ske upgrade --dry-run --json",
     "  ske upgrade --apply",
   ].join("\n"),
   "release-prep": [
@@ -1850,34 +1851,44 @@ function runScan(args, defaultRoot) {
 }
 
 function runContext(args, defaultRoot) {
+  const asJson = args.includes("--json");
   const rootRes = extractRootArg(args, defaultRoot, ["--task", "--budget"]);
   if (!rootRes.ok) {
-    console.error(`context ERROR: ${rootRes.error}`);
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+    else console.error(`context ERROR: ${rootRes.error}`);
     return 2;
   }
   const taskOpt = resolveOptionWithError(args, "--task");
   if (!taskOpt.present || taskOpt.error) {
     const msg = taskOpt.error || 'missing required flag --task "<query>".';
-    console.error(`context ERROR: ${msg}`);
-    console.error('Usage: ske context --task "<query>" [root] [--root <dir>] [--budget <tokens>] [--json]');
+    if (asJson) emitJsonError("MISSING_REQUIRED_FLAG", msg, { flag: "--task" });
+    else {
+      console.error(`context ERROR: ${msg}`);
+      console.error('Usage: ske context --task "<query>" [root] [--root <dir>] [--budget <tokens>] [--json]');
+    }
     return 2;
   }
   const budgetOpt = resolveOptionWithError(args, "--budget");
   if (budgetOpt.error) {
-    console.error(`context ERROR: ${budgetOpt.error} Example: --budget 1500`);
+    const msg = `${budgetOpt.error} Example: --budget 1500`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--budget" });
+    else console.error(`context ERROR: ${msg}`);
     return 2;
   }
   const budgetTokens = budgetOpt.present ? Number(budgetOpt.value) : 2000;
   if (!Number.isInteger(budgetTokens) || budgetTokens <= 0) {
-    console.error(`Invalid --budget value '${budgetOpt.value}': must be a positive integer.`);
+    const msg = `Invalid --budget value '${budgetOpt.value}': must be a positive integer.`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--budget" });
+    else console.error(msg);
     return 2;
   }
   const result = retrieveContext(rootRes.root, { task: taskOpt.value, budgetTokens });
   if (!result.ok) {
-    console.error(`context: ${result.error}`);
+    if (asJson) emitJsonError("CONTEXT_ERROR", result.error);
+    else console.error(`context: ${result.error}`);
     return 1;
   }
-  if (args.includes("--json")) {
+  if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(formatContextMarkdown(result));
@@ -1912,8 +1923,16 @@ function runCapabilities(args, defaultRoot) {
   }
   const result = loadRegistry(defaultRoot);
   if (!result.ok) {
-    for (const err of result.errors) console.error(`ERROR: ${err}`);
-    console.error(`capabilities FAILED: ${result.errors.length} error(s)`);
+    if (asJson) {
+      emitJsonError("CAPABILITIES_INVALID", result.errors[0] || "Capability registry validation failed.", {
+        schema: SCHEMA_PATH,
+        errors: result.errors,
+        warnings: [],
+      });
+    } else {
+      for (const err of result.errors) console.error(`ERROR: ${err}`);
+      console.error(`capabilities FAILED: ${result.errors.length} error(s)`);
+    }
     return 1;
   }
   if (asJson) {
@@ -2061,37 +2080,52 @@ function runRemoveCli(args, defaultRoot) {
 }
 
 function runGuard(args, defaultRoot) {
+  const asJson = args.includes("--json");
   const rootRes = extractRootArg(args, defaultRoot, ["--packet", "--base", "--domain", "--approval-note"]);
   if (!rootRes.ok) {
-    console.error(`guard ERROR: ${rootRes.error}`);
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+    else console.error(`guard ERROR: ${rootRes.error}`);
     return 2;
   }
   const packetOpt = resolveOptionWithError(args, "--packet");
   if (!packetOpt.present || packetOpt.error) {
     const cause = packetOpt.error
-      ? `guard ERROR: ${packetOpt.error}`
-      : "guard ERROR: missing required flag --packet <path-to-packet.json>.";
-    console.error(cause);
-    console.error("Why: ske guard enforces allowedPaths, forbiddenPaths, protected branches, and risk tiers against a TaskPacket JSON contract.");
-    console.error("Example: ske guard --packet task-packet.json --base HEAD~1");
-    console.error("Template: docs/project/task-packet-template.md");
+      ? packetOpt.error
+      : "missing required flag --packet <path-to-packet.json>.";
+    if (asJson) {
+      emitJsonError("MISSING_REQUIRED_FLAG", cause, {
+        flag: "--packet",
+        example: "ske guard --packet task-packet.json --base HEAD~1",
+      });
+    } else {
+      console.error(`guard ERROR: ${cause}`);
+      console.error("Why: ske guard enforces allowedPaths, forbiddenPaths, protected branches, and risk tiers against a TaskPacket JSON contract.");
+      console.error("Example: ske guard --packet task-packet.json --base HEAD~1");
+      console.error("Template: docs/project/task-packet-template.md");
+    }
     return 2;
   }
   const packetPath = packetOpt.value;
   const baseOpt = resolveOptionWithError(args, "--base");
   if (baseOpt.error) {
-    console.error(`guard ERROR: ${baseOpt.error} Example: --base HEAD~1`);
+    const msg = `${baseOpt.error} Example: --base HEAD~1`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--base" });
+    else console.error(`guard ERROR: ${msg}`);
     return 2;
   }
   const domainOpt = resolveOptionWithError(args, "--domain");
   if (domainOpt.error) {
-    console.error(`guard ERROR: ${domainOpt.error} Example: --domain robotics`);
+    const msg = `${domainOpt.error} Example: --domain robotics`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--domain" });
+    else console.error(`guard ERROR: ${msg}`);
     return 2;
   }
   const approveTierC = args.includes("--approve-tier-c");
   const noteOpt = resolveOptionWithError(args, "--approval-note");
   if (noteOpt.error) {
-    console.error(`guard ERROR: ${noteOpt.error} Example: --approval-note "approved by human reviewer"`);
+    const msg = `${noteOpt.error} Example: --approval-note "approved by human reviewer"`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--approval-note" });
+    else console.error(`guard ERROR: ${msg}`);
     return 2;
   }
   const allowProtectedBranch = args.includes("--allow-protected-branch");
@@ -2103,7 +2137,7 @@ function runGuard(args, defaultRoot) {
     allowProtectedBranch,
     domainProfile: domainOpt.present ? domainOpt.value : null,
   });
-  if (args.includes("--json")) {
+  if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(formatGuardReport(result));
@@ -2143,19 +2177,22 @@ function runImpact(args, defaultRoot) {
 }
 
 function runPreflight(args, defaultRoot) {
+  const asJson = args.includes("--json");
   const rootRes = extractRootArg(args, defaultRoot, ["--file"]);
   if (!rootRes.ok) {
-    console.error(`preflight ERROR: ${rootRes.error}`);
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+    else console.error(`preflight ERROR: ${rootRes.error}`);
     return 2;
   }
   const fileOpt = resolveOptionWithError(args, "--file");
   if (fileOpt.error) {
-    console.error(`preflight ERROR: ${fileOpt.error} Example: --file .handoff/DISCOVERY.md`);
+    const msg = `${fileOpt.error} Example: --file .handoff/DISCOVERY.md`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--file" });
+    else console.error(`preflight ERROR: ${msg}`);
     return 2;
   }
   const file = fileOpt.value;
   const strict = args.includes("--strict");
-  const asJson = args.includes("--json");
   const result = evaluatePreflight(rootRes.root, { file: file ?? null, strict });
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
@@ -2166,9 +2203,11 @@ function runPreflight(args, defaultRoot) {
 }
 
 function runReleasePrep(args, defaultRoot) {
+  const asJson = args.includes("--json");
   const rootRes = extractRootArg(args, defaultRoot, ["--tag", "--since", "--out", "--stage", "--out-dir"]);
   if (!rootRes.ok) {
-    console.error(`release-prep ERROR: ${rootRes.error}`);
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+    else console.error(`release-prep ERROR: ${rootRes.error}`);
     return 2;
   }
   const tagOpt = resolveOptionWithError(args, "--tag");
@@ -2177,33 +2216,46 @@ function runReleasePrep(args, defaultRoot) {
     const msg = rawTag && rawTag.startsWith("-")
       ? `invalid --tag '${rawTag}': tag must not start with '-'.`
       : (tagOpt.error || "missing required flag --tag <vX.Y.Z>.");
-    console.error(`release-prep ERROR: ${msg}`);
-    console.error("Example: ske release-prep --tag v0.1.0-beta.1");
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--tag", example: "ske release-prep --tag v0.1.0-beta.1" });
+    else {
+      console.error(`release-prep ERROR: ${msg}`);
+      console.error("Example: ske release-prep --tag v0.1.0-beta.1");
+    }
     return 2;
   }
   const rawSince = parseFlagValue(args, "--since");
   if (rawSince && rawSince.startsWith("-")) {
-    console.error(`release-prep ERROR: invalid --since '${rawSince}': ref must not start with '-' (option injection rejected).`);
+    const msg = `invalid --since '${rawSince}': ref must not start with '-' (option injection rejected).`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--since" });
+    else console.error(`release-prep ERROR: ${msg}`);
     return 2;
   }
   const sinceOpt = resolveOptionWithError(args, "--since");
   if (sinceOpt.error) {
-    console.error(`release-prep ERROR: ${sinceOpt.error} Example: --since v0.1.0-beta.1`);
+    const msg = `${sinceOpt.error} Example: --since v0.1.0-beta.1`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--since" });
+    else console.error(`release-prep ERROR: ${msg}`);
     return 2;
   }
   const stageOpt = resolveOptionWithError(args, "--stage");
   if (stageOpt.error) {
-    console.error(`release-prep ERROR: ${stageOpt.error} Valid stages: mvp, beta, production.`);
+    const msg = `${stageOpt.error} Valid stages: mvp, beta, production.`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--stage" });
+    else console.error(`release-prep ERROR: ${msg}`);
     return 2;
   }
   const outDirOpt = resolveOptionWithError(args, "--out-dir");
   if (outDirOpt.error) {
-    console.error(`release-prep ERROR: ${outDirOpt.error} Example: --out-dir release`);
+    const msg = `${outDirOpt.error} Example: --out-dir release`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--out-dir" });
+    else console.error(`release-prep ERROR: ${msg}`);
     return 2;
   }
   const outOpt = resolveOptionWithError(args, "--out");
   if (outOpt.error) {
-    console.error(`release-prep ERROR: ${outOpt.error} Example: --out docs/releases/v0.1.0-beta.1.md`);
+    const msg = `${outOpt.error} Example: --out docs/releases/v0.1.0-beta.1.md`;
+    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--out" });
+    else console.error(`release-prep ERROR: ${msg}`);
     return 2;
   }
 
@@ -2225,10 +2277,11 @@ function runReleasePrep(args, defaultRoot) {
     });
 
   if (!result.ok) {
-    console.error(`release-prep ERROR: ${result.error}`);
+    if (asJson) emitJsonError("RELEASE_PREP_ERROR", result.error);
+    else console.error(`release-prep ERROR: ${result.error}`);
     return result.exitCode;
   }
-  if (args.includes("--json")) {
+  if (asJson) {
     console.log(JSON.stringify(result.payload, null, 2));
   } else {
     process.stdout.write(result.markdown);
@@ -2327,7 +2380,8 @@ function runTaskCli(args, defaultRoot) {
   ];
   const rootOpt = resolveOptionWithError(rest, "--root");
   if (rootOpt.error) {
-    console.error(`task ERROR: ${rootOpt.error}`);
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootOpt.error, { flag: "--root" });
+    else console.error(`task ERROR: ${rootOpt.error}`);
     return 2;
   }
   const targetRoot = rootOpt.present ? resolve(rootOpt.value) : defaultRoot;
@@ -2360,11 +2414,18 @@ function runTaskCli(args, defaultRoot) {
   for (const opt of [ownerOpt, reviewerOpt, ttlOpt, tokenOpt, allowedOpt, sharedOpt, dependsOpt, titleOpt, baseOpt, verifyCmdOpt, cmdOpt, exitCodeOpt, statusOpt, maxAttemptsOpt]) {
     if (opt.error) {
       const msg = opt.error;
-      if (asJson) console.log(JSON.stringify({ ok: false, code: "INVALID_TASK_MANIFEST", error: msg }, null, 2));
+      if (asJson) emitJsonError("INVALID_TASK_MANIFEST", msg, { code: "INVALID_TASK_MANIFEST" });
       else console.error(`task ERROR: ${msg}`);
       return 2;
     }
   }
+
+  const missingTaskId = (subCmd) => {
+    const msg = `${subCmd} requires <TASK-ID>.`;
+    if (asJson) emitJsonError("MISSING_TASK_ID", msg, { subcommand: subCmd });
+    else console.error(`task ERROR: ${msg}`);
+    return 2;
+  };
 
   const ttlMs = ttlOpt.present ? Number(ttlOpt.value) : DEFAULT_LEASE_TTL_MS;
   let result;
@@ -2374,10 +2435,10 @@ function runTaskCli(args, defaultRoot) {
   } else if (sub === "summary") {
     result = summarizeTasksHandoff(targetRoot);
   } else if (sub === "status") {
-    if (!taskId) { console.error("task ERROR: status requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("status");
     result = getTaskStatus(targetRoot, taskId);
   } else if (sub === "create") {
-    if (!taskId) { console.error("task ERROR: create requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("create");
     result = createTask(targetRoot, {
       taskId,
       title: titleOpt.present ? titleOpt.value : taskId,
@@ -2390,26 +2451,26 @@ function runTaskCli(args, defaultRoot) {
       dryRun,
     });
   } else if (sub === "claim") {
-    if (!taskId) { console.error("task ERROR: claim requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("claim");
     result = claimTask(targetRoot, taskId, {
       ownerId: ownerOpt.present ? ownerOpt.value : "agent",
       ttlMs,
       dryRun,
     });
   } else if (sub === "start") {
-    if (!taskId) { console.error("task ERROR: start requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("start");
     result = startTask(targetRoot, taskId, {
       leaseToken: tokenOpt.value,
       dryRun,
     });
   } else if (sub === "heartbeat") {
-    if (!taskId) { console.error("task ERROR: heartbeat requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("heartbeat");
     result = heartbeatTask(targetRoot, taskId, {
       leaseToken: tokenOpt.value,
       ttlMs,
     });
   } else if (sub === "ready") {
-    if (!taskId) { console.error("task ERROR: ready requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("ready");
     result = markTaskReady(targetRoot, taskId, {
       leaseToken: tokenOpt.value,
       command: cmdOpt.present ? cmdOpt.value : "manual",
@@ -2417,21 +2478,21 @@ function runTaskCli(args, defaultRoot) {
       status: statusOpt.present ? statusOpt.value : "PASS",
     });
   } else if (sub === "release") {
-    if (!taskId) { console.error("task ERROR: release requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("release");
     result = releaseTask(targetRoot, taskId, {
       leaseToken: tokenOpt.value,
       cleanupWorktree,
       force,
     });
   } else if (sub === "reclaim") {
-    if (!taskId) { console.error("task ERROR: reclaim requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("reclaim");
     result = reclaimTask(targetRoot, taskId, {
       ownerId: ownerOpt.present ? ownerOpt.value : "agent",
       ttlMs,
       forceReclaim,
     });
   } else if (sub === "integrate") {
-    if (!taskId) { console.error("task ERROR: integrate requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("integrate");
     result = integrateTask(targetRoot, taskId, {
       leaseToken: tokenOpt.value,
       reviewerAgent: reviewerOpt.present ? reviewerOpt.value : null,
@@ -2440,10 +2501,12 @@ function runTaskCli(args, defaultRoot) {
       force,
     });
   } else if (sub === "migrate") {
-    if (!taskId) { console.error("task ERROR: migrate requires <TASK-ID>."); return 2; }
+    if (!taskId) return missingTaskId("migrate");
     result = migrateLegacyTask(targetRoot, taskId, { dryRun });
   } else {
-    console.error(`task ERROR: unknown subcommand '${sub}'. Run 'ske task --help'.`);
+    const msg = `unknown subcommand '${sub}'. Run 'ske task --help'.`;
+    if (asJson) emitJsonError("UNKNOWN_SUBCOMMAND", msg, { subcommand: sub });
+    else console.error(`task ERROR: ${msg}`);
     return 2;
   }
 
@@ -2514,11 +2577,17 @@ function main(argv) {
     return runCheck(rootRes.root, { mode: modeOpt.value, asJson: rest.includes("--json"), strict: rest.includes("--strict") });
   }
   if (cmd === "sync") {
+    const asJson = rest.includes("--json");
     const rootRes = extractRootArg(rest, cwdRoot);
-    if (!rootRes.ok) { console.error(`sync ERROR: ${rootRes.error}`); return 2; }
+    if (!rootRes.ok) {
+      if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+      else console.error(`sync ERROR: ${rootRes.error}`);
+      return 2;
+    }
     return runSync(rootRes.root, {
       dryRun: rest.includes("--dry-run"),
       force: rest.includes("--force"),
+      asJson,
       skillsRoot: SKILLS_ROOT,
       generatedSkillTargets: GENERATED_SKILL_TARGETS,
       canonicalSkillFiles,
@@ -2555,8 +2624,13 @@ function main(argv) {
     return runContext(rest, cwdRoot);
   }
   if (cmd === "capabilities") {
+    const asJson = rest.includes("--json");
     const rootRes = extractRootArg(rest, cwdRoot);
-    if (!rootRes.ok) { console.error(`capabilities ERROR: ${rootRes.error}`); return 2; }
+    if (!rootRes.ok) {
+      if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+      else console.error(`capabilities ERROR: ${rootRes.error}`);
+      return 2;
+    }
     return runCapabilities(rest, rootRes.root);
   }
   if (cmd === "list") {
@@ -2599,13 +2673,17 @@ function main(argv) {
       return 2;
     }
     const files = filesOpt.value ? filesOpt.value.split(",").map((s) => s.trim()).filter(Boolean) : null;
+    const includeBuild = rest.includes("--include-build");
+    const scanSkipDirs = includeBuild
+      ? new Set([...SKIP_DIRS].filter((d) => !BUILD_OUTPUT_DIRS.has(d)))
+      : SKIP_DIRS;
     return runSecretScan(rootRes.root, {
       staged: rest.includes("--staged"),
       files,
       asJson: rest.includes("--json"),
-      includeBuild: rest.includes("--include-build"),
+      includeBuild,
       includeIgnored: rest.includes("--include-ignored"),
-      skipDirs: SKIP_DIRS,
+      skipDirs: scanSkipDirs,
     });
   }
   if (cmd === "audit") {
@@ -2625,15 +2703,26 @@ function main(argv) {
     return undefined;
   }
   if (cmd === "hooks") {
+    const asJson = rest.includes("--json");
     const rootRes = extractRootArg(rest, cwdRoot);
-    if (!rootRes.ok) { console.error(`hooks ERROR: ${rootRes.error}`); return 2; }
-    return runHooks(rootRes.root, rest.includes("--install"));
+    if (!rootRes.ok) {
+      if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+      else console.error(`hooks ERROR: ${rootRes.error}`);
+      return 2;
+    }
+    return runHooks(rootRes.root, rest.includes("--install"), { asJson });
   }
   if (cmd === "upgrade") {
+    const asJson = rest.includes("--json");
     const rootRes = extractRootArg(rest, cwdRoot);
-    if (!rootRes.ok) { console.error(`upgrade ERROR: ${rootRes.error}`); return 2; }
+    if (!rootRes.ok) {
+      if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+      else console.error(`upgrade ERROR: ${rootRes.error}`);
+      return 2;
+    }
     return runUpgrade(rootRes.root, !rest.includes("--apply"), {
       force: rest.includes("--force"),
+      asJson,
       loadConfig,
       isOperatorOwned,
       isPathSafeInRoot,

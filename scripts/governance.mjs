@@ -5,7 +5,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
-import { assertSafeFileInRoot, isWithinRoot } from "./fs-safe.mjs";
+import { assertSafeFileInRoot, BASE_SKIP_DIRS, isWithinRoot } from "./fs-safe.mjs";
 import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
 import { resolveTierAndProfiles } from "./tier-config.mjs";
@@ -53,7 +53,9 @@ const TIER_D_PATTERNS = [
 ];
 
 const ENV_TEMPLATE_ALLOWLIST = new Set([".env.example", ".env.sample", ".env.template"]);
-const IGNORED_SKIP_DIRS = new Set(["node_modules", "dist", "build", ".ske", ".git"]);
+const IGNORED_SKIP_DIRS = new Set(
+  [...BASE_SKIP_DIRS].filter((d) => ["node_modules", "dist", "build", ".ske", ".git", ".next"].includes(d)),
+);
 const IGNORED_GIT_EXCLUDES = [":!node_modules", ":!dist", ":!build", ":!.ske"];
 
 function isAllowedEnvTemplate(relPath) {

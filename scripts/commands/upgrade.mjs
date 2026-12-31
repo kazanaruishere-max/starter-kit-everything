@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { emitJsonError, emitJsonResult } from "../cli-output.mjs";
 import { writeManagedExclude } from "../exclude.mjs";
 import { getInstalledExtensionExcludeEntries } from "../extensions.mjs";
 import { readPackageVersion, SKE_PACKAGE_ROOT, toPosix } from "../fs-safe.mjs";
@@ -24,21 +25,31 @@ export function runManifestUpgrade(
   dryRun,
   {
     force = false,
+    asJson = false,
     skeRoot = SKE_PACKAGE_ROOT,
     loadConfig,
     isOperatorOwned,
     isPathSafeInRoot,
   } = {},
 ) {
+  const log = asJson ? () => {} : console.log;
+  const errLog = asJson ? () => {} : console.error;
+  const warnings = [];
+  const errors = [];
+
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   } catch (e) {
-    console.error(`upgrade: invalid JSON in ${MANIFEST_REL}: ${e.message}`);
+    const msg = `upgrade: invalid JSON in ${MANIFEST_REL}: ${e.message}`;
+    if (asJson) emitJsonError("UPGRADE_INVALID_MANIFEST", msg, { dryRun, mode: "manifest" });
+    else errLog(msg);
     return 2;
   }
   if (!manifest || typeof manifest !== "object" || typeof manifest.files !== "object" || manifest.files === null) {
-    console.error(`upgrade: corrupt ${MANIFEST_REL} (missing 'files' object). Re-run 'ske init --force' to regenerate.`);
+    const msg = `upgrade: corrupt ${MANIFEST_REL} (missing 'files' object). Re-run 'ske init --force' to regenerate.`;
+    if (asJson) emitJsonError("UPGRADE_CORRUPT_MANIFEST", msg, { dryRun, mode: "manifest" });
+    else errLog(msg);
     return 2;
   }
 
@@ -110,16 +121,16 @@ export function runManifestUpgrade(
     toUpdate.push({ rel, tplRel, tplContent, tplHash, isNew: !localExists });
   }
 
-  console.log(`upgrade (manifest): v${manifest.skeVersion ?? "unknown"} -> v${targetPkgVersion} (mode=${mode}, preset=${preset})`);
-  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
-  for (const f of skippedLocalEdit) console.log(`  SKIP (local-edit-skipped, use --force to overwrite): ${f}`);
-  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
+  log(`upgrade (manifest): v${manifest.skeVersion ?? "unknown"} -> v${targetPkgVersion} (mode=${mode}, preset=${preset})`);
+  for (const f of skippedOwned) log(`  SKIP (operator-owned): ${f}`);
+  for (const f of skippedLocalEdit) log(`  SKIP (local-edit-skipped, use --force to overwrite): ${f}`);
+  for (const f of skippedUnsafe) log(`  SKIP (unsafe path): ${f}`);
   for (const item of toUpdate) {
     const verb = dryRun ? (item.isNew ? "WOULD ADD" : "WOULD UPDATE") : (item.isNew ? "ADD" : "UPDATE");
-    console.log(`  ${verb}: ${item.rel}`);
+    log(`  ${verb}: ${item.rel}`);
   }
   if (toUpdate.length === 0 && skippedLocalEdit.length === 0) {
-    console.log(`upgrade: up to date (${unchanged.length} managed file(s) unchanged).`);
+    log(`upgrade: up to date (${unchanged.length} managed file(s) unchanged).`);
   }
 
   if (!dryRun) {
@@ -145,19 +156,64 @@ export function runManifestUpgrade(
       const excludeEntries = [...computeExcludeEntries(preset, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
       const excludeRes = writeManagedExclude(root, excludeEntries, { dryRun: false });
       if (!excludeRes.ok) {
-        console.error(`upgrade: WARNING could not update .git/info/exclude: ${excludeRes.error}`);
+        const msg = `upgrade: WARNING could not update .git/info/exclude: ${excludeRes.error}`;
+        warnings.push(msg);
+        errLog(msg);
       } else if (excludeRes.warning) {
-        console.log(`upgrade: WARNING ${excludeRes.warning}`);
+        warnings.push(excludeRes.warning);
+        log(`upgrade: WARNING ${excludeRes.warning}`);
       }
     }
 
     if (skippedLocalEdit.length > 0) {
-      console.error(`upgrade: incomplete (${skippedLocalEdit.length} local-edit-skipped conflict(s)). Review or re-run with --apply --force.`);
+      const msg = `upgrade: incomplete (${skippedLocalEdit.length} local-edit-skipped conflict(s)). Review or re-run with --apply --force.`;
+      errors.push(msg);
+      if (asJson) {
+        emitJsonError("UPGRADE_LOCAL_CONFLICTS", msg, {
+          strategy: "manifest",
+          dryRun,
+          readOnly: false,
+          fromVersion: manifest.skeVersion ?? "unknown",
+          toVersion: targetPkgVersion,
+          mode,
+          preset,
+          toUpdate: toUpdate.map((i) => ({ path: i.rel, action: i.isNew ? "add" : "update" })),
+          unchanged,
+          skippedOwned,
+          skippedLocalEdit,
+          skippedUnsafe,
+          warnings,
+          errors,
+        });
+      } else {
+        errLog(msg);
+      }
       return 1;
     }
-    console.log(`upgrade: done (updated=${toUpdate.length}, unchanged=${unchanged.length}, skipped-owned=${skippedOwned.length}). Run 'ske check' to verify.`);
+    log(`upgrade: done (updated=${toUpdate.length}, unchanged=${unchanged.length}, skipped-owned=${skippedOwned.length}). Run 'ske check' to verify.`);
   } else {
-    console.log(`upgrade: dry run only${skippedLocalEdit.length ? ` (${skippedLocalEdit.length} local-edit-skipped conflict(s) detected)` : ""} (add --apply to write).`);
+    log(`upgrade: dry run only${skippedLocalEdit.length ? ` (${skippedLocalEdit.length} local-edit-skipped conflict(s) detected)` : ""} (add --apply to write).`);
+  }
+
+  if (asJson) {
+    emitJsonResult({
+      ok: true,
+      schemaVersion: 1,
+      strategy: "manifest",
+      dryRun,
+      readOnly: dryRun,
+      fromVersion: manifest.skeVersion ?? "unknown",
+      toVersion: targetPkgVersion,
+      mode,
+      preset,
+      toUpdate: toUpdate.map((i) => ({ path: i.rel, action: i.isNew ? "add" : "update" })),
+      unchanged,
+      skippedOwned,
+      skippedLocalEdit,
+      skippedUnsafe,
+      warnings,
+      errors,
+    });
   }
   return 0;
 }
@@ -167,6 +223,7 @@ export function runUpgrade(
   dryRun,
   {
     force = false,
+    asJson = false,
     skeRoot = SKE_PACKAGE_ROOT,
     loadConfig,
     isOperatorOwned,
@@ -179,24 +236,47 @@ export function runUpgrade(
   if (existsSync(manifestPath)) {
     return runManifestUpgrade(root, manifestPath, dryRun, {
       force,
+      asJson,
       skeRoot,
       loadConfig,
       isOperatorOwned,
       isPathSafeInRoot,
     });
   }
+
+  const log = asJson ? () => {} : console.log;
+  const errLog = asJson ? () => {} : console.error;
+  const warnings = [];
+  const errors = [];
+
   const cfg = loadConfig(root);
   const ref = cfg.upgrade.sourceRef || "upstream/main";
   const owned = cfg.upgrade.operatorOwned || [];
   const source = gitOut(["rev-parse", "--verify", ref], root);
   if (source == null) {
-    console.error(`upgrade: no ${MANIFEST_REL} found and git ref '${ref}' is unavailable.`);
-    console.error("Fix: for initialized projects run 'ske init --force' to create a managed manifest, or fetch upstream first (git fetch upstream).");
+    const msg = `upgrade: no ${MANIFEST_REL} found and git ref '${ref}' is unavailable.`;
+    if (asJson) {
+      emitJsonError("UPGRADE_SOURCE_UNAVAILABLE", msg, {
+        strategy: "git",
+        dryRun,
+        readOnly: dryRun,
+        sourceRef: ref,
+        hint: "Run 'ske init --force' to create a managed manifest, or fetch upstream first (git fetch upstream).",
+      });
+    } else {
+      errLog(msg);
+      errLog("Fix: for initialized projects run 'ske init --force' to create a managed manifest, or fetch upstream first (git fetch upstream).");
+    }
     return 2;
   }
   const sourceSha = source.trim();
   const changed = gitOut(["diff", "--name-only", "-z", "HEAD", sourceSha], root);
-  if (changed == null) { console.error("upgrade: git diff failed (is this a git repo?)"); return 2; }
+  if (changed == null) {
+    const msg = "upgrade: git diff failed (is this a git repo?)";
+    if (asJson) emitJsonError("UPGRADE_GIT_DIFF_FAILED", msg, { strategy: "git", dryRun, sourceRef: ref });
+    else errLog(msg);
+    return 2;
+  }
   const files = changed.split("\0").filter(Boolean).map(toPosix);
   const dirty = getLocalDirtySet(root);
   const toUpdate = [];
@@ -214,29 +294,66 @@ export function runUpgrade(
       toUpdate.push(f);
     }
   }
-  console.log(`upgrade: ${ref} (${sourceSha.slice(0, 8)}): ${files.length} changed file(s)`);
-  for (const f of skippedOwned) console.log(`  SKIP (operator-owned): ${f}`);
-  for (const f of skippedDirty) console.log(`  CONFLICT (local-modified, use --force to overwrite): ${f}`);
-  for (const f of skippedUnsafe) console.log(`  SKIP (unsafe path): ${f}`);
-  for (const f of toUpdate) console.log(`  ${dryRun ? "WOULD UPDATE" : "UPDATE"}: ${f}`);
+  log(`upgrade: ${ref} (${sourceSha.slice(0, 8)}): ${files.length} changed file(s)`);
+  for (const f of skippedOwned) log(`  SKIP (operator-owned): ${f}`);
+  for (const f of skippedDirty) log(`  CONFLICT (local-modified, use --force to overwrite): ${f}`);
+  for (const f of skippedUnsafe) log(`  SKIP (unsafe path): ${f}`);
+  for (const f of toUpdate) log(`  ${dryRun ? "WOULD UPDATE" : "UPDATE"}: ${f}`);
+  let missingInSource = 0;
   if (!dryRun) {
-    let missingInSource = 0;
     for (const f of toUpdate) {
       const blob = spawnSync("git", ["show", `${sourceSha}:${f}`], { cwd: root });
       if (blob.status !== 0) {
         missingInSource += 1;
-        console.log(`  SKIP (not present in ${sourceSha.slice(0, 8)}): ${f}`);
+        log(`  SKIP (not present in ${sourceSha.slice(0, 8)}): ${f}`);
         continue;
       }
       writeFileAtomic(join(root, ...f.split("/")), blob.stdout);
     }
     if (skippedDirty.length > 0) {
-      console.error(`upgrade: incomplete (${skippedDirty.length} local-modified conflict(s) skipped). Review or re-run with --force.`);
+      const msg = `upgrade: incomplete (${skippedDirty.length} local-modified conflict(s) skipped). Review or re-run with --force.`;
+      errors.push(msg);
+      if (asJson) {
+        emitJsonError("UPGRADE_LOCAL_CONFLICTS", msg, {
+          strategy: "git",
+          dryRun,
+          readOnly: false,
+          sourceRef: ref,
+          sourceCommit: sourceSha,
+          toUpdate,
+          skippedOwned,
+          skippedLocalEdit: skippedDirty,
+          skippedUnsafe,
+          missingInSource,
+          warnings,
+          errors,
+        });
+      } else {
+        errLog(msg);
+      }
       return 1;
     }
-    console.log(`upgrade: done${missingInSource ? ` (${missingInSource} deleted upstream, left untouched)` : ""}. Review the diff, then run node scripts/ske.mjs check.`);
+    log(`upgrade: done${missingInSource ? ` (${missingInSource} deleted upstream, left untouched)` : ""}. Review the diff, then run node scripts/ske.mjs check.`);
   } else {
-    console.log(`upgrade: dry run only${skippedDirty.length ? ` (${skippedDirty.length} local-modified conflict(s) detected)` : ""} (add --apply to write).`);
+    log(`upgrade: dry run only${skippedDirty.length ? ` (${skippedDirty.length} local-modified conflict(s) detected)` : ""} (add --apply to write).`);
+  }
+  if (asJson) {
+    emitJsonResult({
+      ok: true,
+      schemaVersion: 1,
+      strategy: "git",
+      dryRun,
+      readOnly: dryRun,
+      sourceRef: ref,
+      sourceCommit: sourceSha,
+      toUpdate,
+      skippedOwned,
+      skippedLocalEdit: skippedDirty,
+      skippedUnsafe,
+      missingInSource,
+      warnings,
+      errors,
+    });
   }
   return 0;
 }

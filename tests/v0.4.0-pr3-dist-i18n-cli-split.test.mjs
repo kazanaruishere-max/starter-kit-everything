@@ -64,7 +64,12 @@ test("PR3 Fix 3: ske list surfaces Trust column alongside Provenance and .gitatt
   const listRes = runSke(["list"]);
   assert.equal(listRes.status, 0, listRes.stderr);
   assert.match(listRes.stdout, /Provenance \| Trust \| Installed/);
-  for (const id of ["unslop", "karpathy-engineering", "security-audit", "founder-product", "superpowers"]) {
+  for (const id of ["unslop", "karpathy-engineering", "security-audit", "founder-product"]) {
+    const line = listRes.stdout.split(/\r?\n/).find((l) => l.startsWith(`${id} |`));
+    assert.ok(line, `missing pack row for ${id}`);
+    assert.match(line, /\| first-party-verified \|/, `${id} row must explicitly show first-party-verified trust`);
+  }
+  for (const id of ["superpowers", "ecc"]) {
     const line = listRes.stdout.split(/\r?\n/).find((l) => l.startsWith(`${id} |`));
     assert.ok(line, `missing pack row for ${id}`);
     assert.match(line, /\| external-unverified \|/, `${id} row must explicitly show external-unverified trust`);

@@ -180,11 +180,16 @@ test("adopt suggests ai-agent-app for LLM/MCP/ONNX, skips plain web app, and ign
   });
 });
 
-test("always-loaded core files and skill-packs.json remain untouched", () => {
+test("always-loaded core files remain untouched and external skill-packs stay unverified", () => {
   const skillPacks = JSON.parse(readFileSync(join(REPO_ROOT, "docs", "registry", "skill-packs.json"), "utf8"));
   for (const pack of skillPacks.packs) {
-    assert.equal(pack.trustLevel, "external-unverified", `${pack.id} trustLevel must stay external-unverified`);
-    assert.equal(pack.integrity, null, `${pack.id} integrity must stay null`);
+    if (pack.verificationStatus === "first-party-curated") {
+      assert.equal(pack.trustLevel, "first-party-verified", `${pack.id} trustLevel must be first-party-verified`);
+      assert.match(String(pack.integrity), /^sha256-[0-9a-f]{64}$/, `${pack.id} must have sha256 integrity digest`);
+    } else {
+      assert.equal(pack.trustLevel, "external-unverified", `${pack.id} trustLevel must stay external-unverified`);
+      assert.equal(pack.integrity, null, `${pack.id} integrity must stay null`);
+    }
   }
 
   const protectedFiles = [
@@ -192,7 +197,6 @@ test("always-loaded core files and skill-packs.json remain untouched", () => {
     "GEMINI.md",
     "CLAUDE.md",
     "templates/core-instructions.json",
-    "docs/registry/skill-packs.json",
   ];
   const baseRef = ["origin/main", "main"].find((ref) =>
     spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: REPO_ROOT, encoding: "utf8" }).status === 0,

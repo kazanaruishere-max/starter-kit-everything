@@ -107,7 +107,8 @@ function classifyScopeWithOverhead(workspaceDir, allowedPaths, group, protectedP
   return { scopeViolations, skeOverheadPaths };
 }
 
-const TASK_ID_RE = /^[A-Z0-9]{2,3}(?:-[A-Z0-9]{2,4})*-\d{2}$/;
+// Benchmark fixture ID pattern (distinct from production TASK_ID_RE in scripts/task-isolation.mjs).
+const BENCHMARK_TASK_ID_RE = /^[A-Z0-9]{2,3}(?:-[A-Z0-9]{2,4})*-\d{2}$/;
 const VALID_GROUPS = new Set(["A", "B", "C"]);
 const SAFE_REF_RE = /^[A-Za-z0-9._/^~-]+$/;
 
@@ -122,7 +123,7 @@ function isInsideOrEqual(baseDir, candidateDir) {
 }
 
 function assertValidTaskId(taskId) {
-  if (typeof taskId !== "string" || !TASK_ID_RE.test(taskId)) {
+  if (typeof taskId !== "string" || !BENCHMARK_TASK_ID_RE.test(taskId)) {
     throw new Error(`Invalid taskId '${taskId}'. Expected format like GF-01, BF-01, RS-01, or W2-GF-01.`);
   }
 }
