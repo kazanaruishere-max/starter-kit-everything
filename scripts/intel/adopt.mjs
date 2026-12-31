@@ -330,7 +330,7 @@ function loadValidProjectProfileIds() {
   return new Set(catalog.profiles.map((p) => p.id).filter((id) => typeof id === "string" && id.trim()));
 }
 
-function buildSuggestedProfiles(summary, allDeps, validProfileIds) {
+function buildSuggestedProfiles(summary, allDeps, validProfileIds, aiLlmAdvisory = null) {
   if (validProfileIds.size === 0) return [];
   const suggestions = new Map();
   const add = (id, reason) => {
@@ -373,6 +373,9 @@ function buildSuggestedProfiles(summary, allDeps, validProfileIds) {
   }
   if (combinedTokens.has("better-auth")) {
     add("auth-better-auth", "`better-auth` dependency detected in manifests.");
+  }
+  if (aiLlmAdvisory?.detected) {
+    add("ai-agent-app", `AI/LLM/MCP/ML signal(s) detected (${aiLlmAdvisory.signals.join(", ")}).`);
   }
 
   return [...suggestions.values()].sort((a, b) => compareStrings(a.id, b.id));
@@ -532,7 +535,7 @@ export function adoptProject(root, { domainProfile = null, persist = false } = {
   };
 
   const validProfileIds = loadValidProjectProfileIds();
-  const suggestedProfiles = buildSuggestedProfiles(summary, allDeps, validProfileIds);
+  const suggestedProfiles = buildSuggestedProfiles(summary, allDeps, validProfileIds, aiLlmAdvisory);
   const recommendations = buildRecommendations(checks, summary, robotics, aiLlmAdvisory);
 
   const hasPython = languages.some((l) => l.name === "python")

@@ -140,8 +140,9 @@ ske init ./my-service --tier strict --profile backend-api --mode team
 ### Tema Proyek (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
 
 Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjaga file always-loaded `<= 2000` token:
-- **10 `project-profile`:** (saat ini di `docs/registry/project-profiles.json`)
-  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`
+- **16 `project-profile`:** (saat ini di `docs/registry/project-profiles.json`)
+  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`, `ai-agent-app`, `hackathon`
+  - *Robotics (sub-track terpisah):* `robotics` (induk/indeks), `robotics-sim`, `robotics-ros2`, `robotics-embedded`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
   - *Infra & Auth:* `custom-domain`, `auth-better-auth`
 - **6 `skill-pack`** (seluruhnya membawa `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (disiplin kode, copy, dan visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (panduan `external-unverified`), `ecc` (panduan `external-reference`).

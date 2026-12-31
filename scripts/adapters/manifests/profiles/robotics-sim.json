@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../docs/schemas/adapter-manifest.schema.json",
+  "contractVersion": 1,
+  "id": "robotics-sim",
+  "kind": "project-profile",
+  "description": "Lazy-load robotics sub-track for simulation-only workflows (seed determinism, SI units/coordinate frames, hardware-free log replay).",
+  "targetFiles": [
+    {
+      "path": "docs/profiles/robotics-sim.md",
+      "role": "profile-overlay",
+      "maxLines": 60,
+      "renderer": "passthrough",
+      "templateRef": "templates/project-profiles/robotics-sim/PROFILE.md"
+    }
+  ],
+  "capabilities": {
+    "entryFile": null,
+    "skillsDir": null,
+    "nativePermissions": false,
+    "mcpConfig": null
+  },
+  "lifecycle": {
+    "ownership": "hybrid",
+    "syncStrategy": "copy-verified",
+    "excludeInLocalMode": true
+  },
+  "extensions": {
+    "requiresCoreVersion": ">=0.1.0",
+    "externalRefs": ["docs/EXTENSIONS.md", "docs/registry/project-profiles.json"]
+  }
+}

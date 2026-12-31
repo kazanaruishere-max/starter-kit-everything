@@ -55,8 +55,9 @@ test("PR3 Fix 2: 8 i18n stub READMEs keep synced_rev v0.2.0 and link to valid cu
 
   const rootReadme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
   const idReadme = readFileSync(join(REPO_ROOT, "docs/i18n/id/README.md"), "utf8");
-  assert.match(rootReadme, /\*\*10 `project-profile` items:\*\*/);
-  assert.match(idReadme, /\*\*10 `project-profile`:\*\*/);
+  const expectedProfileCount = JSON.parse(readFileSync(join(REPO_ROOT, "docs/registry/project-profiles.json"), "utf8")).profiles.length;
+  assert.match(rootReadme, new RegExp(`\\*\\*${expectedProfileCount} \`project-profile\` items:\\*\\*`));
+  assert.match(idReadme, new RegExp(`\\*\\*${expectedProfileCount} \`project-profile\`:\\*\\*`));
 });
 
 test("PR3 Fix 3: ske list surfaces Trust column alongside Provenance and .gitattributes covers EOL hygiene", () => {
@@ -72,8 +73,9 @@ test("PR3 Fix 3: ske list surfaces Trust column alongside Provenance and .gitatt
   const jsonRes = runSke(["list", "--json"]);
   assert.equal(jsonRes.status, 0, jsonRes.stderr);
   const parsed = JSON.parse(jsonRes.stdout);
+  const expectedProfileCount = JSON.parse(readFileSync(join(REPO_ROOT, "docs/registry/project-profiles.json"), "utf8")).profiles.length;
   assert.equal(parsed.packs.length, 6);
-  assert.equal(parsed.profiles.length, 10);
+  assert.equal(parsed.profiles.length, expectedProfileCount);
   for (const p of parsed.packs) {
     assert.ok(typeof p.trustLevel === "string" && p.trustLevel.length > 0, `missing trustLevel for ${p.id}`);
   }
