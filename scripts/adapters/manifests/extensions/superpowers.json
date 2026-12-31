@@ -5,7 +5,7 @@
   "type": "skill-pack",
   "sourceUrl": "https://github.com/obra/superpowers",
   "pinnedCommit": "522986dabe61efd8bee711a6ffe30df679cf6195",
-  "integrity": null,
+  "integrity": "sha256-2f8d5689ebc54346f968d49647f5b95708a4039a8be5a5da3ed2d8263b59dd85",
   "license": "MIT",
   "attributionRequired": null,
   "loadMode": "reference-only",

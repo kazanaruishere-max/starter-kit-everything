@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
+> Patch release `v0.4.1` (`package.json` `"version": "0.4.1"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Consolidates PR #66–#79 plus release-readiness alignment. Cross-OS CI verified on Ubuntu, Windows, and macOS (Node 18/20/22; `ci-macos.yml` Run `52909914116`, all 4 jobs `success`). Always-loaded budget stays `<= 1120 / 2000` tokens.
+
+### Known Limitations
+- **Wave 2 blind grading & human `--mode team` smoke:** Wave 2 human blind-grading `quality_score` remains `PENDING` and a two-person live `--mode team` walkthrough has not yet been completed by humans.
+- **External skill-pack upstream audits:** `ecc` and `superpowers` pin upstream commits (`MIT`) and carry LF-normalized SHA-256 `integrity` hashes for their local `INTEGRATION.md` guides, but remain `trustLevel: "external-unverified"` because upstream repository contents have not been locally audited.
+- **`gitleaks` fallback:** Without local `gitleaks`, `secret-scan` falls back to `node-regex-fallback` (skips binary and `> 512 KB` files; reported via `warnings[]` / `fallbackReason`).
+- **Cryptographic reviewer attestation:** `builder !== reviewer` checks in `task integrate` compare CLI identifiers (`scripts/task-isolation.mjs`) without external harness attestation.
+
+### Added & Changed
+- **Field-Test Stabilization & Intel Accuracy (PR #66–#70):** split `init`/`sync`/`upgrade`/`review` handlers into `scripts/commands/`, hardened zero-write `ske adopt`, added git-aware `secret-scan`, resolved Python/TS imports, scanned `requirements.txt`, extended adopt depth/lockfile/ML detection, reduced fixture audit noise, made `ske-ci-team.yml` fail-closed, improved Windows hook diagnostics, and added `tests/docs-registry-parity.test.mjs`.
+- **Node 18–22 Matrix, `.next` Skip, & Pre-Commit Runner (PR #71–#72):** added RFC for tiers/multi-agent, skipped `.next` build output, added cross-OS Node `scripts/commands/pre-commit-runner.mjs`, expanded `ci.yml` & `ci-macos.yml` to Node 18/20/22, fixed Node 18 `import.meta.dirname` & Windows test glob, kept `ske-check` status names stable, and bumped version to `0.4.1`.
+- **Workflow Tiers, Split README, Multi-Agent Hardening, & Domain Profiles (PR #73–#75):** added `lite`/`standard`/`strict` schema (`--tier`) while preserving the Security Floor, separated tiers from project profiles in `README.md` & `docs/i18n/id/README.md`, added read-only `ske task summary --json` and brownfield custom-doc preservation, and added `ai-agent-app`, modular `hackathon`, and split `robotics` lazy-load profiles (16 profiles total).
+- **System Design, Loop Hardening, MCP Audit, & CLI Contract (PR #76–#78):** added `docs/SYSTEM_DESIGN.md`, enforced internal secret scan in `integrateTask` (removed `--no-verify`), made `reclaimTask` fail-closed when holder PID is alive (`--force-reclaim` opt-in), added optional `maxAttempts`, audited `scripts/mcp-server.mjs`, unified `BASE_SKIP_DIRS`/`BUILD_OUTPUT_DIRS`/`CACHE_SKIP_DIRS` in `scripts/fs-safe.mjs`, added `scripts/cli-output.mjs` (`schemaVersion: 1`, `stderrBytes: 0` on `--json`), and verified first-party skill-pack SHA-256 hashes.
+- **macOS `stdout` Flush Fix & External Pack Pinning (PR #79 & release-readiness):** replaced premature `process.exit()` with `process.exitCode` in `scripts/ske.mjs` to eliminate >8192-byte pipe truncation on macOS Node 18/20 (`tests/macos-stdout-flush.test.mjs`, verified by `ci-macos.yml` Run `52909914116`), and pinned/hashed `ecc` (`e6e4310`, `MIT`) and `superpowers` (`522986d`, `MIT`, keeping `conflictsWithCore` & `external-unverified`) with parity checks covering all 6 packs.
+
 ## [0.4.0] - 2026-12-30
 
 > Minor release `v0.4.0` (`package.json` `"version": "0.4.0"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Foundation hardening release consolidating PR #60–#64. Deterministic verification: `ske check` (`880` checks passed, always-loaded `~1149 / 2000` tokens).

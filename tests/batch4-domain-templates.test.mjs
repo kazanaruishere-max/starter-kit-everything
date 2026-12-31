@@ -183,12 +183,11 @@ test("adopt suggests ai-agent-app for LLM/MCP/ONNX, skips plain web app, and ign
 test("always-loaded core files remain untouched and external skill-packs stay unverified", () => {
   const skillPacks = JSON.parse(readFileSync(join(REPO_ROOT, "docs", "registry", "skill-packs.json"), "utf8"));
   for (const pack of skillPacks.packs) {
+    assert.match(String(pack.integrity), /^sha256-[0-9a-f]{64}$/, `${pack.id} must have sha256 integrity digest`);
     if (pack.verificationStatus === "first-party-curated") {
       assert.equal(pack.trustLevel, "first-party-verified", `${pack.id} trustLevel must be first-party-verified`);
-      assert.match(String(pack.integrity), /^sha256-[0-9a-f]{64}$/, `${pack.id} must have sha256 integrity digest`);
     } else {
       assert.equal(pack.trustLevel, "external-unverified", `${pack.id} trustLevel must stay external-unverified`);
-      assert.equal(pack.integrity, null, `${pack.id} integrity must stay null`);
     }
   }
 

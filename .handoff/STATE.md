@@ -1,13 +1,13 @@
 # SKE State
 
 - Updated: 2026-12-31
-- Baseline: `main` (`9f0210b`, PR #77 Phase A merged; `0.4.1`, tag `v0.4.0` ancestor)
+- Baseline: `main` (`7498dae`, PR #79 merged; `0.4.1`, tag `v0.4.0` ancestor)
 - Mode: template (`steered: false`) / `active_task: null`
-- Branch: `refactor/system-design-cli-contract` (Phase B alignment)
+- Branch: `chore/v0.4.1-release-readiness`
 
 ## Status
-- Batch 1–4 + PR #76 + PR #77 (Phase A) merged.
-- Phase B: unified `SKIP_DIRS`, `--json` error contract (`stderrBytes: 0`), first-party pack hashes.
+- Batch 1–4 + PR #76–#79 merged; `ci-macos.yml` Run `52909914116` all 4 jobs `success`.
+- `CHANGELOG.md` `0.4.1` & all 6 skill-pack SHA-256 hashes aligned (external stay `external-unverified`).
 
 ## Blockers
-- Merge/release/tag need human approval; `ci-macos.yml` has 0 runs.
+- Tag/release/merge require human approval; Wave 2 blind grading & live `--mode team` smoke pending.

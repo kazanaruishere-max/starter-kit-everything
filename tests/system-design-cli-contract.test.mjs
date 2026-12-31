@@ -128,12 +128,16 @@ test("G-09: first-party skill packs match SHA-256 hashes while ecc stays externa
   const ecc = catalog.packs.find((p) => p.id === "ecc");
   assert.ok(ecc, "missing pack 'ecc'");
   assert.equal(ecc.trustLevel, "external-unverified");
-  assert.equal(ecc.integrity, null);
-  assert.equal(ecc.pinnedCommit, null);
-  assert.equal(ecc.license, null);
+  assert.equal(ecc.pinnedCommit, "e6e43109fa6c1226ccdfa479bb968d3fa311b21e");
+  assert.equal(ecc.license, "MIT");
+  const eccRaw = readFileSync(join(REPO_ROOT, ecc.templateRef), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(ecc.integrity, `sha256-${createHash("sha256").update(eccRaw, "utf8").digest("hex")}`);
 
   const superpowers = catalog.packs.find((p) => p.id === "superpowers");
   assert.ok(superpowers, "missing pack 'superpowers'");
   assert.equal(superpowers.trustLevel, "external-unverified");
-  assert.equal(superpowers.integrity, null);
+  assert.equal(superpowers.pinnedCommit, "522986dabe61efd8bee711a6ffe30df679cf6195");
+  assert.equal(superpowers.license, "MIT");
+  const spRaw = readFileSync(join(REPO_ROOT, superpowers.templateRef), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(superpowers.integrity, `sha256-${createHash("sha256").update(spRaw, "utf8").digest("hex")}`);
 });
