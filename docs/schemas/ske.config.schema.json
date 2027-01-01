@@ -89,7 +89,7 @@
     "customGates": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
-      "description": "Optional operator-defined verification commands or gate labels."
+      "description": "Additive-only operator-defined verification commands. Cannot override or disable secret scan, core Tier D paths, or path safety checks."
     },
     "mcp": {
       "type": "object",

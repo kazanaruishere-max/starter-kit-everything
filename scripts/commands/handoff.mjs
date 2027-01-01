@@ -167,9 +167,15 @@ export function runHandoffCli(args, defaultRoot) {
   if (!res.ok) {
     if (asJson) emitJsonError(res.errorCode || "HANDOFF_DONE_ERROR", res.error);
     else console.error(`handoff ERROR: ${res.error}`);
-    return res.errorCode === "VERIFICATION_REQUIRED" ? 1 : 2;
+    return res.errorCode === "VERIFICATION_REQUIRED" || res.errorCode === "STALE_VERIFY_EVIDENCE" ? 1 : 2;
   }
-  if (asJson) emitJsonResult(res);
-  else console.log(`handoff done OK: ${res.task.id} verify=${res.verificationStatus} -> logged in ${res.logPath}`);
+  if (asJson) {
+    emitJsonResult(res);
+  } else {
+    console.log(`handoff done OK: ${res.task.id} verify=${res.verificationStatus}${res.evidenceStale ? " evidenceStale=true" : ""} -> logged in ${res.logPath}`);
+    for (const w of res.warnings ?? []) {
+      console.log(`  WARNING: ${w}`);
+    }
+  }
   return 0;
 }

@@ -156,8 +156,8 @@ test("Phase 4.3: EN/ID READMEs have zero broken local links and zero legacy pres
   }
 });
 
-test("Phase 4.4: version matches package.json (0.5.0) and release-prep --tag v0.5.0 --json passes", () => {
-  assert.equal(PKG.version, "0.5.0");
+test("Phase 4.4: version matches package.json and release-prep --tag v<version> --json passes", () => {
+  assert.match(PKG.version, /^\d+\.\d+\.\d+$/);
   assert.equal(PKG.private, true);
   assert.equal(Object.keys(PKG.dependencies ?? {}).length, 0);
 

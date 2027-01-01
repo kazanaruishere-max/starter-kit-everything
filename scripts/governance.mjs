@@ -7,7 +7,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { assertSafeFileInRoot, BASE_SKIP_DIRS, isWithinRoot } from "./fs-safe.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
-import { resolveTier } from "./tier-config.mjs";
+import { resolveTier, validateCustomRiskPaths } from "./tier-config.mjs";
 
 export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
 export const TASK_STATUSES = ["pending", "in_progress", "blocked", "verified", "failed"];
@@ -57,9 +57,13 @@ const IGNORED_SKIP_DIRS = new Set(
 );
 const IGNORED_GIT_EXCLUDES = [":!node_modules", ":!dist", ":!build", ":!.ske"];
 
+export function isCaseInsensitivePlatform() {
+  return process.platform === "win32" || process.platform === "darwin";
+}
+
 function isAllowedEnvTemplate(relPath) {
   const file = toPosix(relPath);
-  const base = file.includes("/") ? file.slice(file.lastIndexOf("/") + 1) : file;
+  const base = (file.includes("/") ? file.slice(file.lastIndexOf("/") + 1) : file).toLowerCase();
   return ENV_TEMPLATE_ALLOWLIST.has(base);
 }
 
@@ -71,9 +75,10 @@ function isInIgnoredSkipDir(relPath) {
 export function isSensitiveTierDPath(relPath, customTierDPatterns = []) {
   const file = toPosix(relPath);
   if (isAllowedEnvTemplate(file)) return false;
-  if (TIER_D_PATTERNS.some((p) => matchPattern(file, p))) return true;
+  if (TIER_D_PATTERNS.some((p) => matchPattern(file, p, { caseInsensitive: true }))) return true;
   if (Array.isArray(customTierDPatterns) && customTierDPatterns.length > 0) {
-    return customTierDPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim()));
+    const ci = isCaseInsensitivePlatform();
+    return customTierDPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim(), { caseInsensitive: ci }));
   }
   return false;
 }
@@ -81,7 +86,8 @@ export function isSensitiveTierDPath(relPath, customTierDPatterns = []) {
 export function isCustomTierCPath(relPath, customTierCPatterns = []) {
   if (!Array.isArray(customTierCPatterns) || customTierCPatterns.length === 0) return false;
   const file = toPosix(relPath);
-  return customTierCPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim()));
+  const ci = isCaseInsensitivePlatform();
+  return customTierCPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim(), { caseInsensitive: ci }));
 }
 
 const REQUIRED_FIELDS = [
@@ -192,11 +198,12 @@ export function validateTaskPacket(packet) {
   return { ok: errors.length === 0, errors };
 }
 
-function globToRegExp(pattern) {
+function globToRegExp(pattern, { caseInsensitive = false } = {}) {
   const norm = toPosix(pattern);
+  const flags = caseInsensitive ? "i" : "";
   if (norm.endsWith("/")) {
     const base = norm.slice(0, -1).replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`^${base}(?:/.*)?$`);
+    return new RegExp(`^${base}(?:/.*)?$`, flags);
   }
   let re = "^";
   for (let i = 0; i < norm.length; i++) {
@@ -218,18 +225,28 @@ function globToRegExp(pattern) {
     }
   }
   re += "$";
-  return new RegExp(re);
+  return new RegExp(re, flags);
 }
 
-export function matchPattern(relPath, pattern) {
+export function matchPattern(relPath, pattern, { caseInsensitive = false } = {}) {
   const file = toPosix(relPath);
   const pat = toPosix(pattern);
-  if (file === pat) return true;
-  if (pat.endsWith("/**")) {
-    const base = pat.slice(0, -3);
-    if (file === base || file.startsWith(`${base}/`)) return true;
+  if (caseInsensitive) {
+    const lf = file.toLowerCase();
+    const lp = pat.toLowerCase();
+    if (lf === lp) return true;
+    if (lp.endsWith("/**")) {
+      const base = lp.slice(0, -3);
+      if (lf === base || lf.startsWith(`${base}/`)) return true;
+    }
+  } else {
+    if (file === pat) return true;
+    if (pat.endsWith("/**")) {
+      const base = pat.slice(0, -3);
+      if (file === base || file.startsWith(`${base}/`)) return true;
+    }
   }
-  return globToRegExp(pat).test(file);
+  return globToRegExp(pat, { caseInsensitive }).test(file);
 }
 
 function tierRank(tier) {
@@ -315,6 +332,7 @@ function loadGuardConfig(root) {
     tier: null,
     protectedBranchPolicy: "block",
     customRiskPaths: { tierC: [], tierD: [] },
+    configErrors: [],
   };
   if (!existsSync(cfgPath)) return fallback;
   try {
@@ -322,15 +340,19 @@ function loadGuardConfig(root) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback;
     const rawPolicy = parsed.gates?.protectedBranchPolicy;
     const resolved = resolveTier(parsed);
-    const customRiskPaths = {
-      tierC: normalizePatternList(parsed.customRiskPaths?.tierC),
-      tierD: normalizePatternList(parsed.customRiskPaths?.tierD),
-    };
+    const riskCheck = validateCustomRiskPaths(root, parsed.customRiskPaths);
+    const customRiskPaths = riskCheck.ok
+      ? riskCheck.normalized
+      : {
+          tierC: normalizePatternList(parsed.customRiskPaths?.tierC),
+          tierD: normalizePatternList(parsed.customRiskPaths?.tierD),
+        };
     return {
       mode: typeof parsed.mode === "string" ? parsed.mode : null,
       tier: resolved.ok ? resolved.tier : null,
       protectedBranchPolicy: rawPolicy === "warn" ? "warn" : "block",
       customRiskPaths,
+      configErrors: riskCheck.errors,
     };
   } catch {
     return fallback;
@@ -485,12 +507,12 @@ export function evaluateGuard(
     }
     const hitsCoreTierD =
       !isAllowedEnvTemplate(file) &&
-      (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file));
+      (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p, { caseInsensitive: true })) || isSensitiveTierDPath(file));
     if (hitsCoreTierD) {
       violations.push({ file, reason: "default_sensitive_path" });
       continue;
     }
-    if (customRiskPaths.tierD.some((p) => matchPattern(file, p))) {
+    if (customRiskPaths.tierD.some((p) => matchPattern(file, p, { caseInsensitive: isCaseInsensitivePlatform() }))) {
       customTierDHit = true;
       violations.push({ file, reason: "custom_tier_d_path" });
       continue;

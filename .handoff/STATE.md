@@ -1,6 +1,6 @@
 <!-- ske-generated: handoff-state -->
 # SKE State
-- Branch: `feat/v0.5-onboarding-and-fde-docs` (`b9367ef`)
+- Branch: `fix/v0.5.1-hardening-and-ux` (`1f1743e`)
 - active_task: null
 ## Next
 - `ske scan`

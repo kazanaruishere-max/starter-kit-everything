@@ -48,6 +48,7 @@ export {
 export const TEAM_RUNTIME_ENTRIES = Object.freeze([
   ".ske/",
   ".handoff/STATE.md",
+  ".handoff/.lock",
 ]);
 
 export const BROWNFIELD_PROTECTED_FILES = Object.freeze([
@@ -614,6 +615,11 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   const hints = [];
   const baseCommitHint = detectBaseCommitHint(resolvedTarget, mode);
   if (baseCommitHint) hints.push(baseCommitHint);
+  const unsetCommands = Object.entries(detectedCommands)
+    .filter(([, v]) => typeof v !== "string" || !v.trim())
+    .map(([k]) => k);
+  const createdFiles = [...created];
+  const preservedFiles = [...new Set([...skipped, ...preservedCustom])];
 
   return {
     ok: true,
@@ -623,11 +629,14 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     targetDir: resolvedTarget,
     dryRun,
     detectedCommands,
+    unsetCommands,
     nextCommand: "ske next",
     created,
+    createdFiles,
     skipped,
     overwritten,
     preservedCustom,
+    preservedFiles,
     proposed,
     manifestPath: MANIFEST_REL,
     exclude: excludeResult,
@@ -649,12 +658,26 @@ export function formatInitReport(result) {
       `  pending removed: ${result.pendingRemoved ? "yes" : "no"}`,
     ].join("\n");
   }
+  const detectedEntries = Object.entries(result.detectedCommands ?? {})
+    .filter(([, v]) => typeof v === "string" && v.length > 0)
+    .map(([k, v]) => `${k}=${v}`);
+  const unsetList = Array.isArray(result.unsetCommands)
+    ? result.unsetCommands
+    : Object.entries(result.detectedCommands ?? {})
+      .filter(([, v]) => typeof v !== "string" || !v.trim())
+      .map(([k]) => k);
+  const createdFiles = Array.isArray(result.createdFiles) ? result.createdFiles : result.created;
+  const preservedFiles = Array.isArray(result.preservedFiles)
+    ? result.preservedFiles
+    : [...new Set([...(result.skipped ?? []), ...(result.preservedCustom ?? [])])];
+
   const lines = [
     `init${modeLabel}: mode=${result.mode} tier=${result.tier} target=${result.targetDir}`,
-    `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
-    `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
-    `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,
-    ...(result.preservedCustom?.length ? [`  preserved custom: ${result.preservedCustom.join(", ")}`] : []),
+    `  Detected automatically: ${detectedEntries.length ? detectedEntries.join(", ") : "(none)"}`,
+    `  Not detected (unset): ${unsetList.length ? unsetList.join(", ") : "(none)"}`,
+    `  Files created: ${createdFiles.length ? createdFiles.join(", ") : "(none)"}`,
+    `  Files preserved (untouched): ${preservedFiles.length ? preservedFiles.join(", ") : "(none)"}`,
+    ...(result.overwritten?.length ? [`  overwritten: ${result.overwritten.join(", ")}`] : []),
     `  manifest: ${result.manifestPath}`,
   ];
   if (result.exclude) {
@@ -678,12 +701,6 @@ export function formatInitReport(result) {
   for (const h of result.hints ?? []) {
     lines.push(`  HINT: ${h}`);
   }
-  const detected = Object.entries(result.detectedCommands ?? {})
-    .filter(([, v]) => typeof v === "string" && v.length > 0)
-    .map(([k, v]) => `${k}=${v}`);
-  if (detected.length > 0) {
-    lines.push(`  detected commands: ${detected.join(", ")}`);
-  }
-  lines.push(`  Next: ${result.nextCommand ?? "ske next"}`);
+  lines.push(`  Next step: ${result.nextCommand ?? "ske next"}`);
   return lines.join("\n");
 }
