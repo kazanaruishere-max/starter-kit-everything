@@ -4,11 +4,14 @@
 import { resolve } from "node:path";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS } from "../ci-templates.mjs";
 import { formatInitReport, initProject } from "../init.mjs";
-import { VALID_TIERS } from "../tier-config.mjs";
+import { resolveTier, VALID_TIERS } from "../tier-config.mjs";
 
 export function parseInitArgs(args) {
   let tier = "standard";
+  let tierProvided = false;
   let tierError = null;
+  let legacyProfile = null;
+  let legacyPreset = null;
   let mode = "local";
   let modeError = null;
   let withCi = false;
@@ -43,6 +46,7 @@ export function parseInitArgs(args) {
       }
       consumed.add(i);
     } else if (a === "--tier") {
+      tierProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
         tierError = `Missing value for --tier. Valid tiers: ${VALID_TIERS.join(", ")}.`;
         consumed.add(i);
@@ -53,7 +57,34 @@ export function parseInitArgs(args) {
         i += 1;
       }
     } else if (a.startsWith("--tier=")) {
+      tierProvided = true;
       tier = a.slice("--tier=".length);
+      consumed.add(i);
+    } else if (a === "--profile") {
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        tierError = "Missing value for deprecated --profile (use --tier).";
+        consumed.add(i);
+      } else {
+        legacyProfile = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--profile=")) {
+      legacyProfile = a.slice("--profile=".length);
+      consumed.add(i);
+    } else if (a === "--preset") {
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
+        tierError = "Missing value for deprecated --preset (use --tier).";
+        consumed.add(i);
+      } else {
+        legacyPreset = args[i + 1];
+        consumed.add(i);
+        consumed.add(i + 1);
+        i += 1;
+      }
+    } else if (a.startsWith("--preset=")) {
+      legacyPreset = a.slice("--preset=".length);
       consumed.add(i);
     } else if (a === "--mode") {
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
@@ -71,11 +102,24 @@ export function parseInitArgs(args) {
     }
   }
 
+  if (!tierProvided && (legacyProfile !== null || legacyPreset !== null)) {
+    const mapped = resolveTier({
+      ...(legacyProfile !== null ? { profile: legacyProfile } : {}),
+      ...(legacyPreset !== null ? { preset: legacyPreset } : {}),
+    });
+    if (mapped.ok) {
+      tier = mapped.tier;
+    }
+  }
+
   const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   return {
     targetDir: positional ? resolve(positional) : process.cwd(),
     tier,
+    tierProvided,
     tierError,
+    legacyProfile,
+    legacyPreset,
     mode,
     modeError,
     withCi,
