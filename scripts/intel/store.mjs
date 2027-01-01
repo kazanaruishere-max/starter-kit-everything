@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { writeFileAtomic } from "../init.mjs";
+import { writeFileAtomic } from "../io-utils.mjs";
 import { sortFacts, validateFact } from "./facts.mjs";
 import {
   detectLanguage,

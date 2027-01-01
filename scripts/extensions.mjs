@@ -36,7 +36,7 @@ import {
   VALID_PRESETS,
   VALID_PROFILES,
   writeFileAtomic,
-} from "./init.mjs";
+} from "./io-utils.mjs";
 
 export const SKILL_PACKS_CATALOG_REL = "docs/registry/skill-packs.json";
 export const SKILL_PACK_MANIFESTS_DIR_REL = "scripts/adapters/manifests/packs";

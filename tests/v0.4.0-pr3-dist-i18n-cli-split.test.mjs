@@ -36,7 +36,8 @@ test("PR3 Fix 1: package.json files has no duplicates, ships hooks/pre-commit, a
   assert.ok(!files.includes("docs/schemas/ske.config.schema.json"), "redundant schema file entry must be removed");
   assert.ok(!files.includes("docs/schemas/adapter-manifest.schema.json"), "redundant schema file entry must be removed");
   assert.ok(files.includes("hooks/pre-commit"), "hooks/pre-commit must be packaged for tarball installs");
-  assert.ok(files.includes("!scripts/intel/benchmark.mjs"), "benchmark.mjs exclusion must stay intact");
+  assert.ok(!files.includes("!scripts/intel/benchmark.mjs"), "orphan benchmark.mjs exclusion is removed once orphan file is deleted");
+  assert.ok(!existsSync(join(REPO_ROOT, "scripts/intel/benchmark.mjs")), "orphan scripts/intel/benchmark.mjs must stay removed");
 });
 
 test("PR3 Fix 2: 8 i18n stub READMEs keep synced_rev v0.2.0 and link to valid current docs", () => {

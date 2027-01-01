@@ -17,7 +17,7 @@ import {
   VALID_MODES,
   VALID_PRESETS,
   writeFileAtomic,
-} from "../init.mjs";
+} from "../io-utils.mjs";
 
 export function runManifestUpgrade(
   root,
