@@ -15,7 +15,7 @@ import {
   MANIFEST_REL,
   sha256Content,
   VALID_MODES,
-  VALID_PRESETS,
+  VALID_TIERS,
   writeFileAtomic,
 } from "../io-utils.mjs";
 
@@ -55,7 +55,8 @@ export function runManifestUpgrade(
 
   const cfg = loadConfig(root);
   const ownedPatterns = Array.isArray(cfg.upgrade?.operatorOwned) ? cfg.upgrade.operatorOwned : [];
-  const preset = VALID_PRESETS.includes(manifest.preset) ? manifest.preset : (VALID_PRESETS.includes(cfg.preset) ? cfg.preset : "standard");
+  const tier = VALID_TIERS.includes(manifest.tier) ? manifest.tier : (VALID_TIERS.includes(cfg.tier) ? cfg.tier : "standard");
+  const preset = tier;
   const mode = VALID_MODES.includes(manifest.mode) ? manifest.mode : (VALID_MODES.includes(cfg.mode) ? cfg.mode : "local");
   const targetPkgVersion = readPackageVersion(skeRoot);
 

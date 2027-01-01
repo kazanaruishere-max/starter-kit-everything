@@ -14,7 +14,7 @@ SKE ships unsteered (`steered: false`, from `ske.config.json`; mirror in `docs/p
 
 ## 2. Preconditions
 1. `active_task: null` in `docs/project/agent-state.md`. If a task is active -> `NEEDS_DECISION` (finish/handoff it first).
-2. Read: `AGENTS.md`, `docs/project/agent-state.md`, `docs/presets/README.md`. Read ONLY the chosen preset plus existing steer logs when re-steering.
+2. Read: `AGENTS.md`, `AGENTS.local.md` (if present), `docs/project/agent-state.md`. Read existing steer logs when re-steering.
 3. Never write production code in this phase. Never install dependencies.
 
 ## 3. Procedure
@@ -22,7 +22,7 @@ SKE ships unsteered (`steered: false`, from `ske.config.json`; mirror in `docs/p
 ### Step 1 — Intake (one batch, no interrogation loops)
 Ask only for missing answers. On re-steer, show current values and ask only what changed.
 1. Goal: what must exist when this project succeeds?
-2. Project type: which `docs/presets/README.md` category fits? (offer `custom` if none)
+2. Project type: capture stack, commands, and custom risk paths in `ske.config.json`.
 3. Stack & toolchain: language/runtime/package manager, test runner, linter/typechecker (or "you choose" -> preset defaults)
 4. Constraints: deploy target, platforms, compliance/security, performance budgets
 5. Success criteria & non-goals: measurable outcomes and explicit exclusions
@@ -31,8 +31,8 @@ Ask only for missing answers. On re-steer, show current values and ask only what
 Unanswered required items -> `NEEDS_DECISION`; never invent stack facts.
 
 ### Step 2 — Select Preset
-- Pick one preset from `docs/presets/README.md`; if the project is mixed (e.g. web + API), pick the dominant one and note the secondary in `architecture.md`.
-- No fit -> `docs/presets/custom.md`.
+- Record project-specific rules in `AGENTS.local.md` and additive risk globs in `ske.config.json` (`customRiskPaths`).
+- Keep `ske.config.json` on the canonical schema (`tier`, `mode`, `commands`, `customRiskPaths`, `customGates`).
 - Version-specific or external stack claims -> route to `research` first.
 
 ### Step 3 — Apply Overlay (write set)

@@ -11,7 +11,7 @@ import { extractRootArg, resolveOptionWithError } from "./cli-args.mjs";
 
 export function runGuard(args, defaultRoot) {
   const asJson = args.includes("--json");
-  const rootRes = extractRootArg(args, defaultRoot, ["--packet", "--base", "--domain", "--approval-note"]);
+  const rootRes = extractRootArg(args, defaultRoot, ["--packet", "--base", "--approval-note"]);
   if (!rootRes.ok) {
     if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
     else console.error(`guard ERROR: ${rootRes.error}`);
@@ -43,13 +43,6 @@ export function runGuard(args, defaultRoot) {
     else console.error(`guard ERROR: ${msg}`);
     return 2;
   }
-  const domainOpt = resolveOptionWithError(args, "--domain");
-  if (domainOpt.error) {
-    const msg = `${domainOpt.error} Example: --domain robotics`;
-    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--domain" });
-    else console.error(`guard ERROR: ${msg}`);
-    return 2;
-  }
   const approveTierC = args.includes("--approve-tier-c");
   const noteOpt = resolveOptionWithError(args, "--approval-note");
   if (noteOpt.error) {
@@ -65,7 +58,6 @@ export function runGuard(args, defaultRoot) {
     approveTierC,
     approvalNote: noteOpt.present ? noteOpt.value : null,
     allowProtectedBranch,
-    domainProfile: domainOpt.present ? domainOpt.value : null,
   });
   if (asJson) {
     emitJsonResult(result);

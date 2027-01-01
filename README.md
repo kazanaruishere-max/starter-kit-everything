@@ -11,15 +11,7 @@
 
 <p>
   <a href="README.md">English</a> ·
-  <a href="docs/i18n/id/README.md">Bahasa Indonesia</a> ·
-  <a href="docs/i18n/zh-CN/README.md">简体中文</a> ·
-  <a href="docs/i18n/ja/README.md">日本語</a> ·
-  <a href="docs/i18n/es/README.md">Español</a> ·
-  <a href="docs/i18n/fr/README.md">Français</a> ·
-  <a href="docs/i18n/ar/README.md">العربية</a> ·
-  <a href="docs/i18n/hi/README.md">हिन्दी</a> ·
-  <a href="docs/i18n/ru/README.md">Русский</a> ·
-  <a href="docs/i18n/pt/README.md">Português</a>
+  <a href="docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
 [![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](package.json)
@@ -132,7 +124,7 @@ ske init ./my-service --tier strict --profile backend-api --mode team
 ### Project Profiles (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
 
 Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions `<= 2000` tokens:
-- **16 `project-profile` items:** (currently in `docs/registry/project-profiles.json`)
+- **6 `skill-pack` items:** (`docs/registry/skill-packs.json`). Zero domain presets (removed in `v0.5.0`).
   - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`, `ai-agent-app`, `hackathon`
   - *Robotics (split sub-tracks):* `robotics` (parent index), `robotics-sim`, `robotics-ros2`, `robotics-embedded`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
@@ -167,7 +159,7 @@ Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions
 - **`gitleaks` fallback:** `ske secret-scan` prefers `gitleaks` when installed; otherwise it falls back to narrower built-in Node regex rules (skipping binary and oversized `> 512 KB` files) and prints installation guidance.
 - **`hooks/pre-commit` on Windows:** The opt-in git hook is a POSIX `sh` script; Windows PowerShell users need `sh` (e.g., Git Bash) on `PATH`. `ske hooks` reports `node`, `sh`, and `gitleaks` availability with setup hints.
 - **Team mode validation:** `--mode team` is covered by automated tests (including fail-closed `SKE_CLI_PATH` enforcement in `ske-ci-team.yml`), not yet validated in a real multi-human team repository.
-- **Static heuristics:** `ske audit`, `ske adopt`, and `ske scan` use deterministic regex/manifest heuristics (not full AST parsers); orphan findings are labeled `candidate`, and `ske adopt` AI/LLM notes and `project-profile` suggestions are advisory (only IDs from `docs/registry/project-profiles.json`).
+- **Static heuristics:** `ske audit`, `ske adopt`, and `ske scan` use deterministic regex/manifest heuristics (not full AST parsers); orphan findings are labeled `candidate`, and `ske adopt` AI/LLM notes are advisory.
 - **Private distribution:** `package.json` remains `"private": true` in `v0.4.1` until a maintainer publishes a public release.
 - **Translation coverage:** Only `README.md` (EN) and `docs/i18n/id/README.md` (ID) are synchronized with `v0.4.1`; the other 8 `docs/i18n/*/README.md` files remain `v0.2.0` stubs.
 - **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.

@@ -6,7 +6,7 @@
 
 ## 1. Relation to Legacy `wave5b` & Manual Token Log
 
-- [`docs/benchmarks/wave5b-protocol.md`](../benchmarks/wave5b-protocol.md) defined an earlier 2-group mini fixture (`Group A` baseline vs `Group C` SKE standard).
+- Historical Wave 5b benchmark artifacts were removed in `v0.5.0` to keep the core repository lean and focused.
 - This protocol supersedes it for `v0.2.0` vs `v0.3.0` comparisons by introducing a **3-group design (`A` / `B` / `C`)** where `C` isolates instructions-only effect from SKE CLI/gates.
 - For quick ad-hoc manual session logging, keep using [`docs/project/token-log-template.md`](../project/token-log-template.md).
 

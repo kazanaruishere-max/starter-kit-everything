@@ -16,7 +16,7 @@ Follow .agents/skills/steer/SKILL.md
 
 ```text
 agent-state.md: steered=false, preset=unset, active_task=null  → steering is legal
-Read: AGENTS.md, docs/project/agent-state.md, docs/presets/README.md (chosen preset only)
+Read: AGENTS.md, AGENTS.local.md (if present), docs/project/agent-state.md
 ```
 
 ## 3. Intake (one batch)

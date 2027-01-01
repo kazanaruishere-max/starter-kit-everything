@@ -27,7 +27,7 @@ test("stdout flush regression: ske list --json and secret-scan . --json emit int
   const listJson = JSON.parse(listRes.stdout);
   assert.equal(listJson.ok, true);
   assert.ok(Array.isArray(listJson.packs) && listJson.packs.length >= 6);
-  assert.ok(Array.isArray(listJson.profiles) && listJson.profiles.length >= 16);
+  assert.ok(Array.isArray(listJson.profiles));
 
   const scanRes = runNode([SKE_BIN, "secret-scan", ".", "--json"]);
   assert.equal(scanRes.status, 0, scanRes.stderr);

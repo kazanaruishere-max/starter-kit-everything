@@ -380,11 +380,18 @@ test("adversarial: Tier D secret and safety-critical paths cannot be bypassed by
 
     rmSync(join(root, ".env.production"));
 
-    // 2. Robotics safety-critical file (safety_limits.yaml) + --domain robotics + --approve-tier-c -> still BLOCKED (Tier D)
+    // 2. Custom Tier D path via ske.config.json customRiskPaths + --approve-tier-c -> still BLOCKED (Tier D)
+    writeRel(root, "ske.config.json", JSON.stringify({
+      version: 1,
+      tier: "standard",
+      mode: "local",
+      steered: true,
+      customRiskPaths: { tierD: ["config/safety_limits.yaml"] },
+    }, null, 2));
     writeRel(root, "config/safety_limits.yaml", "max_torque_nm: 50\n");
     const roboRes = spawnSync(
       process.execPath,
-      [SKE_CLI, "guard", "--packet", packetPath, "--domain", "robotics", "--approve-tier-c", "--json"],
+      [SKE_CLI, "guard", "--packet", packetPath, "--approve-tier-c", "--json"],
       { cwd: root, encoding: "utf8" },
     );
     assert.equal(roboRes.status, 1);
@@ -392,7 +399,7 @@ test("adversarial: Tier D secret and safety-critical paths cannot be bypassed by
     assert.equal(roboParsed.status, "BLOCKED");
     assert.equal(roboParsed.effectiveRiskTier, "D");
     assert.equal(roboParsed.tierCApproved, true);
-    assert.ok(roboParsed.violations.some((v) => v.reason === "robotics_safety_tier_d"));
+    assert.ok(roboParsed.violations.some((v) => v.reason === "custom_tier_d_path"));
   } finally {
     rmSync(packetDir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });

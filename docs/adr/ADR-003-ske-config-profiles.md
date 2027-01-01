@@ -12,7 +12,7 @@ Profile/gate/budget values are scattered: `agent-state.md` frontmatter (`steered
 ## Decision
 1. Add `ske.config.json` (JSON Schema validated by the Node core in T2/T6): `profile`, `preset`, `canonical_language`, budgets (always-loaded files + token cap), gate toggles (evidence required, TBD-VERIFY blocking, secret scan required), commands (verify/test/lint), upgrade channel.
 2. `docs/project/agent-state.md` keeps **runtime** fields only (`active_task`, `task_packet`, `base_commit`, `allowed_paths`, gate statuses, `next_action`) and a `config_ref: ske.config.json`. Duplicated fields (`steered`, `preset`, `canonical_language`, `operator_language`) move to config; state file keeps back-compat pointers during migration, then they are removed by T6 (never both writable).
-3. `/steer --quick` (3 questions) writes config defaults for everything else; documented defaults live in the config schema + `docs/presets/README.md`.
+3. `/steer --quick` (3 questions) writes config defaults for everything else; documented defaults live in the config schema (`docs/schemas/ske.config.schema.json`).
 4. Gates read profile from config: `mvp` = build+smoke+lint; `production` = full (ADR per arch decision, threat-model review, dep audit, coverage threshold, CI required, release checklist). One comparison table in `docs/`.
 5. Invalid config (schema fail) blocks `/plan`/`/task` with `BLOCKED` (extend contract §1.2 in T6).
 

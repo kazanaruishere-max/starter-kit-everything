@@ -13,7 +13,6 @@ import {
   listSkillPacks,
   loadSkillPackCatalog,
   validateExtensionManifestsCatalog,
-  validateProjectProfileCatalog,
   validateSkillPackCatalog,
 } from "../scripts/extensions.mjs";
 
@@ -82,13 +81,9 @@ test("repo catalogs and all extension manifests pass strict validation", () => {
   assert.equal(packVal.ok, true, packVal.errors.join("\n"));
   assert.equal(packVal.count, 6);
 
-  const profVal = validateProjectProfileCatalog(REPO_ROOT);
-  assert.equal(profVal.ok, true, profVal.errors.join("\n"));
-  assert.equal(profVal.count, 16);
-
   const extVal = validateExtensionManifestsCatalog(REPO_ROOT);
   assert.equal(extVal.ok, true, extVal.errors.join("\n"));
-  assert.equal(extVal.count, packVal.count + profVal.count);
+  assert.equal(extVal.count, packVal.count);
 });
 
 test("5 GitHub target packs enforce license, attribution, costTier, loadMode, and core conflict rules", () => {
@@ -175,13 +170,7 @@ test("formatSkillPacksList and formatAddReport surface license, cost, and core-c
   assert.match(addText, /externalDependencies: playwright/);
 });
 
-test("new profiles exist, are listed by ske list, and deepened project-docs keep safe frontmatter", () => {
-  const listRes = listSkillPacks(REPO_ROOT, { kind: "project-profile", skeRoot: REPO_ROOT });
-  assert.equal(listRes.ok, true);
-  const ids = new Set(listRes.profiles.map((p) => p.id));
-  assert.ok(ids.has("saas-data-backend"));
-  assert.ok(ids.has("high-assurance-polyglot"));
-
+test("deepened project-docs keep safe frontmatter", () => {
   for (const rel of [
     "templates/project-docs/DATA_MODEL.md",
     "templates/project-docs/API_SPEC.md",
@@ -195,39 +184,14 @@ test("new profiles exist, are listed by ske list, and deepened project-docs keep
   }
 });
 
-test("always-loaded core instruction files stay untouched relative to main", () => {
-  const coreFiles = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"];
-  const candidates = ["origin/main", "main"];
-  const baseRef = candidates.find((ref) => {
-    const check = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    return check.status === 0;
+test("always-loaded core instruction files stay within v0.5.0 token budget (<= 850)", () => {
+  const chk = spawnSync(process.execPath, [SKE_BIN, "check"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
   });
-  if (baseRef) {
-    const diff = spawnSync("git", ["diff", baseRef, "--", ...coreFiles], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(diff.status, 0, diff.stderr);
-    assert.equal(diff.stdout, "", `always-loaded core files must have 0 bytes changed vs ${baseRef}`);
-  } else {
-    // Shallow CI checkouts may only fetch the PR merge commit with no local main ref.
-    const status = spawnSync("git", ["status", "--short", "--", ...coreFiles], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(status.status, 0, status.stderr);
-    assert.equal(status.stdout.trim(), "", "always-loaded core files must stay clean in working tree");
-    const chk = spawnSync(process.execPath, [SKE_BIN, "check"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(chk.status, 0, chk.stdout + chk.stderr);
-    const budgetMatch = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
-    assert.ok(budgetMatch, `expected total token budget line in ske check output, got:\n${chk.stdout}`);
-    const totalTokens = Number.parseInt(budgetMatch[1], 10);
-    assert.ok(totalTokens > 0 && totalTokens <= 1200, `expected 0 < totalTokens <= 1200, got ${totalTokens}`);
-  }
+  assert.equal(chk.status, 0, chk.stdout + chk.stderr);
+  const budgetMatch = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
+  assert.ok(budgetMatch, `expected total token budget line in ske check output, got:\n${chk.stdout}`);
+  const totalTokens = Number.parseInt(budgetMatch[1], 10);
+  assert.ok(totalTokens > 0 && totalTokens <= 850, `expected 0 < totalTokens <= 850, got ${totalTokens}`);
 });

@@ -191,59 +191,35 @@ test("Fix 3: adopt finds depth 2-3 manifests, reads >64KB uv.lock for ML/ONNX, a
     assert.ok(!res.aiLlmAdvisory.llmSignals.includes("openai"), "node_modules/ must be skipped");
     assert.ok(!res.aiLlmAdvisory.llmSignals.includes("anthropic"), ".opencode/ must be skipped");
 
-    const validIds = loadRegistryProfileIds();
-    assert.ok(res.suggestedProfiles.length > 0);
-    for (const sp of res.suggestedProfiles) {
-      assert.ok(validIds.has(sp.id), `suggested profile '${sp.id}' must exist in project-profiles.json`);
-    }
-    assert.ok(res.suggestedProfiles.some((sp) => sp.id === "backend-api"), "fastapi must suggest backend-api");
+    assert.equal(res.suggestedProfiles, undefined);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("Fix 4: audit excludes benchmark fixtures from production orphans while keeping scripts/ orphans", () => {
+test("Fix 4: audit keeps scripts/ orphans visible", () => {
   const root = makeTmpDir("ske-intel-audit-");
   try {
-    writeRel(root, "benchmarks/fixtures/BF-01/grade.mjs", "export function grade() { return true; }\n");
-    writeRel(root, "benchmarks/wave2-fixtures/W2-01/grade.mjs", "export function grade2() { return true; }\n");
     writeRel(root, "scripts/dead_helper.mjs", "export function deadHelper() { return 42; }\n");
 
     const audit = auditProject(root);
     const orphans = audit.orphanCandidates.map((c) => c.file);
 
-    assert.ok(!orphans.includes("benchmarks/fixtures/BF-01/grade.mjs"), "benchmark fixture must not count as production orphan");
-    assert.ok(!orphans.includes("benchmarks/wave2-fixtures/W2-01/grade.mjs"), "wave2 fixture must not count as production orphan");
-    assert.equal(audit.summary.excludedFixtures, 2);
     assert.ok(orphans.includes("scripts/dead_helper.mjs"), "production orphan in scripts/ must remain visible");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("Guardrail: core always-loaded files untouched and ske check within budget", () => {
-  const protectedFiles = [
-    "AGENTS.md",
-    "GEMINI.md",
-    "CLAUDE.md",
-    "templates/core-instructions.json",
-  ];
-  const diff = spawnSync("git", ["diff", "--stat", "--", ...protectedFiles], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  });
-  if (diff.status === 0) {
-    assert.equal(diff.stdout.trim(), "", "protected always-loaded files must have 0 byte diff");
-  }
-
+test("Guardrail: ske check always-loaded token budget <= 850", () => {
   const check = spawnSync(process.execPath, [SKE_BIN, "check"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
   });
   assert.equal(check.status, 0, `ske check failed: ${check.stderr || check.stdout}`);
-  const match = check.stdout.match(/total[=:\s]+(\d+)\s*(?:\/\s*2000|\s*tokens?)/i)
+  const match = check.stdout.match(/total[=:\s]+~?(\d+)\s*(?:\/\s*2000|\s*tokens?)/i)
     ?? check.stdout.match(/(\d+)\s*\/\s*2000/);
   assert.ok(match, `could not parse token budget from ske check output: ${check.stdout}`);
   const tokens = Number(match[1]);
-  assert.ok(tokens > 0 && tokens <= 1200, `expected 0 < tokens <= 1200, got ${tokens}`);
+  assert.ok(tokens > 0 && tokens <= 850, `expected 0 < tokens <= 850, got ${tokens}`);
 });

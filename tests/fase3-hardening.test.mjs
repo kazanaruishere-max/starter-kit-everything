@@ -201,15 +201,12 @@ test("Fix 2: secret-scan fallback gives clear guidance in text mode and keeps st
   }
 });
 
-test("Fix 3: adopt detects requirements/uv.lock + AI/LLM, keeps plain CMake non-robotics, suggests valid profiles, and skips ignored dirs/symlinks", () => {
+test("Fix 3: adopt detects requirements/uv.lock + AI/LLM and skips ignored dirs/symlinks", () => {
   const pyAiRoot = makeTempDir("ske-fase3-adopt-py-");
   const cmakeRoot = makeTempDir("ske-fase3-adopt-cmake-");
   const polyRoot = makeTempDir("ske-fase3-adopt-poly-");
   const outsideRoot = makeTempDir("ske-fase3-adopt-outside-");
   try {
-    const registry = JSON.parse(readFileSync(join(REPO_ROOT, "docs/registry/project-profiles.json"), "utf8"));
-    const validProfileIds = new Set(registry.profiles.map((p) => p.id));
-
     // 1. Python requirements.txt + uv.lock + AI/LLM + ignored dirs + optional symlink
     writeRel(pyAiRoot, "requirements.txt", "# app deps\nopenai>=1.0.0\n");
     writeRel(pyAiRoot, "uv.lock", '[[package]]\nname = "langgraph"\nversion = "0.2.0"\n');
@@ -250,7 +247,7 @@ test("Fix 3: adopt detects requirements/uv.lock + AI/LLM, keeps plain CMake non-
     assert.ok(cmakeReport.summary.manifests.some((m) => m.path === "CMakeLists.txt" && m.ecosystem === "cmake"));
     assert.ok(!formatAdoptReport(cmakeReport).includes("colcon test"));
 
-    // 3. Polyglot repo suggests only valid registry IDs
+    // 3. Polyglot repo detects multiple runtimes without legacy suggestedProfiles
     writeRel(polyRoot, "package.json", JSON.stringify({
       name: "poly-app",
       dependencies: { react: "^18.0.0", "better-auth": "^1.0.0" },
@@ -259,14 +256,9 @@ test("Fix 3: adopt detects requirements/uv.lock + AI/LLM, keeps plain CMake non-
     writeRel(polyRoot, "src/app.tsx", "export function App() { return null; }\n");
     writeRel(polyRoot, "src/main.rs", "fn main() {}\n");
     const polyReport = adoptProject(polyRoot);
-    const suggestedIds = polyReport.suggestedProfiles.map((p) => p.id);
-    assert.ok(suggestedIds.includes("high-assurance-polyglot"), `expected high-assurance-polyglot in ${suggestedIds}`);
-    assert.ok(suggestedIds.includes("web-app"), `expected web-app in ${suggestedIds}`);
-    assert.ok(suggestedIds.includes("auth-better-auth"), `expected auth-better-auth in ${suggestedIds}`);
-    for (const id of suggestedIds) {
-      assert.ok(validProfileIds.has(id), `suggested unknown project-profile id '${id}'`);
-    }
-    assert.match(formatAdoptReport(polyReport), /Suggested project profiles:/);
+    assert.equal(polyReport.ok, true);
+    assert.equal(polyReport.suggestedProfiles, undefined);
+    assert.ok(polyReport.summary.manifests.length >= 2);
   } finally {
     rmSync(pyAiRoot, { recursive: true, force: true });
     rmSync(cmakeRoot, { recursive: true, force: true });
@@ -275,26 +267,11 @@ test("Fix 3: adopt detects requirements/uv.lock + AI/LLM, keeps plain CMake non-
   }
 });
 
-test("always-loaded core files remain +0 bytes changed and ske check budget <= 1200", () => {
-  const coreFiles = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"];
-  const baseRef = ["origin/main", "main"].find((ref) =>
-    spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: REPO_ROOT, encoding: "utf8" }).status === 0,
-  );
-
-  if (baseRef) {
-    const diff = spawnSync("git", ["diff", baseRef, "--", ...coreFiles], { cwd: REPO_ROOT, encoding: "utf8" });
-    assert.equal(diff.status, 0, diff.stderr);
-    assert.equal(diff.stdout, "", `core files modified vs ${baseRef}`);
-  } else {
-    const status = spawnSync("git", ["status", "--short", "--", ...coreFiles], { cwd: REPO_ROOT, encoding: "utf8" });
-    assert.equal(status.status, 0, status.stderr);
-    assert.equal(status.stdout.trim(), "", "core files modified in working tree");
-  }
-
+test("always-loaded core files stay within v0.5.0 token budget (<= 850)", () => {
   const chk = spawnSync(process.execPath, [SKE_BIN, "check"], { cwd: REPO_ROOT, encoding: "utf8" });
   assert.equal(chk.status, 0, chk.stdout + chk.stderr);
   const m = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
   assert.ok(m, `missing token budget line in:\n${chk.stdout}`);
   const tokens = Number.parseInt(m[1], 10);
-  assert.ok(tokens > 0 && tokens <= 1200, `expected 0 < tokens <= 1200, got ${tokens}`);
+  assert.ok(tokens > 0 && tokens <= 850, `expected 0 < tokens <= 850, got ${tokens}`);
 });

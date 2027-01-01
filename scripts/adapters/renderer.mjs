@@ -86,17 +86,14 @@ function renderPointer(instr, key) {
   if (!ptr) {
     throw new Error(`Missing pointer section '${key}' in ${CORE_INSTRUCTIONS_REL}`);
   }
-  const lines = [
-    `# ${ptr.title}`,
-    "",
-    ptr.description,
-    "",
-    "Read in order:",
-    ...ptr.steps.map((s, idx) => `${idx + 1}. ${s}`),
-    "",
-    ptr.rules,
-    "",
-  ];
+  const lines = [`# ${ptr.title}`, "", ptr.description];
+  if (Array.isArray(ptr.steps) && ptr.steps.length > 0) {
+    lines.push(...ptr.steps);
+  }
+  if (ptr.rules) {
+    lines.push(ptr.rules);
+  }
+  lines.push("");
   return lines.join("\n");
 }
 

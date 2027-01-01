@@ -13,13 +13,6 @@ import { resolveOptionWithError } from "./cli-args.mjs";
 
 export function runAudit(args, defaultRoot) {
   const asJson = args.includes("--json");
-  const domainOpt = resolveOptionWithError(args, "--domain");
-  if (domainOpt.error) {
-    const msg = `${domainOpt.error} Example: --domain robotics`;
-    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--domain" });
-    else console.error(`audit ERROR: ${msg}`);
-    return 2;
-  }
   const severityOpt = resolveOptionWithError(args, "--severity");
   if (severityOpt.error) {
     const msg = `${severityOpt.error} Valid values: ${VALID_AUDIT_SEVERITIES.join(", ")}.`;
@@ -35,7 +28,7 @@ export function runAudit(args, defaultRoot) {
   }
   const strict = args.includes("--strict");
   const summary = args.includes("--summary");
-  let result = auditProject(defaultRoot, { domainProfile: domainOpt.present ? domainOpt.value : null });
+  let result = auditProject(defaultRoot);
   if (severityOpt.present) {
     result = filterAuditResultBySeverity(result, severityOpt.value);
   }

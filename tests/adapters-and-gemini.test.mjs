@@ -75,7 +75,7 @@ test("adapter renderer: deterministic output, line budgets, and total always-loa
   const agents2 = renderTarget("agents-core", instr, { adapterId: "agents-core" });
   assert.equal(agents1, agents2);
   assert.doesNotMatch(agents1, /\bUX-0[1-4]\b/);
-  assert.match(agents1, /A \/ B \/ C/);
+  assert.match(agents1, /A\/B\/C/);
   assert.match(agents1, /--approve-tier-c/);
   assert.match(agents1, /ske preflight/);
 

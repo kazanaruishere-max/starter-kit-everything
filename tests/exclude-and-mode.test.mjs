@@ -102,12 +102,12 @@ test("init --mode local: writes .git/info/exclude, leaves .gitignore untouched, 
     assert.equal(exclInfo.ok, true);
     writeFileSync(exclInfo.excludePath, "# custom local exclude\n*.bak\n", "utf8");
 
-    const res = runSke(["init", dir, "--preset", "standard", "--json"]);
+    const res = runSke(["init", dir, "--tier", "standard", "--json"]);
     assert.equal(res.status, 0, res.stderr || res.stdout);
     const json = JSON.parse(res.stdout);
     assert.equal(json.ok, true);
     assert.equal(json.mode, "local");
-    assert.equal(json.preset, "standard");
+    assert.equal(json.tier, "standard");
 
     // .gitignore must be 100% untouched
     assert.equal(readFileSync(join(dir, ".gitignore"), "utf8"), gitignoreBefore);
@@ -125,7 +125,7 @@ test("init --mode local: writes .git/info/exclude, leaves .gitignore untouched, 
     assert.equal(existsSync(manifestPath), true);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     assert.equal(manifest.mode, "local");
-    assert.equal(manifest.preset, "standard");
+    assert.equal(manifest.tier, "standard");
     assert.equal(manifest.files["AGENTS.md"].ownership, "ske-managed");
     assert.equal(manifest.files[".handoff/DISCOVERY.md"].ownership, "operator-owned");
     assert.equal(manifest.files["ske.config.json"].ownership, "operator-owned");

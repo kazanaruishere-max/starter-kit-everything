@@ -35,7 +35,7 @@ The deprecated `--preset` flag remains supported as a backward-compatible alias 
 
 > **Adapter Contract v1:** `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` are deterministically rendered from `templates/core-instructions.json` via `scripts/adapters/renderer.mjs` and verified by `ske check` / `ske sync`.
 
-> **Note:** Init `--profile` selects a workflow/domain profile (legacy `hackathon`, `standard`, `robotics`, or any opt-in `--profile <id>` paired with `--tier`). Opt-in `project-profile` checklist recipes (16 curated lazy-load entries in `docs/registry/project-profiles.json`, including `ai-agent-app`, modular `hackathon`, `robotics` + sub-tracks `robotics-sim`, `robotics-ros2`, `robotics-embedded`, `saas-data-backend`, and `high-assurance-polyglot`) are installed separately via `ske add` — see [`EXTENSIONS.md`](EXTENSIONS.md).
+> **Note:** As of `v0.5.0`, domain presets and `project-profile` recipes were removed. Configure workflow rigor with `--tier` (`lite`, `standard`, `strict`), custom risk paths in `ske.config.json` (`customRiskPaths`), and project rules in `AGENTS.local.md`. Optional skill packs live in [`EXTENSIONS.md`](EXTENSIONS.md).
 
 ## Template Lifecycle Profiles (`mvp` vs `production`)
 

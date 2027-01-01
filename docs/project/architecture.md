@@ -33,7 +33,7 @@ SKE is a harness-neutral, contract-driven project operating system: the operator
 | Autonomous merge | `git merge` / `gh pr merge` forbidden for all agents |
 
 ## 5. Extension Points
-- **New preset**: add `docs/presets/<id>.md`, add row in `docs/presets/README.md` and the `preset` enum in `docs/project/agent-state.md`/`steer` skill; update `tests` via `ske-check`.
+- **Project-specific rules**: place custom rules in operator-owned `AGENTS.local.md` and additive risk globs in `ske.config.json` (`customRiskPaths`).
 - **New harness adapter**: verify official docs, add a thin entry/manifest only, update `docs/harnesses.md` + `code-ownership.md`.
 - **New locale**: add `docs/i18n/<bcp47>/...` with the required header when the operator requests a translation.
 - **New register**: only if traceability requires it; register in `code-ownership.md` and reference from `AGENTS.md` read map.

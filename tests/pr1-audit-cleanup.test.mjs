@@ -92,7 +92,7 @@ test("BUG-04 & BUG-05: context supports --root/--task=/--budget= and flags fail 
     for (const badArgs of [
       ["e2e", "--cmd", "--json"],
       ["e2e", "--timeout", "--json"],
-      ["audit", "--domain", "--json"],
+      ["audit", "--severity", "--json"],
       ["guard", "--packet", "p.json", "--base", "--json"],
       ["context", "--task", "--json"],
     ]) {

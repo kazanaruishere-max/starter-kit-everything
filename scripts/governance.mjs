@@ -6,9 +6,8 @@ import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "nod
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { assertSafeFileInRoot, BASE_SKIP_DIRS, isWithinRoot } from "./fs-safe.mjs";
-import { isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE, ROBOTICS_TIER_C_PATTERNS, ROBOTICS_TIER_D_PATTERNS } from "./intel/robotics.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
-import { resolveTierAndProfiles } from "./tier-config.mjs";
+import { resolveTier } from "./tier-config.mjs";
 
 export const TASK_PACKET_SCHEMA_PATH = "docs/schemas/task-packet.schema.json";
 export const TASK_STATUSES = ["pending", "in_progress", "blocked", "verified", "failed"];
@@ -69,20 +68,20 @@ function isInIgnoredSkipDir(relPath) {
   return parts.slice(0, -1).some((part) => IGNORED_SKIP_DIRS.has(part));
 }
 
-export function isSensitiveTierDPath(relPath) {
+export function isSensitiveTierDPath(relPath, customTierDPatterns = []) {
   const file = toPosix(relPath);
   if (isAllowedEnvTemplate(file)) return false;
-  return TIER_D_PATTERNS.some((p) => matchPattern(file, p));
+  if (TIER_D_PATTERNS.some((p) => matchPattern(file, p))) return true;
+  if (Array.isArray(customTierDPatterns) && customTierDPatterns.length > 0) {
+    return customTierDPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim()));
+  }
+  return false;
 }
 
-export function isRoboticsTierDPath(relPath) {
+export function isCustomTierCPath(relPath, customTierCPatterns = []) {
+  if (!Array.isArray(customTierCPatterns) || customTierCPatterns.length === 0) return false;
   const file = toPosix(relPath);
-  return ROBOTICS_TIER_D_PATTERNS.some((p) => matchPattern(file, p));
-}
-
-export function isRoboticsTierCPath(relPath) {
-  const file = toPosix(relPath);
-  return ROBOTICS_TIER_C_PATTERNS.some((p) => matchPattern(file, p));
+  return customTierCPatterns.some((p) => typeof p === "string" && p.trim() && matchPattern(file, p.trim()));
 }
 
 const REQUIRED_FIELDS = [
@@ -237,17 +236,19 @@ function tierRank(tier) {
   return RISK_TIERS.indexOf(tier);
 }
 
-export function classifyRiskTier(changedFiles, { roboticsActive = false } = {}) {
+export function classifyRiskTier(changedFiles, { customRiskPaths = null } = {}) {
   if (!Array.isArray(changedFiles) || changedFiles.length === 0) return "A";
+  const customC = Array.isArray(customRiskPaths?.tierC) ? customRiskPaths.tierC : [];
+  const customD = Array.isArray(customRiskPaths?.tierD) ? customRiskPaths.tierD : [];
   let tier = "B";
   for (const raw of changedFiles) {
     const file = toPosix(raw);
-    if (isSensitiveTierDPath(file) || (roboticsActive && isRoboticsTierDPath(file))) {
+    if (isSensitiveTierDPath(file, customD)) {
       return "D";
     }
     if (
       TIER_C_PATTERNS.some((p) => matchPattern(file, p)) ||
-      (roboticsActive && isRoboticsTierCPath(file))
+      isCustomTierCPath(file, customC)
     ) {
       if (tierRank("C") > tierRank(tier)) tier = "C";
     }
@@ -302,20 +303,34 @@ export function getCurrentBranch(root) {
   return { ok: true, branch, isDetached: false, error: null };
 }
 
+function normalizePatternList(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v) => typeof v === "string" && v.trim().length > 0).map((v) => v.trim());
+}
+
 function loadGuardConfig(root) {
   const cfgPath = join(root, "ske.config.json");
-  const fallback = { mode: null, tier: null, profile: null, protectedBranchPolicy: "block" };
+  const fallback = {
+    mode: null,
+    tier: null,
+    protectedBranchPolicy: "block",
+    customRiskPaths: { tierC: [], tierD: [] },
+  };
   if (!existsSync(cfgPath)) return fallback;
   try {
     const parsed = JSON.parse(readFileSync(cfgPath, "utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback;
     const rawPolicy = parsed.gates?.protectedBranchPolicy;
-    const resolved = resolveTierAndProfiles(parsed);
+    const resolved = resolveTier(parsed);
+    const customRiskPaths = {
+      tierC: normalizePatternList(parsed.customRiskPaths?.tierC),
+      tierD: normalizePatternList(parsed.customRiskPaths?.tierD),
+    };
     return {
       mode: typeof parsed.mode === "string" ? parsed.mode : null,
       tier: resolved.ok ? resolved.tier : null,
-      profile: typeof parsed.profile === "string" ? parsed.profile : null,
       protectedBranchPolicy: rawPolicy === "warn" ? "warn" : "block",
+      customRiskPaths,
     };
   } catch {
     return fallback;
@@ -331,7 +346,6 @@ export function evaluateGuard(
     approvalNote = null,
     allowProtectedBranch = false,
     protectedBranches = DEFAULT_PROTECTED_BRANCHES,
-    domainProfile = null,
   } = {},
 ) {
   if (!packetPath) {
@@ -426,9 +440,9 @@ export function evaluateGuard(
     };
   }
   const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
-  const robotics = isRoboticsDomain(root, { files: checkedFiles, domainProfile });
 
   const guardCfg = loadGuardConfig(root);
+  const customRiskPaths = guardCfg.customRiskPaths;
   const effectiveProtectedBranchPolicy =
     guardCfg.protectedBranchPolicy === "warn" &&
     guardCfg.tier === "lite" &&
@@ -463,22 +477,22 @@ export function evaluateGuard(
     // Keep resolvedRoot if root cannot be resolved.
   }
 
-  let roboticsTierDHit = false;
+  let customTierDHit = false;
   for (const file of checkedFiles) {
     if (isSymlinkEscapingRoot(resolvedRoot, realRoot, file)) {
       violations.push({ file, reason: "symlink_escape" });
       continue;
     }
-    if (robotics.active && isRoboticsTierDPath(file)) {
-      roboticsTierDHit = true;
-      violations.push({ file, reason: "robotics_safety_tier_d" });
-      continue;
-    }
-    const hitsDefaultSensitive =
+    const hitsCoreTierD =
       !isAllowedEnvTemplate(file) &&
       (DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file));
-    if (hitsDefaultSensitive) {
+    if (hitsCoreTierD) {
       violations.push({ file, reason: "default_sensitive_path" });
+      continue;
+    }
+    if (customRiskPaths.tierD.some((p) => matchPattern(file, p))) {
+      customTierDHit = true;
+      violations.push({ file, reason: "custom_tier_d_path" });
       continue;
     }
     const hitsForbidden = packet.forbiddenPaths.some((p) => matchPattern(file, p));
@@ -503,7 +517,7 @@ export function evaluateGuard(
     });
   }
 
-  const baseRiskTier = classifyRiskTier(checkedFiles, { roboticsActive: robotics.active });
+  const baseRiskTier = classifyRiskTier(checkedFiles, { customRiskPaths });
   const effectiveRiskTier = secretScan.findings.length > 0 ? "D" : baseRiskTier;
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
@@ -516,8 +530,8 @@ export function evaluateGuard(
   if (tierDBlocked) {
     if (secretScan.findings.length > 0) {
       errors.push("Tier D change is unconditionally BLOCKED (hardcoded secret detected) and cannot be bypassed with --approve-tier-c");
-    } else if (roboticsTierDHit) {
-      errors.push("Tier D change is unconditionally BLOCKED (robotics safety-critical path) and cannot be bypassed with --approve-tier-c");
+    } else if (customTierDHit) {
+      errors.push("Tier D change is unconditionally BLOCKED (customRiskPaths.tierD) and cannot be bypassed with --approve-tier-c");
     } else {
       errors.push("Tier D change is unconditionally BLOCKED (sensitive/secret path) and cannot be bypassed with --approve-tier-c");
     }
@@ -546,7 +560,6 @@ export function evaluateGuard(
     ...(normalizedApprovalNote ? { approvalNote: normalizedApprovalNote } : {}),
     allowProtectedBranch: allowProtectedBranch === true,
     protectedBranchPolicy: effectiveProtectedBranchPolicy,
-    ...(robotics.active ? { domainProfile: ROBOTICS_DOMAIN_PROFILE } : {}),
     changedFiles: checkedFiles,
     secretFindings: secretScan.findings,
     warnings,

@@ -72,7 +72,7 @@ export function runListCli(args, defaultRoot) {
   }
   const kindOpt = resolveOptionWithError(args, "--kind");
   if (kindOpt.error) {
-    const msg = `${kindOpt.error} Valid kinds: skill-pack, project-profile, all.`;
+    const msg = `${kindOpt.error} Valid kinds: skill-pack, all.`;
     if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--kind" });
     else console.error(`list ERROR: ${msg}`);
     return 2;

@@ -17,15 +17,7 @@ synced_rev: v0.4.0
 
 <p>
   <a href="../../../README.md">English</a> ·
-  <a href="../id/README.md">Bahasa Indonesia</a> ·
-  <a href="../zh-CN/README.md">简体中文</a> ·
-  <a href="../ja/README.md">日本語</a> ·
-  <a href="../es/README.md">Español</a> ·
-  <a href="../fr/README.md">Français</a> ·
-  <a href="../ar/README.md">العربية</a> ·
-  <a href="../hi/README.md">हिन्दी</a> ·
-  <a href="../ru/README.md">Русский</a> ·
-  <a href="../pt/README.md">Português</a>
+  <a href="../id/README.md">Bahasa Indonesia</a>
 </p>
 
 [![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](../../../package.json)
@@ -84,7 +76,7 @@ Jika Anda ingin menjalankan perintahnya sendiri:
 | Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, dicek lewat `node scripts/ske.mjs check`) |
 | Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
 | Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
-| Benchmark LLM A/B/C | `PENDING_BLIND_QUALITY` | Baseline Wave 1 beku di [`benchmarks/v0.2.0/baseline.json`](../../../benchmarks/v0.2.0/baseline.json); ringkasan Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) di [`benchmarks/v0.3.0/wave2-results-note.md`](../../../benchmarks/v0.3.0/wave2-results-note.md). SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`) — bukan klaim hemat token di tugas single-turn |
+| Benchmark LLM A/B/C | `UNVERIFIED` | Artefak historis benchmark Wave 1/2 dihapus di `v0.5.0`. SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`). |
 
 > **Catatan terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif disinkronkan pada `v0.4.1`. 8 file bahasa lain di `docs/i18n/` masih berupa stub `v0.2.0`.
 
@@ -140,7 +132,7 @@ ske init ./my-service --tier strict --profile backend-api --mode team
 ### Tema Proyek (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
 
 Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjaga file always-loaded `<= 2000` token:
-- **16 `project-profile`:** (saat ini di `docs/registry/project-profiles.json`)
+- **6 `skill-pack`:** (`docs/registry/skill-packs.json`). Zero domain presets (dihapus pada `v0.5.0`).
   - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`, `ai-agent-app`, `hackathon`
   - *Robotics (sub-track terpisah):* `robotics` (induk/indeks), `robotics-sim`, `robotics-ros2`, `robotics-embedded`
   - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
@@ -175,10 +167,10 @@ Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjag
 - **Fallback `gitleaks`:** `ske secret-scan` memprioritaskan `gitleaks` bila terpasang; jika tidak, beralih ke aturan regex bawaan Node yang cakupannya lebih sempit (melewati file biner dan `> 512 KB`) serta menampilkan panduan instalasi.
 - **`hooks/pre-commit` di Windows:** Git hook opt-in berupa skrip POSIX `sh`; pengguna Windows PowerShell memerlukan `sh` (misalnya Git Bash) di `PATH`. `ske hooks` mendiagnosa ketersediaan `node`, `sh`, dan `gitleaks` beserta petunjuk ringkas.
 - **Validasi mode tim:** `--mode team` terverifikasi lewat tes otomatis (termasuk `SKE_CLI_PATH` fail-closed pada `ske-ci-team.yml`), belum diuji dalam repositori tim multi-manusia nyata.
-- **Heuristik statis:** `ske audit`, `ske adopt`, dan `ske scan` memakai heuristik regex/manifest deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`, dan catatan AI/LLM serta saran `project-profile` di `ske adopt` bersifat advisory (hanya ID valid dari `docs/registry/project-profiles.json`).
+- **Heuristik statis:** `ske audit`, `ske adopt`, dan `ske scan` memakai heuristik regex/manifest deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`, dan catatan AI/LLM di `ske adopt` bersifat advisory.
 - **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.4.1` sampai maintainer menerbitkan rilis publik.
 - **Cakupan terjemahan:** Hanya `README.md` (EN) dan `docs/i18n/id/README.md` (ID) yang disinkronkan pada `v0.4.1`; 8 file `docs/i18n/*/README.md` lainnya masih berupa stub `v0.2.0`.
-- **Benchmark agent nyata:** Blind `quality_score` Wave 2 masih `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE diposisikan sebagai deterministic control plane, bukan klaim hemat token di tugas single-turn.
+- **Benchmark agent nyata:** Artefak historis Wave 1/2 dihapus di `v0.5.0`; SKE diposisikan sebagai deterministic control plane.
 
 ---
 
