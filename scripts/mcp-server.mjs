@@ -2,14 +2,36 @@
 // Protocol: JSON-RPC 2.0 newline-delimited messages over stdin/stdout.
 // All diagnostic logs go to stderr only — stdout is strictly reserved for JSON-RPC messages.
 
-import { resolve } from "node:path";
-import { assertSafeFileInRoot, readPackageVersion } from "./fs-safe.mjs";
+import { spawnSync } from "node:child_process";
+import { join, relative, resolve } from "node:path";
+import { CLI_JSON_SCHEMA_VERSION } from "./cli-output.mjs";
+import { listGitAwareFiles } from "./commands/secret-scan.mjs";
+import { evaluateVerify } from "./commands/verify.mjs";
+import { inspectProjectDocs } from "./docs-engine.mjs";
+import {
+  assertSafeFileInRoot,
+  BASE_SKIP_DIRS,
+  checkSafePathInRoot,
+  readPackageVersion,
+  SKE_PACKAGE_ROOT,
+  toPosix,
+  walkFiles,
+} from "./fs-safe.mjs";
+import {
+  doneHandoffTask,
+  getHandoffStatus,
+  startHandoffTask,
+  syncHandoffState,
+} from "./handoff-engine.mjs";
 import { scanProject } from "./intel/store.mjs";
 import { formatContextMarkdown, retrieveContext } from "./intel/context.mjs";
 import { analyzeImpact, formatImpactReport } from "./intel/impact.mjs";
 import { adoptProject, formatAdoptReport } from "./intel/adopt.mjs";
+import { evaluateNext, formatNextReport } from "./next.mjs";
 import { loadRegistry } from "./registry.mjs";
+import { buildReviewBundle } from "./review-bundle.mjs";
 import { evaluateGuard } from "./governance.mjs";
+import { scanFilesForSecrets } from "./security.mjs";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const SERVER_INFO = Object.freeze({
@@ -58,6 +80,20 @@ function assertInsideRoot(root, relOrAbsPath, fieldName, toolName) {
   }
 }
 
+function assertRelativeSafePath(root, relPath, fieldName, toolName) {
+  const safety = checkSafePathInRoot(root, relPath, {
+    allowAbsoluteInside: false,
+    mustExist: false,
+    rejectSymlink: true,
+  });
+  if (!safety.ok) {
+    throw rpcError(
+      JSON_RPC_ERRORS.INVALID_PARAMS,
+      `Invalid arguments for '${toolName}': '${fieldName}' ${safety.error}`,
+    );
+  }
+}
+
 function rpcError(code, message, data) {
   const err = new Error(message);
   err.rpcCode = code;
@@ -76,14 +112,17 @@ function makeResultResponse(id, result) {
 }
 
 function toToolResult(payload, { isError = false, text } = {}) {
+  const structured = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload.schemaVersion === undefined ? { schemaVersion: CLI_JSON_SCHEMA_VERSION, ...payload } : payload)
+    : { schemaVersion: CLI_JSON_SCHEMA_VERSION, value: payload };
   return {
     content: [
       {
         type: "text",
-        text: text ?? JSON.stringify(payload, null, 2),
+        text: text ?? JSON.stringify(structured, null, 2),
       },
     ],
-    structuredContent: payload,
+    structuredContent: structured,
     ...(isError ? { isError: true } : {}),
   };
 }
@@ -181,6 +220,154 @@ export const TOOL_DEFINITIONS = Object.freeze([
           description: "Optional git commit SHA/ref overriding packet.baseCommit.",
         },
       },
+    },
+  },
+  {
+    name: "ske_next",
+    description: "Read-only Agent Compass: returns phase, state, activeTask, recentLog, blockers, and recommendedAction.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: "ske_check",
+    description: "Read-only validation of repository structure, token budget, config schema, and skill packs.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        mode: {
+          type: "string",
+          enum: ["template", "project"],
+          description: "Optional explicit check mode override.",
+        },
+        strict: {
+          type: "boolean",
+          description: "Enable strict validation mode.",
+        },
+      },
+    },
+  },
+  {
+    name: "ske_secret_scan",
+    description: "Read-only secret scan across repository files (never emits raw secret values).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        files: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+          description: "Optional explicit list of repository-relative file paths to scan.",
+        },
+      },
+    },
+  },
+  {
+    name: "ske_handoff_status",
+    description: "Read-only snapshot of .handoff/ tasks, active task, recent log entries, and STATE.md summary.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: "ske_docs_status",
+    description: "Read-only status report for core and conditional project documentation.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: "ske_review_diff",
+    description: "Read-only reproducible JSON review bundle derived from git diff (never writes to disk).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        diffSpec: {
+          type: "string",
+          description: "Optional git diff ref/range (e.g. main or main...HEAD).",
+        },
+        failOnSecret: {
+          type: "boolean",
+          description: "Fail closed if any secret finding is detected in the diff.",
+        },
+      },
+    },
+  },
+  {
+    name: "ske_verify",
+    description: "Scoped loop tool: runs secret-scan, scope/risk guard, commands, and customGates; writes only .ske/last-verify.json.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: "ske_handoff_start",
+    description: "Scoped loop tool: starts/activates a task in .handoff/tasks/<ID>.json and auto-regenerates .handoff/STATE.md.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "title"],
+      properties: {
+        id: {
+          type: "string",
+          minLength: 1,
+          description: "Task ID matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$.",
+        },
+        title: {
+          type: "string",
+          minLength: 1,
+          description: "Short task title or goal.",
+        },
+        allowedPaths: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+          description: "Optional repository-relative paths allowed for this task.",
+        },
+      },
+    },
+  },
+  {
+    name: "ske_handoff_done",
+    description: "Scoped loop tool: marks a task DONE, appends to .handoff/LOG.md, and auto-regenerates .handoff/STATE.md.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "summary"],
+      properties: {
+        id: {
+          type: "string",
+          minLength: 1,
+          description: "Existing task ID to close out.",
+        },
+        summary: {
+          type: "string",
+          minLength: 1,
+          description: "Concise completion summary.",
+        },
+        allowUnverified: {
+          type: "boolean",
+          description: "Explicit override for strict tier when last verify has not passed (recorded in LOG.md).",
+        },
+      },
+    },
+  },
+  {
+    name: "ske_handoff_sync",
+    description: "Scoped loop tool: atomically regenerates .handoff/STATE.md from .handoff/ and git HEAD.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
     },
   },
 ]);
@@ -304,6 +491,195 @@ const TOOL_HANDLERS = {
       allowProtectedBranch: false,
     });
     return toToolResult(result, { isError: !result.ok });
+  },
+
+  ske_next(root, args) {
+    assertAllowedKeys(args, new Set([]), "ske_next");
+    const result = evaluateNext(root);
+    return toToolResult(result, {
+      text: `${formatNextReport(result)}\n\n${JSON.stringify(result, null, 2)}`,
+    });
+  },
+
+  ske_check(root, args) {
+    assertAllowedKeys(args, new Set(["mode", "strict"]), "ske_check");
+    if (args.mode !== undefined && args.mode !== "template" && args.mode !== "project") {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_check': 'mode' must be 'template' or 'project'",
+      );
+    }
+    if (args.strict !== undefined && typeof args.strict !== "boolean") {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_check': 'strict' must be a boolean",
+      );
+    }
+    const cliArgs = [join(SKE_PACKAGE_ROOT, "scripts", "ske.mjs"), "check", root, "--json"];
+    if (args.mode) cliArgs.push("--mode", args.mode);
+    if (args.strict === true) cliArgs.push("--strict");
+    const r = spawnSync(process.execPath, cliArgs, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    let parsed;
+    try {
+      parsed = JSON.parse((r.stdout || "").trim());
+    } catch {
+      return toToolResult(
+        { ok: false, schemaVersion: CLI_JSON_SCHEMA_VERSION, error: (r.stderr || r.stdout || "ske check failed").trim() },
+        { isError: true },
+      );
+    }
+    return toToolResult(parsed, { isError: !parsed.ok });
+  },
+
+  ske_secret_scan(root, args) {
+    assertAllowedKeys(args, new Set(["files"]), "ske_secret_scan");
+    let targetFiles = null;
+    if (args.files !== undefined) {
+      if (!Array.isArray(args.files) || args.files.some((f) => !isNonEmptyString(f))) {
+        throw rpcError(
+          JSON_RPC_ERRORS.INVALID_PARAMS,
+          "Invalid arguments for 'ske_secret_scan': 'files' must be an array of non-empty strings",
+        );
+      }
+      for (const filePath of args.files) {
+        assertRelativeSafePath(root, filePath, "files", "ske_secret_scan");
+      }
+      targetFiles = args.files;
+    } else {
+      const gitFiles = listGitAwareFiles(root, BASE_SKIP_DIRS);
+      targetFiles = gitFiles !== null
+        ? gitFiles
+        : walkFiles(root, { skipDirs: BASE_SKIP_DIRS }).map((f) => toPosix(relative(root, f)));
+    }
+    const result = scanFilesForSecrets(root, targetFiles, { classifyGit: true, engine: "node-regex-fallback" });
+    return toToolResult({ schemaVersion: CLI_JSON_SCHEMA_VERSION, ...result }, { isError: !result.ok });
+  },
+
+  ske_handoff_status(root, args) {
+    assertAllowedKeys(args, new Set([]), "ske_handoff_status");
+    const result = getHandoffStatus(root);
+    return toToolResult(result);
+  },
+
+  ske_docs_status(root, args) {
+    assertAllowedKeys(args, new Set([]), "ske_docs_status");
+    const result = inspectProjectDocs(root);
+    return toToolResult({ schemaVersion: CLI_JSON_SCHEMA_VERSION, ...result });
+  },
+
+  ske_review_diff(root, args) {
+    assertAllowedKeys(args, new Set(["diffSpec", "failOnSecret"]), "ske_review_diff");
+    if (args.diffSpec !== undefined && typeof args.diffSpec !== "string") {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_review_diff': 'diffSpec' must be a string",
+      );
+    }
+    if (args.failOnSecret !== undefined && typeof args.failOnSecret !== "boolean") {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_review_diff': 'failOnSecret' must be a boolean",
+      );
+    }
+    const result = buildReviewBundle(root, {
+      diffSpec: args.diffSpec ?? "",
+      failOnSecret: args.failOnSecret === true,
+    });
+    if (!result.ok) {
+      return toToolResult(
+        {
+          ok: false,
+          schemaVersion: CLI_JSON_SCHEMA_VERSION,
+          error: result.error,
+          ...(result.secretScan ? { secretScan: result.secretScan } : {}),
+        },
+        { isError: true },
+      );
+    }
+    return toToolResult({
+      ok: true,
+      schemaVersion: CLI_JSON_SCHEMA_VERSION,
+      ...result.bundle,
+    });
+  },
+
+  ske_verify(root, args) {
+    assertAllowedKeys(args, new Set([]), "ske_verify");
+    const result = evaluateVerify(root);
+    return toToolResult(result, { isError: !result.ok });
+  },
+
+  ske_handoff_start(root, args) {
+    assertAllowedKeys(args, new Set(["id", "title", "allowedPaths"]), "ske_handoff_start");
+    if (!isNonEmptyString(args.id)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_handoff_start': 'id' must be a non-empty string",
+      );
+    }
+    if (!isNonEmptyString(args.title)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_handoff_start': 'title' must be a non-empty string",
+      );
+    }
+    if (args.allowedPaths !== undefined) {
+      if (!Array.isArray(args.allowedPaths) || args.allowedPaths.some((p) => !isNonEmptyString(p))) {
+        throw rpcError(
+          JSON_RPC_ERRORS.INVALID_PARAMS,
+          "Invalid arguments for 'ske_handoff_start': 'allowedPaths' must be an array of non-empty strings",
+        );
+      }
+      for (const p of args.allowedPaths) {
+        assertRelativeSafePath(root, p, "allowedPaths", "ske_handoff_start");
+      }
+    }
+    const result = startHandoffTask(root, {
+      id: args.id,
+      title: args.title,
+      allowedPaths: args.allowedPaths ?? [],
+    });
+    return toToolResult(result, { isError: !result.ok });
+  },
+
+  ske_handoff_done(root, args) {
+    assertAllowedKeys(args, new Set(["id", "summary", "allowUnverified"]), "ske_handoff_done");
+    if (!isNonEmptyString(args.id)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_handoff_done': 'id' must be a non-empty string",
+      );
+    }
+    if (!isNonEmptyString(args.summary)) {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_handoff_done': 'summary' must be a non-empty string",
+      );
+    }
+    if (args.allowUnverified !== undefined && typeof args.allowUnverified !== "boolean") {
+      throw rpcError(
+        JSON_RPC_ERRORS.INVALID_PARAMS,
+        "Invalid arguments for 'ske_handoff_done': 'allowUnverified' must be a boolean",
+      );
+    }
+    const result = doneHandoffTask(root, {
+      id: args.id,
+      summary: args.summary,
+      allowUnverified: args.allowUnverified === true,
+    });
+    return toToolResult(result, { isError: !result.ok });
+  },
+
+  ske_handoff_sync(root, args) {
+    assertAllowedKeys(args, new Set([]), "ske_handoff_sync");
+    const result = syncHandoffState(root);
+    if (!result.ok) return toToolResult(result, { isError: true });
+    const { content: _content, ...summary } = result;
+    return toToolResult(summary);
   },
 };
 
