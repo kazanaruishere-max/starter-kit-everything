@@ -179,7 +179,7 @@ test("evergreen docs avoid brittle hardcoded check/token counts and team CI temp
   for (const rel of ["README.md", "docs/i18n/id/README.md"]) {
     const text = readText(rel);
     assert.ok(text.includes("node scripts/ske.mjs check"), `${rel} must point readers to live 'node scripts/ske.mjs check'`);
-    assert.ok(text.includes("<= 1200 / 2000"), `${rel} must document the stable '<= 1200 / 2000' token target`);
+    assert.ok(text.includes("<= 850 / 2000"), `${rel} must document the stable '<= 850 / 2000' token target`);
     assert.doesNotMatch(text, /\b(?:880|889)\b\s+`?(?:template\s+checks|pemeriksaan\s+template|checks)/i, `${rel} must not hardcode stale check count`);
     assert.doesNotMatch(text, /~11(?:49|50)\s*\/\s*2000/, `${rel} must not hardcode stale always-loaded token count`);
   }
@@ -190,22 +190,23 @@ test("evergreen docs avoid brittle hardcoded check/token counts and team CI temp
   assert.match(teamCi, /\bexit 1\b/, "ske-ci-team.yml must exit 1 (fail-closed) when SKE_CLI_PATH is unset or missing");
 });
 
-test("README.md and docs/i18n/id/README.md cleanly separate workflow tiers from project profiles", () => {
+test("README.md and docs/i18n/id/README.md document zero-preset v0.5.0 Open-Core architecture cleanly", () => {
   const en = readText("README.md");
   const id = readText("docs/i18n/id/README.md");
 
   assert.match(en, /^###\s+Workflow Tiers\s*\(`--tier`\)/m, "README.md must have a dedicated 'Workflow Tiers (`--tier`)' section");
-  assert.match(en, /^###\s+Project Profiles\s*\(`--profile`/m, "README.md must have a dedicated 'Project Profiles (`--profile`...)' section");
-  assert.match(id, /^###\s+Tipe Alur Kerja\s*\(`--tier`\)/m, "docs/i18n/id/README.md must have a dedicated 'Tipe Alur Kerja (`--tier`)' section");
-  assert.match(id, /^###\s+Tema Proyek\s*\(`--profile`/m, "docs/i18n/id/README.md must have a dedicated 'Tema Proyek (`--profile`...)' section");
+  assert.match(id, /^###\s+Tier Alur Kerja\s*\(`--tier`\)/m, "docs/i18n/id/README.md must have a dedicated 'Tier Alur Kerja (`--tier`)' section");
 
+  const forbiddenDrift = ["project-profile", "docs/presets", "hackathon", "robotics"];
   for (const [rel, text] of [["README.md", en], ["docs/i18n/id/README.md", id]]) {
     for (const tier of ["lite", "standard", "strict"]) {
       assert.match(text, new RegExp(`^\\|\\s*\`${tier}\``, "m"), `${rel} tier table must include '${tier}'`);
     }
+    for (const needle of forbiddenDrift) {
+      assert.equal(text.toLowerCase().includes(needle), false, `${rel} must not contain legacy drift term '${needle}'`);
+    }
     assert.match(text, /Security Floor/i, `${rel} must explicitly document the non-negotiable Security Floor`);
     assert.match(text, /external-unverified/, `${rel} must honestly note external-unverified skill packs`);
     assert.match(text, /512 KB/, `${rel} must honestly note the > 512 KB node-regex-fallback limit`);
-    assert.match(text, /v0\.2\.0/, `${rel} must note the 8 other language stubs remain v0.2.0`);
   }
 });

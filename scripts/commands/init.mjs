@@ -3,6 +3,7 @@
 
 import { resolve } from "node:path";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS } from "../ci-templates.mjs";
+import { CLI_JSON_SCHEMA_VERSION } from "../cli-output.mjs";
 import { formatInitReport, initProject } from "../init.mjs";
 import { resolveTier, VALID_TIERS } from "../tier-config.mjs";
 
@@ -149,6 +150,7 @@ export function runInit(args) {
     if (parsed.asJson) {
       console.log(JSON.stringify({
         ok: false,
+        schemaVersion: CLI_JSON_SCHEMA_VERSION,
         error: argErr,
         tier: parsed.tier,
         mode: parsed.mode,

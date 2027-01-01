@@ -3,7 +3,7 @@
 // 2. Cross-OS Node pre-commit runner (clean pass vs fail-closed on synthetic secret).
 // 3. Fail-closed team CI template (project-verify placeholder and SKE_CLI_PATH).
 // 4. Node 18/20/22 matrix + actions/setup-node in ci.yml and ci-macos.yml.
-// 5. SCANNER_EXTRACTOR matches package.json (0.4.1) and detects stale 0.4.0 snapshots.
+// 5. SCANNER_EXTRACTOR matches package.json version dynamically and detects stale 0.4.0 snapshots.
 // 6. Protected core files untouched (+0 bytes) and token budget <= 1200.
 
 import assert from "node:assert/strict";
@@ -138,9 +138,9 @@ test("Batch 1.4: ci.yml and ci-macos.yml cover Node 18, 20, and 22 with pinned a
   assert.match(macText, /node-version:\s*\$\{\{\s*matrix\.node-version\s*\}\}/, "ci-macos.yml must pass matrix.node-version to setup-node");
 });
 
-test("Batch 1.5: SCANNER_EXTRACTOR matches package.json 0.4.1 and stale 0.4.0 snapshot triggers rescan in audit", () => {
+test("Batch 1.5: SCANNER_EXTRACTOR matches package.json version and stale 0.4.0 snapshot triggers rescan in audit", () => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.4.1");
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.equal(SCANNER_EXTRACTOR, `ske-intel-scanner@${pkg.version}`);
 
   const root = makeTempDir("ske-batch1-stale-");

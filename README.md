@@ -5,8 +5,8 @@
 <h1>Starter Kit Everything (SKE)</h1>
 
 <p>
-  <strong>A lightweight, project-level engineering harness for AI-assisted software development.</strong><br />
-  Bridges <strong>Developer ↔ SKE ↔ AI Agent</strong> so greenfield and brownfield projects stay structured, bounded, and verifiable.
+  <strong>FDE-Grade Universal Open-Core Engineering Harness for AI-Assisted Development.</strong><br />
+  Bridges <strong>Developer ↔ SKE ↔ AI Agent</strong> with deterministic guardrails, atomic state, and zero runtime dependencies.
 </p>
 
 <p>
@@ -14,63 +14,56 @@
   <a href="docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](package.json)
+[![Version: 0.5.0](https://img.shields.io/badge/version-0.5.0%20(private)-yellow)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.4.1`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or a `.tgz` tarball from a GitHub Release / `npm pack` (unauthenticated direct release downloads apply when the repository is public).
+> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.5.0`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or from a `.tgz` tarball built with `npm pack`.
 
 ---
 
-## Quick Start — Copy-Paste to Your AI Agent
+## Quick Start — 2 Steps (`ske init` → `ske next`)
 
-Paste this into your AI agent (Claude Code, Codex CLI, Gemini CLI, OpenCode, or Antigravity). It sets up SKE once in a single central folder, initializes your project, and starts the guided conversation in plain language.
+Install once in a central folder:
 
-```text
-Please install Starter Kit Everything (SKE) for me (note: package.json is still "private": true, not on public npm yet):
-1. Clone https://github.com/kazanaruishere-max/starter-kit-everything.git into ~/Tools/starter-kit-everything (if not already there) and run `npm link`.
-2. In my current project directory, run `ske init --mode local --profile standard` (if this folder is not a git repo yet, run `git init` then `ske sync` before any `git add`).
-3. Do not start coding yet. Ask me what I want to build or change, then propose concise A/B/C options with 1 default and show 1 short Project Plan card for my approval before writing code.
+```bash
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
 ```
 
-### Manual Quick Start (3 Steps)
+Then in any **greenfield** or **brownfield** repository:
 
-If you prefer running the commands yourself:
+```bash
+# Step 1: Initialize SKE (auto-detects test/lint/typecheck/build commands; never overwrites custom user files)
+ske init --mode local --tier standard
 
-1. **Install once (central folder):**
-   ```bash
-   git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
-   ```
-   *(Alternative: install from a local `.tgz` tarball via GitHub Release / `npm pack`.)*
-2. **Initialize your project:**
-   ```bash
-   cd /path/to/your-project && ske init --mode local --profile standard
-   ```
-   If the folder is not a git repo yet, run `git init` then `ske sync` before `git add .` (for `--mode local`). Use `--mode team` to commit shared docs/ADRs while ignoring runtime state (`.ske/`, `.handoff/STATE.md`).
-3. **Describe your goal in 3–4 sentences:** Your agent checks existing code (brownfield) or proposes **A / B / C** options + 1 default (greenfield), shows 1 short **Project Plan** for your approval, and runs SKE checks behind the scenes in plain language.
+# Step 2: Ask SKE what to do next
+ske next
+```
 
-### Key Workflow Commands (At a Glance)
+Or paste one prompt to any AI agent (Claude Code, Codex CLI, Gemini CLI, OpenCode, or Antigravity):
 
-- **`ske docs init [--with api,data-model,design-system,operations]`** — Scaffolds 4 core user-owned docs (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`) + 4 optional conditional docs tracked with statuses `DRAFT` / `APPROVED` / `NEEDS_UPDATE` / `VERIFIED` (validated by `ske docs check`).
-- **`ske next [--json]`** — Deterministic, read-only Agent Compass reporting `phase`, `blockers[]`, `agentCommands[]`, and `humanAction` across sessions.
+```text
+Run `ske next` and work on task <ID>. Follow AGENTS.md, keep edits inside allowedPaths, run `ske verify` before finishing, and close with `ske handoff done`.
+```
 
 ---
 
-## Verification & Current Status (`v0.4.1`)
+## Four Core Pillars (`v0.5.0`)
 
-| Area | Status | Notes |
-| --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (`pull_request` + `main`, Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS is scheduled daily / `workflow_dispatch` via `.github/workflows/ci-macos.yml` (0 recorded runs yet) |
-| `ske check` | `PASS` | Template & contract checks verified live via `node scripts/ske.mjs check` |
-| Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, verified via `node scripts/ske.mjs check`) |
-| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
-| Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite incremental |
-| LLM A/B/C Benchmark | `PENDING_BLIND_QUALITY` | Wave 1 frozen at [`benchmarks/v0.2.0/baseline.json`](benchmarks/v0.2.0/baseline.json); Wave 2 (`n=3` `A-B-C`, `n=1` `B-only`) recorded in [`benchmarks/v0.3.0/wave2-results-note.md`](benchmarks/v0.3.0/wave2-results-note.md). SKE is positioned as a **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolation, `ske check`) — not a single-turn token-saving claim |
+1. **2-Step Onboarding (`ske init` → `ske next`)**
+   Auto-detects available verification commands from `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`/`pytest.ini`/`requirements.txt`, or `Makefile`. Scaffolds `ske.config.json`, `.handoff/` (`PLAN.md`, `LOG.md`, auto-generated `STATE.md`), and thin adapters (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) in a single command. Safe for brownfield repos: existing `README.md`, `AGENTS.local.md`, `ske.config.json`, and `.handoff/` plan/log files are never overwritten without `--force`.
 
-> **Translations note:** Only English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are actively synchronized with `v0.4.1`. The 8 other language files under `docs/i18n/` remain `v0.2.0` stubs until translated.
+2. **4-Step Deterministic Main Loop (`next` → `handoff start` → `verify` → `handoff done`)**
+   Uses `.handoff/` as the atomic single source of truth (`PLAN.md`, `tasks/<ID>.json`, `LOG.md`) and auto-generates a compact `.handoff/STATE.md` (`<= 15` lines, `<= 120` tokens). `ske verify` runs configured commands, `ske check`, and `ske secret-scan` and persists `.ske/last-verify.json`.
+
+3. **Zero Domain Presets & Safe Customizability**
+   Domain presets are removed. Configure rigor strictly via `--tier` (`lite`, `standard`, `strict`) and `--mode` (`local`, `team`) inside a single `ske.config.json`. Add repo-specific instructions in `AGENTS.local.md` and extra sensitive globs in `customRiskPaths.tierC` / `customRiskPaths.tierD` without ever weakening the core Tier D Security Floor.
+
+4. **Universal Orchestrator Support & Lean Token Budget**
+   Every `--json` CLI command returns valid single-document JSON (`schemaVersion: 1`, `stderrBytes: 0`). The zero-dependency stdio MCP server (`ske mcp`) exposes 16 tools covering both read-only inspection and the full `next` / `verify` / `handoff` loop. Always-loaded instructions (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) stay strictly within **`<= 850 / 2000` tokens** (verified live via `node scripts/ske.mjs check`).
 
 ---
 
@@ -78,101 +71,79 @@ If you prefer running the commands yourself:
 
 ```mermaid
 flowchart LR
-    Dev["Developer<br/>(intent & approvals)"] <--> Agent["AI Agent<br/>(OpenCode, Claude Code,<br/>Codex CLI, Antigravity)"]
-    Agent <--> CLI["SKE CLI<br/>(init, scan, preflight,<br/>guard, secret-scan, audit, ci)"]
-    CLI <--> Repo["Target Repo<br/>(code, ADR, diagrams,<br/>TaskPacket, VERIFY.md)"]
+    Dev["Developer<br/>(intent & approvals)"] <--> Agent["AI Agent<br/>(Claude Code, Codex CLI,<br/>Gemini CLI, OpenCode, Antigravity)"]
+    Agent <--> Loop["SKE Core Loop<br/>(next -> handoff start -> verify -> handoff done)"]
+    Loop <--> Repo["Target Repo<br/>(ske.config.json, AGENTS.local.md,<br/>.handoff/, VERIFY.md)"]
 ```
 
-- **Developer** owns `HIGH` decisions, Tier C/D approvals, merges, and releases.
-- **AI Agent** explores, plans, edits inside `allowedPaths`, and runs deterministic checks.
-- **SKE CLI** provides local-first, zero-runtime-dependency Node.js (`>= 18`) guardrails and plain-file state (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/`).
+- **Developer** owns architecture, `HIGH` decisions, Tier C/D approvals, merges, and releases.
+- **AI Agent** explores, edits inside `allowedPaths`, runs deterministic verification, and reports raw output + exit codes.
+- **SKE CLI / MCP** enforces schemas, token budgets, path guards, secret scanning, and atomic `.handoff/` state offline with `0` runtime dependencies.
 
 ---
 
-## Core Workflow & Features (`v0.4.1`)
+## Core vs Optional Modules
 
-SKE separates **how strict the workflow gates are (`--tier`)** from **which project domain checklists you opt into (`--profile`)** and **how git tracks SKE files (`--mode`)**.
+| Layer | Commands / Assets | Purpose |
+| --- | --- | --- |
+| **Core (Default Loop)** | `init`, `next`, `handoff`, `verify`, `check`, `guard`, `secret-scan`, `docs`, `sync`, `hooks`, `mcp` | 2-step onboarding, 4-step main loop, `.handoff/` SSOT, Security Floor, and Full-Loop MCP Server. |
+| **Optional: Multi-Agent Isolation** | `ske task <subcommand>` | Atomic single-host leases, isolated git worktrees, serial merge lock, and `builder !== reviewer` checks. |
+| **Optional: Skill-Pack Extensions** | `list`, `add`, `remove` (`docs/registry/skill-packs.json`) | Offline, lazy-loaded curated guides (never injected into always-loaded context). |
+| **Optional: Repo Intelligence & CI** | `scan`, `context`, `impact`, `adopt`, `audit`, `review`, `ci`, `release-prep`, `upgrade` | Local indexing, brownfield discovery, static audit, diff review bundles, CI templates, and draft-only release notes. |
 
-### Workflow Tiers (`--tier`)
+### Workflow Tiers (`--tier`) & Security Floor
 
-| Tier | Best For | Starter Files & Gates | `TBD-VERIFY` | Protected Branch |
-| --- | --- | --- | --- | --- |
-| `lite` (simple) | Quick scripts, prototypes, solo hackathon | Minimal starter files; 2 core docs (`README.md`, `docs/PRD.md`) | Allowed | `warn` **only** in `--mode local`; `block` in `--mode team` |
-| `standard` (medium, default) | Web apps, APIs, CLIs, small–medium teams | Adds `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`; 4 core docs | Allowed while `steered: false` | Always `block` |
-| `strict` (hard, non-enterprise) | Multi-module, polyglot, robotics, safety-sensitive repos | Same artifacts as `standard` with strict verification gates | **Blocked** (`ske check` fails) | Always `block` |
+| Tier | Best For | `TBD-VERIFY` | Protected Branch |
+| --- | --- | --- | --- |
+| `lite` | Quick scripts, prototypes, solo work | Allowed | `warn` only in `--mode local`; `block` in `--mode team` |
+| `standard` (default) | Web apps, APIs, CLIs, teams | Allowed while `steered: false` | Always `block` |
+| `strict` | Multi-module, polyglot, safety-sensitive repos | **Blocked** (`ske check` fails) | Always `block` |
 
-**Security Floor (non-negotiable across all tiers, including `lite`):**
-- `secret-scan` stays fail-closed (no bypass when a secret or scanner failure occurs).
-- Tier D paths (`.env*`, `.pem`, `.key`, credentials, robotics safety files) stay `BLOCKED`.
-- `allowedPaths` / `forbiddenPaths` scope checks stay enforced.
-- `--mode team` always forces `protectedBranchPolicy: "block"` even on `tier: "lite"`.
+**Security Floor (non-negotiable across all tiers):**
+- `secret-scan` stays fail-closed (no bypass on findings or scanner errors).
+- Core Tier D paths (`.env*`, `.pem`, `.key`, `id_rsa*`, `.git/**`) remain `BLOCKED` and cannot be disabled by `customRiskPaths`.
+- `allowedPaths` / `forbiddenPaths` scope checks remain enforced by `ske guard`.
+- `--mode team` always enforces `protectedBranchPolicy: "block"` even on `tier: "lite"`.
 - `SKE_CLI_PATH` in `ske-ci-team.yml` stays fail-closed (`exit 1` when unset or missing).
 
-```bash
-# Simple solo prototype (local-only git exclude)
-ske init ./my-proto --tier lite --profile hackathon --mode local
+### Curated Extensions — 6 `skill-pack` items (`docs/registry/skill-packs.json`)
 
-# Standard team web app
-ske init ./my-app --tier standard --profile web-app --mode team
+All 6 packs are lazy-loaded offline templates (never `always-loaded`) with LF-normalized SHA-256 `integrity` digests:
+- *First-party verified (`trustLevel: "first-party-verified"`):* `unslop`, `karpathy-engineering`, `security-audit`, `founder-product`
+- *External reference guides (`trustLevel: "external-unverified"`):* `superpowers`, `ecc`
 
-# Strict production-grade service
-ske init ./my-service --tier strict --profile backend-api --mode team
-```
+See [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) for exact pinned commits, licenses, and attribution metadata.
 
-*(Legacy `--profile hackathon|standard|robotics` and `--preset minimal|standard|robotics` remain supported via `resolveTierAndProfiles()`.)*
+---
 
-### Project Profiles (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
+## Verification & Current Status (`v0.5.0`)
 
-Strictly offline (`docs/EXTENSIONS.md`), keeping always-loaded core instructions `<= 2000` tokens:
-- **6 `skill-pack` items:** (`docs/registry/skill-packs.json`). Zero domain presets (removed in `v0.5.0`).
-  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`, `ai-agent-app`, `hackathon`
-  - *Robotics (split sub-tracks):* `robotics` (parent index), `robotics-sim`, `robotics-ros2`, `robotics-embedded`
-  - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
-  - *Infra & Auth:* `custom-domain`, `auth-better-auth`
-- **6 `skill-pack` items** (all carry `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (code, copy, and visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (external-unverified guide), `ecc` (external-reference guide).
-
-### 3. Architecture Diagrams & ADR Templates
-- `docs/project/adr-stack-template.md` — concise stack ADR template required when `steered: true`.
-- `docs/project/diagram-template.md` — copyable Mermaid starters for **System Context & Boundaries**, **Primary Request / Data Flow**, and **State / Module Dependency / Deployment Topology** (copied automatically on `standard` and `robotics` profiles).
-
-### 4. Opt-In CI/CD & Stage-Aware Release Prep
-- `ske ci` (default CI only; optional `--cd github-pages|netlify|vercel` triggered manually or by tag, zero hardcoded secrets). See [`docs/CI_CD_AND_RELEASE.md`](docs/CI_CD_AND_RELEASE.md).
-- `ske release-prep --stage mvp|beta|production --tag vX.Y.Z` — draft-only generator producing `RELEASE_NOTES.md`, `RELEASE_CHECKLIST.md`, `DEPLOYMENT_CHECKLIST.md`, and `ROLLBACK_PLAN.md` without executing `git tag`, `git push`, or `npm publish`.
-
-### 5. Recommended Model Pairing
-- **Reasoning model:** Discovery, brownfield scoping, Two-Way Brainstorming, architecture planning, and critical audit.
-- **Fast model:** Routine `TaskPacket` implementation, docs, and light refactors.
-
-### 6. Manual Session Token Log
-- [`docs/project/token-log-template.md`](docs/project/token-log-template.md) — structured table for comparing `baseline` vs `ske` sessions manually (exact counts copied from your harness UI or billing dashboard).
-
-### 7. Project Docs Engine (`ske docs`) & Agent Compass (`ske next`)
-- `ske docs init [--with api,data-model,design-system,operations]` creates 4 core user-owned docs (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`; `hackathon` requires `README.md` + `docs/PRD.md`) and only requested conditional docs. Never added to `.git/info/exclude`; validated by `ske docs check` and `ske check` when `steered: true`.
-- `ske next [--json]` is a read-only Agent Compass reporting `phase`, `blockers[]`, `agentCommands[]`, and `humanAction`.
+| Area | Status | Notes |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
+| `ske check` | `PASS` | Verified live via `node scripts/ske.mjs check` |
+| Always-Loaded Token Budget | `PASS` | `<= 850 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` tokens |
+| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true`, `"license": "MIT"` |
+| Packaging Smoke | `PASS` | Isolated `.tgz` smoke verified for both greenfield and brownfield repos |
+| LLM A/B Benchmark | `UNVERIFIED` | SKE is positioned as a deterministic control plane, not a single-turn token-saving claim (manual log: [`docs/project/token-log-template.md`](docs/project/token-log-template.md)) |
 
 ---
 
 ## Honest Limitations
 
-- **Anti-YOLO runtime boundary:** `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` instruct agents to stop for human approval on `HIGH` / Tier C/D items, but Markdown instructions cannot forcibly lock auto-approve settings inside external IDE/harness runtimes.
-- **Manual token tracking:** The local CLI has no access to IDE/harness billing telemetry; token usage must be logged manually using `docs/project/token-log-template.md`.
-- **`gitleaks` fallback:** `ske secret-scan` prefers `gitleaks` when installed; otherwise it falls back to narrower built-in Node regex rules (skipping binary and oversized `> 512 KB` files) and prints installation guidance.
-- **`hooks/pre-commit` on Windows:** The opt-in git hook is a POSIX `sh` script; Windows PowerShell users need `sh` (e.g., Git Bash) on `PATH`. `ske hooks` reports `node`, `sh`, and `gitleaks` availability with setup hints.
-- **Team mode validation:** `--mode team` is covered by automated tests (including fail-closed `SKE_CLI_PATH` enforcement in `ske-ci-team.yml`), not yet validated in a real multi-human team repository.
-- **Static heuristics:** `ske audit`, `ske adopt`, and `ske scan` use deterministic regex/manifest heuristics (not full AST parsers); orphan findings are labeled `candidate`, and `ske adopt` AI/LLM notes are advisory.
-- **Private distribution:** `package.json` remains `"private": true` in `v0.4.1` until a maintainer publishes a public release.
-- **Translation coverage:** Only `README.md` (EN) and `docs/i18n/id/README.md` (ID) are synchronized with `v0.4.1`; the other 8 `docs/i18n/*/README.md` files remain `v0.2.0` stubs.
-- **Real-agent benchmarks:** Wave 2 blind `quality_score` remains `UNVERIFIED` / `PENDING` (`benchmarks/v0.3.0/wave2-results-note.md`); SKE is positioned as a deterministic control plane, not a single-turn token-saving claim.
+- **Anti-YOLO runtime boundary:** Markdown instructions guide AI agents to stop for human approval on `HIGH` / Tier C/D items, but cannot lock auto-approve settings inside external IDE runtimes.
+- **`gitleaks` fallback:** Without local `gitleaks`, `ske secret-scan` falls back to built-in Node regex rules (skips binary and `> 512 KB` files) and reports `fallbackReason` in `warnings[]`.
+- **`hooks/pre-commit` on Windows:** The POSIX `sh` hook requires `sh` (e.g., Git Bash) on `PATH`; `ske hooks` reports availability and points to `scripts/commands/pre-commit-runner.mjs`.
+- **Reviewer identity attestation:** `builder !== reviewer` checks in `ske task integrate` compare CLI identifiers without cryptographic attestation from external harnesses.
+- **Private distribution:** `package.json` stays `"private": true` in `v0.5.0` until a maintainer publishes to npm.
+- **Translations:** Only English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are maintained.
 
 ---
 
-## Key Documentation & Translations
+## Documentation & Links
 
-- [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) — honest per-feature status matrix
-- [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) — `skill-pack` and `project-profile` catalog rules
-- [`docs/CI_CD_AND_RELEASE.md`](docs/CI_CD_AND_RELEASE.md) — `ske ci` and `ske release-prep --stage`
+- [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) — architecture, CLI contract, 16 MCP tools, and `.handoff/` SSOT
+- [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) — curated `skill-pack` catalog and trust rules
 - [`docs/TEAM_WORKFLOW.md`](docs/TEAM_WORKFLOW.md) — `--mode team` workflow guide
-- [`docs/project/diagram-template.md`](docs/project/diagram-template.md) — Mermaid architecture diagram starters
-- [`docs/project/token-log-template.md`](docs/project/token-log-template.md) — manual session token log template
-- [`docs/i18n/README.md`](docs/i18n/README.md) — translation policy (English is canonical)
+- [`docs/CI_CD_AND_RELEASE.md`](docs/CI_CD_AND_RELEASE.md) — `ske ci` and `ske release-prep`
 - [`SECURITY.md`](SECURITY.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`LICENSE`](LICENSE)

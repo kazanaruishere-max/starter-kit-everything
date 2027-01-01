@@ -23,7 +23,7 @@ function runSke(args, cwd = REPO_ROOT, env = process.env) {
 
 test("PR3 Fix 1: package.json files has no duplicates, ships hooks/pre-commit, and preserves invariants", () => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.4.1");
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.equal(pkg.private, true);
   assert.equal(pkg.license, "MIT");
   assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0);
@@ -48,8 +48,8 @@ test("PR3 Fix 2: removed 8 i18n stub READMEs stay absent and EN/ID READMEs refle
 
   const rootReadme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
   const idReadme = readFileSync(join(REPO_ROOT, "docs/i18n/id/README.md"), "utf8");
-  assert.match(rootReadme, /\*\*6 `skill-pack` items:\*\*/);
-  assert.match(idReadme, /\*\*6 `skill-pack`:\*\*/);
+  assert.match(rootReadme, /6\s+`skill-pack`/);
+  assert.match(idReadme, /6\s+`skill-pack`/);
 });
 
 test("PR3 Fix 3: ske list surfaces Trust column alongside Provenance and .gitattributes covers EOL hygiene", () => {
