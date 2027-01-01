@@ -21,7 +21,6 @@ import {
   EXTENSION_MANIFESTS_DIR_REL,
   EXTENSIONS_LOCK_REL,
   EXTENSIONS_STATE_REL,
-  PROJECT_PROFILES_CATALOG_REL,
   releaseExtensionsLock,
   SKILL_PACKS_CATALOG_REL,
   validateExtensionManifestsCatalog,
@@ -99,17 +98,12 @@ function setupFakeSke(packs = [], profiles = []) {
     JSON.stringify({ catalogVersion: 1, contractVersion: 1, packs: catalogPacks }, null, 2),
     "utf8",
   );
-  writeFileSync(
-    join(fakeSke, PROJECT_PROFILES_CATALOG_REL),
-    JSON.stringify({ catalogVersion: 1, contractVersion: 1, profiles }, null, 2),
-    "utf8",
-  );
   return fakeSke;
 }
 
 function initProjectDir() {
   const dir = makeTempDir("ske-v03-proj-");
-  const initRes = runSke(["init", dir, "--profile", "hackathon", "--mode", "local"]);
+  const initRes = runSke(["init", dir, "--tier", "lite", "--mode", "local"]);
   assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
   return dir;
 }

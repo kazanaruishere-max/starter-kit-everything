@@ -70,8 +70,7 @@ test("Phase 1: scripts/io-utils.mjs exports core helpers and init.mjs re-exports
     "getFileOwnership",
     "getRequiredProjectFiles",
     "VALID_MODES",
-    "VALID_PRESETS",
-    "VALID_PROFILES",
+    "VALID_TIERS",
     "BASE_PROJECT_FILES",
     "OPERATOR_OWNED_STARTER_FILES",
   ];

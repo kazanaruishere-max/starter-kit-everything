@@ -288,18 +288,8 @@ export function runImpact(args, defaultRoot) {
 
 export function runAdopt(args, defaultRoot) {
   const asJson = args.includes("--json");
-  const domainOpt = resolveOptionWithError(args, "--domain");
-  if (domainOpt.error) {
-    const msg = `${domainOpt.error} Example: --domain robotics`;
-    if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--domain" });
-    else console.error(`adopt ERROR: ${msg}`);
-    return 2;
-  }
   const persist = args.includes("--persist");
-  const result = adoptProject(defaultRoot, {
-    domainProfile: domainOpt.present ? domainOpt.value : null,
-    persist,
-  });
+  const result = adoptProject(defaultRoot, { persist });
   if (asJson) {
     emitJsonResult(result);
   } else {

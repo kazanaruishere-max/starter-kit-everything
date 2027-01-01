@@ -29,15 +29,15 @@ test("package.json exposes bin.ske pointing to ./scripts/ske.mjs with node sheba
   assert.equal(firstLine, "#!/usr/bin/env node");
 });
 
-test("init preset=minimal creates only minimal files without internal dirs or robotics profile", () => {
+test("init tier=lite creates only minimal files without internal dirs or legacy fields", () => {
   const target = makeTempDir();
   try {
-    const res = runCli(["init", target, "--preset", "minimal", "--json"], tmpdir());
+    const res = runCli(["init", target, "--tier", "lite", "--json"], tmpdir());
     assert.equal(res.status, 0, res.stderr || res.stdout);
     const json = JSON.parse(res.stdout);
 
     assert.equal(json.ok, true);
-    assert.equal(json.preset, "minimal");
+    assert.equal(json.tier, "lite");
     assert.equal(json.dryRun, false);
     assert.deepEqual(
       json.created.sort(),
@@ -52,7 +52,9 @@ test("init preset=minimal creates only minimal files without internal dirs or ro
     assert.equal(existsSync(join(target, ".agents")), false);
 
     const cfg = JSON.parse(readFileSync(join(target, "ske.config.json"), "utf8"));
-    assert.notEqual(cfg.domainProfile, "robotics");
+    assert.equal("domainProfile" in cfg, false);
+    assert.equal("profile" in cfg, false);
+    assert.equal("preset" in cfg, false);
     assert.equal(cfg.features.guard, true);
     assert.equal(cfg.features.secretScan, true);
     assert.equal(cfg.features.preflight, true);
@@ -61,25 +63,25 @@ test("init preset=minimal creates only minimal files without internal dirs or ro
 
     const state = readFileSync(join(target, ".handoff/STATE.md"), "utf8");
     assert.doesNotMatch(state, /feat\/readme-i18n-mcp/);
-    assert.match(state, /Preset: minimal/);
+    assert.match(state, /Tier: lite/);
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
 });
 
-test("init preset=standard includes task-packet-template with audit and e2e enabled", () => {
+test("init tier=standard includes task-packet-template with audit and e2e enabled", () => {
   const target = makeTempDir();
   try {
-    const res = runCli(["init", target, "--preset", "standard", "--json"]);
+    const res = runCli(["init", target, "--tier", "standard", "--json"]);
     assert.equal(res.status, 0, res.stderr || res.stdout);
     const json = JSON.parse(res.stdout);
 
     assert.equal(json.ok, true);
-    assert.equal(json.preset, "standard");
+    assert.equal(json.tier, "standard");
     assert.equal(existsSync(join(target, "docs/project/task-packet-template.md")), true);
 
     const cfg = JSON.parse(readFileSync(join(target, "ske.config.json"), "utf8"));
-    assert.equal(cfg.domainProfile, "default");
+    assert.equal("domainProfile" in cfg, false);
     assert.equal(cfg.features.audit, true);
     assert.equal(cfg.features.e2e, true);
   } finally {
@@ -87,19 +89,20 @@ test("init preset=standard includes task-packet-template with audit and e2e enab
   }
 });
 
-test("init preset=robotics sets domainProfile to robotics", () => {
+test("init tier=strict includes task-packet-template and blocks protected branches", () => {
   const target = makeTempDir();
   try {
-    const res = runCli(["init", target, "--preset", "robotics", "--json"]);
+    const res = runCli(["init", target, "--tier", "strict", "--json"]);
     assert.equal(res.status, 0, res.stderr || res.stdout);
     const json = JSON.parse(res.stdout);
 
     assert.equal(json.ok, true);
-    assert.equal(json.preset, "robotics");
+    assert.equal(json.tier, "strict");
     assert.equal(existsSync(join(target, "docs/project/task-packet-template.md")), true);
 
     const cfg = JSON.parse(readFileSync(join(target, "ske.config.json"), "utf8"));
-    assert.equal(cfg.domainProfile, "robotics");
+    assert.equal("domainProfile" in cfg, false);
+    assert.equal(cfg.gates.protectedBranchPolicy, "block");
     assert.equal(cfg.features.audit, true);
     assert.equal(cfg.features.e2e, true);
   } finally {
@@ -168,80 +171,62 @@ test("init --dry-run reports plan without writing files to disk", () => {
   }
 });
 
-test("init rejects invalid preset with exit code 1", () => {
+test("init rejects invalid tier with exit code 1", () => {
   const target = makeTempDir();
   try {
-    const res = runCli(["init", target, "--preset", "invalid-preset"]);
+    const res = runCli(["init", target, "--tier", "invalid-tier"]);
     assert.equal(res.status, 1);
-    assert.match(res.stderr, /Invalid preset/i);
+    assert.match(res.stderr, /Invalid tier/i);
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
 });
 
-test("init --profile hackathon/standard/robotics sets profile, files, and protectedBranchPolicy", () => {
-  const hackLocal = makeTempDir();
-  const hackTeam = makeTempDir();
+test("init --tier lite/standard/strict sets tier, files, and protectedBranchPolicy", () => {
+  const liteLocal = makeTempDir();
+  const liteTeam = makeTempDir();
   const std = makeTempDir();
-  const robo = makeTempDir();
+  const strict = makeTempDir();
   try {
-    const rHackLocal = runCli(["init", hackLocal, "--mode", "local", "--profile", "hackathon", "--json"], tmpdir());
-    assert.equal(rHackLocal.status, 0, rHackLocal.stderr || rHackLocal.stdout);
-    const jHackLocal = JSON.parse(rHackLocal.stdout);
-    assert.equal(jHackLocal.profile, "hackathon");
-    assert.equal(jHackLocal.mode, "local");
-    assert.equal(existsSync(join(hackLocal, "docs/project/task-packet.example.json")), false);
-    const cfgHackLocal = JSON.parse(readFileSync(join(hackLocal, "ske.config.json"), "utf8"));
-    assert.equal(cfgHackLocal.profile, "hackathon");
-    assert.equal(cfgHackLocal.features.audit, false);
-    assert.equal(cfgHackLocal.features.e2e, false);
-    assert.equal(cfgHackLocal.gates.protectedBranchPolicy, "warn");
+    const rLiteLocal = runCli(["init", liteLocal, "--mode", "local", "--tier", "lite", "--json"], tmpdir());
+    assert.equal(rLiteLocal.status, 0, rLiteLocal.stderr || rLiteLocal.stdout);
+    const jLiteLocal = JSON.parse(rLiteLocal.stdout);
+    assert.equal(jLiteLocal.tier, "lite");
+    assert.equal(jLiteLocal.mode, "local");
+    assert.equal(existsSync(join(liteLocal, "docs/project/task-packet.example.json")), false);
+    const cfgLiteLocal = JSON.parse(readFileSync(join(liteLocal, "ske.config.json"), "utf8"));
+    assert.equal(cfgLiteLocal.tier, "lite");
+    assert.equal(cfgLiteLocal.features.audit, false);
+    assert.equal(cfgLiteLocal.features.e2e, false);
+    assert.equal(cfgLiteLocal.gates.protectedBranchPolicy, "warn");
 
-    const rHackTeam = runCli(["init", hackTeam, "--mode", "team", "--profile", "hackathon", "--json"], tmpdir());
-    assert.equal(rHackTeam.status, 0, rHackTeam.stderr || rHackTeam.stdout);
-    const cfgHackTeam = JSON.parse(readFileSync(join(hackTeam, "ske.config.json"), "utf8"));
-    assert.equal(cfgHackTeam.mode, "team");
-    assert.equal(cfgHackTeam.profile, "hackathon");
+    const rLiteTeam = runCli(["init", liteTeam, "--mode", "team", "--tier", "lite", "--json"], tmpdir());
+    assert.equal(rLiteTeam.status, 0, rLiteTeam.stderr || rLiteTeam.stdout);
+    const cfgLiteTeam = JSON.parse(readFileSync(join(liteTeam, "ske.config.json"), "utf8"));
+    assert.equal(cfgLiteTeam.mode, "team");
+    assert.equal(cfgLiteTeam.tier, "lite");
+    assert.equal(cfgLiteTeam.gates.protectedBranchPolicy, "block");
 
-    const rStd = runCli(["init", std, "--profile", "standard", "--json"], tmpdir());
+    const rStd = runCli(["init", std, "--tier", "standard", "--json"], tmpdir());
     assert.equal(rStd.status, 0, rStd.stderr || rStd.stdout);
     assert.equal(existsSync(join(std, "docs/project/task-packet-template.md")), true);
     assert.equal(existsSync(join(std, "docs/project/task-packet.example.json")), true);
     const cfgStd = JSON.parse(readFileSync(join(std, "ske.config.json"), "utf8"));
-    assert.equal(cfgStd.profile, "standard");
+    assert.equal(cfgStd.tier, "standard");
     assert.equal(cfgStd.features.audit, true);
     assert.equal(cfgStd.features.e2e, true);
     assert.equal(cfgStd.gates.protectedBranchPolicy, "block");
 
-    const rRobo = runCli(["init", robo, "--profile", "robotics", "--json"], tmpdir());
-    assert.equal(rRobo.status, 0, rRobo.stderr || rRobo.stdout);
-    assert.equal(existsSync(join(robo, "docs/project/task-packet.example.json")), true);
-    const cfgRobo = JSON.parse(readFileSync(join(robo, "ske.config.json"), "utf8"));
-    assert.equal(cfgRobo.profile, "robotics");
-    assert.equal(cfgRobo.domainProfile, "robotics");
-    assert.equal(cfgRobo.gates.protectedBranchPolicy, "block");
+    const rStrict = runCli(["init", strict, "--tier", "strict", "--json"], tmpdir());
+    assert.equal(rStrict.status, 0, rStrict.stderr || rStrict.stdout);
+    assert.equal(existsSync(join(strict, "docs/project/task-packet.example.json")), true);
+    const cfgStrict = JSON.parse(readFileSync(join(strict, "ske.config.json"), "utf8"));
+    assert.equal(cfgStrict.tier, "strict");
+    assert.equal(cfgStrict.gates.protectedBranchPolicy, "block");
   } finally {
-    rmSync(hackLocal, { recursive: true, force: true });
-    rmSync(hackTeam, { recursive: true, force: true });
+    rmSync(liteLocal, { recursive: true, force: true });
+    rmSync(liteTeam, { recursive: true, force: true });
     rmSync(std, { recursive: true, force: true });
-    rmSync(robo, { recursive: true, force: true });
-  }
-});
-
-test("init --preset emits deprecation hint and fails fast (exit 2) when conflicting with --profile", () => {
-  const target = makeTempDir();
-  try {
-    const aliasRes = runCli(["init", target, "--preset", "minimal", "--json"], tmpdir());
-    assert.equal(aliasRes.status, 0, aliasRes.stderr || aliasRes.stdout);
-    assert.match(aliasRes.stderr, /DEPRECATION: --preset/);
-    const json = JSON.parse(aliasRes.stdout);
-    assert.equal(json.profile, "hackathon");
-    assert.equal(json.preset, "minimal");
-
-    const conflictRes = runCli(["init", target, "--profile", "robotics", "--preset", "minimal"], tmpdir());
-    assert.equal(conflictRes.status, 2);
-    assert.match(conflictRes.stderr, /Conflicting options/i);
-  } finally {
-    rmSync(target, { recursive: true, force: true });
+    rmSync(strict, { recursive: true, force: true });
   }
 });

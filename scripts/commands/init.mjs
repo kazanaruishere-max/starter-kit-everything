@@ -3,20 +3,15 @@
 
 import { resolve } from "node:path";
 import { formatCiReport, generateCiWorkflows, VALID_CD_TARGETS } from "../ci-templates.mjs";
-import { formatInitReport, initProject, resolveProfileAndPreset } from "../init.mjs";
-import { parseProfileIds, VALID_TIERS } from "../tier-config.mjs";
+import { formatInitReport, initProject } from "../init.mjs";
+import { resolveTier, VALID_TIERS } from "../tier-config.mjs";
 
 export function parseInitArgs(args) {
-  let tier = null;
+  let tier = "standard";
   let tierProvided = false;
   let tierError = null;
-  let profile = null;
-  let profileValues = [];
-  let profileProvided = false;
-  let profileError = null;
-  let preset = null;
-  let presetProvided = false;
-  let presetError = null;
+  let legacyProfile = null;
+  let legacyPreset = null;
   let mode = "local";
   let modeError = null;
   let withCi = false;
@@ -66,37 +61,30 @@ export function parseInitArgs(args) {
       tier = a.slice("--tier=".length);
       consumed.add(i);
     } else if (a === "--profile") {
-      profileProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        profileError = "Missing value for --profile.";
+        tierError = "Missing value for deprecated --profile (use --tier).";
         consumed.add(i);
       } else {
-        profile = args[i + 1];
-        profileValues.push(args[i + 1]);
+        legacyProfile = args[i + 1];
         consumed.add(i);
         consumed.add(i + 1);
         i += 1;
       }
     } else if (a.startsWith("--profile=")) {
-      profileProvided = true;
-      const val = a.slice("--profile=".length);
-      profile = val;
-      profileValues.push(val);
+      legacyProfile = a.slice("--profile=".length);
       consumed.add(i);
     } else if (a === "--preset") {
-      presetProvided = true;
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
-        presetError = "Missing value for --preset. Valid presets: minimal, standard, robotics.";
+        tierError = "Missing value for deprecated --preset (use --tier).";
         consumed.add(i);
       } else {
-        preset = args[i + 1];
+        legacyPreset = args[i + 1];
         consumed.add(i);
         consumed.add(i + 1);
         i += 1;
       }
     } else if (a.startsWith("--preset=")) {
-      presetProvided = true;
-      preset = a.slice("--preset=".length);
+      legacyPreset = a.slice("--preset=".length);
       consumed.add(i);
     } else if (a === "--mode") {
       if (i + 1 >= args.length || args[i + 1].startsWith("-")) {
@@ -114,19 +102,24 @@ export function parseInitArgs(args) {
     }
   }
 
+  if (!tierProvided && (legacyProfile !== null || legacyPreset !== null)) {
+    const mapped = resolveTier({
+      ...(legacyProfile !== null ? { profile: legacyProfile } : {}),
+      ...(legacyPreset !== null ? { preset: legacyPreset } : {}),
+    });
+    if (mapped.ok) {
+      tier = mapped.tier;
+    }
+  }
+
   const positional = args.find((a, i) => !consumed.has(i) && !a.startsWith("-"));
   return {
     targetDir: positional ? resolve(positional) : process.cwd(),
     tier,
     tierProvided,
     tierError,
-    profile,
-    profileValues,
-    profileProvided,
-    profileError,
-    preset,
-    presetProvided,
-    presetError,
+    legacyProfile,
+    legacyPreset,
     mode,
     modeError,
     withCi,
@@ -142,7 +135,7 @@ export function parseInitArgs(args) {
 
 export function runInit(args) {
   const parsed = parseInitArgs(args);
-  let argErr = parsed.tierError || parsed.profileError || parsed.presetError || parsed.modeError || parsed.cdError;
+  let argErr = parsed.tierError || parsed.modeError || parsed.cdError;
   let isUsageError = Boolean(parsed.cdError || parsed.tierError);
   if (!argErr && parsed.cdProvided && !parsed.withCi) {
     argErr = "--cd requires --with-ci.";
@@ -157,8 +150,7 @@ export function runInit(args) {
       console.log(JSON.stringify({
         ok: false,
         error: argErr,
-        profile: parsed.profile ?? "standard",
-        preset: parsed.preset ?? "standard",
+        tier: parsed.tier,
         mode: parsed.mode,
         targetDir: parsed.targetDir,
         dryRun: parsed.dryRun,
@@ -173,18 +165,8 @@ export function runInit(args) {
     return isUsageError ? 2 : 1;
   }
 
-  if (parsed.presetProvided && !parsed.tierProvided) {
-    const mapped = resolveProfileAndPreset({ preset: parsed.preset });
-    const hint = mapped.ok ? ` (use --profile ${mapped.profile})` : "";
-    console.error(`DEPRECATION: --preset is a deprecated alias for --profile${hint}.`);
-  }
-
-  const parsedProfiles = parsed.profileProvided ? parseProfileIds(parsed.profileValues) : null;
   const result = initProject(parsed.targetDir, {
-    tier: parsed.tierProvided ? parsed.tier : null,
-    profiles: parsed.tierProvided ? (parsedProfiles ?? []) : null,
-    profile: !parsed.tierProvided && parsed.profileProvided ? parsed.profile : null,
-    preset: parsed.presetProvided ? parsed.preset : null,
+    tier: parsed.tier,
     mode: parsed.mode,
     dryRun: parsed.dryRun,
     force: parsed.force,
@@ -221,5 +203,5 @@ export function runInit(args) {
       console.log(formatCiReport(ciResult));
     }
   }
-  return result.ok ? 0 : result.conflict ? 2 : 1;
+  return result.ok ? 0 : 1;
 }

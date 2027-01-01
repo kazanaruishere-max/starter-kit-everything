@@ -1,9 +1,9 @@
 {
   "$schema": "./docs/schemas/ske.config.schema.json",
   "version": 1,
-  "profile": "mvp",
+  "tier": "standard",
+  "mode": "local",
   "steered": false,
-  "preset": "unset",
   "language": {
     "canonical": "en",
     "operator": "auto"
@@ -25,8 +25,15 @@
   "commands": {
     "test": null,
     "lint": null,
-    "typecheck": null
+    "typecheck": null,
+    "build": null,
+    "verify": null
   },
+  "customRiskPaths": {
+    "tierC": [],
+    "tierD": []
+  },
+  "customGates": [],
   "mcp": {
     "pinned": "@upstash/context7-mcp@4.9.15"
   },
@@ -34,6 +41,7 @@
     "sourceRef": "upstream/main",
     "operatorOwned": [
       "ske.config.json",
+      "AGENTS.local.md",
       "VERIFY.md",
       "opencode.json",
       ".claude/*",

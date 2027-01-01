@@ -3,9 +3,7 @@
 
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { loadProjectProfileCatalog } from "../extensions.mjs";
-import { checkSafePathInRoot, SKE_PACKAGE_ROOT, toPosix } from "../fs-safe.mjs";
-import { getRoboticsNativeTools, isRoboticsDomain, ROBOTICS_DOMAIN_PROFILE } from "./robotics.mjs";
+import { checkSafePathInRoot, toPosix } from "../fs-safe.mjs";
 import { SKIP_DIRS } from "./files.mjs";
 import { readSnapshot, scanProject } from "./store.mjs";
 
@@ -324,63 +322,6 @@ function scanManifestSignals(absRoot, knownFiles = []) {
   return { aiLlmAdvisory, allDeps };
 }
 
-function loadValidProjectProfileIds() {
-  const catalog = loadProjectProfileCatalog(SKE_PACKAGE_ROOT);
-  if (!catalog.ok) return new Set();
-  return new Set(catalog.profiles.map((p) => p.id).filter((id) => typeof id === "string" && id.trim()));
-}
-
-function buildSuggestedProfiles(summary, allDeps, validProfileIds, aiLlmAdvisory = null) {
-  if (validProfileIds.size === 0) return [];
-  const suggestions = new Map();
-  const add = (id, reason) => {
-    if (validProfileIds.has(id) && !suggestions.has(id)) {
-      suggestions.set(id, { id, reason });
-    }
-  };
-
-  const runtimeEcosystems = new Set();
-  for (const lang of summary.stack.languages) {
-    const eco = RUNTIME_ECOSYSTEM_BY_LANG[lang.name];
-    if (eco) runtimeEcosystems.add(eco);
-  }
-  for (const m of summary.manifests) {
-    const eco = RUNTIME_ECOSYSTEM_BY_LANG[m.ecosystem];
-    if (eco) runtimeEcosystems.add(eco);
-  }
-  if (runtimeEcosystems.size >= 2) {
-    const list = [...runtimeEcosystems].sort(compareStrings).join(", ");
-    add("high-assurance-polyglot", `Multiple runtime ecosystems detected (${list}).`);
-  }
-
-  const combinedTokens = new Set([
-    ...summary.stack.frameworks.map((f) => f.toLowerCase()),
-    ...allDeps,
-  ]);
-  const hasAny = (set) => [...set].some((token) => combinedTokens.has(token));
-
-  if (hasAny(WEB_SIGNALS)) {
-    add("web-app", "Web frontend framework/tooling detected in manifests.");
-  }
-  if (hasAny(MOBILE_SIGNALS)) {
-    add("mobile-app", "Mobile framework dependency detected in manifests.");
-  }
-  if (hasAny(BACKEND_API_SIGNALS)) {
-    add("backend-api", "Backend API framework dependency detected in manifests.");
-  }
-  if (hasAny(SAAS_DATA_SIGNALS)) {
-    add("saas-data-backend", "ORM, billing, auth, or SaaS backend dependency detected in manifests.");
-  }
-  if (combinedTokens.has("better-auth")) {
-    add("auth-better-auth", "`better-auth` dependency detected in manifests.");
-  }
-  if (aiLlmAdvisory?.detected) {
-    add("ai-agent-app", `AI/LLM/MCP/ML signal(s) detected (${aiLlmAdvisory.signals.join(", ")}).`);
-  }
-
-  return [...suggestions.values()].sort((a, b) => compareStrings(a.id, b.id));
-}
-
 function detectCiWorkflows(root) {
   const wfDir = join(root, ".github", "workflows");
   if (!existsSync(wfDir)) return [];
@@ -394,7 +335,7 @@ function detectCiWorkflows(root) {
   }
 }
 
-function buildRecommendations(checks, summary, robotics, aiLlmAdvisory) {
+function buildRecommendations(checks, summary, aiLlmAdvisory) {
   const recs = [];
   if (!checks.agentsMd) {
     recs.push("Add AGENTS.md with concise repo conventions, mandatory reading order, and verification rules.");
@@ -408,10 +349,10 @@ function buildRecommendations(checks, summary, robotics, aiLlmAdvisory) {
   if (!checks.ciWorkflow) {
     recs.push("Add a CI workflow under .github/workflows/ to run verification commands on every PR.");
   }
-  if (summary.testRunners.length === 0 && !robotics.active) {
+  if (summary.testRunners.length === 0) {
     recs.push("No test runner detected from manifests; document or configure a deterministic test command.");
   }
-  if (summary.manifests.length === 0 && !robotics.active) {
+  if (summary.manifests.length === 0) {
     recs.push("No supported manifest detected (package.json, pyproject.toml, requirements.txt, uv.lock, poetry.lock, Cargo.toml, go.mod, CMakeLists.txt); confirm repository root.");
   }
   if (aiLlmAdvisory?.detected) {
@@ -431,21 +372,13 @@ function buildRecommendations(checks, summary, robotics, aiLlmAdvisory) {
       );
     }
   }
-  if (robotics.active) {
-    const hasPython = summary.stack.languages.some((l) => l.name === "python")
-      || summary.manifests.some((m) => m.ecosystem === "python");
-    const tools = getRoboticsNativeTools({ hasPython });
-    recs.push(
-      `Robotics/ROS 2 domain detected: verify with ${tools.map((t) => `\`${t.command}\``).join(", ")}.`,
-    );
-  }
   if (recs.length === 0) {
     recs.push("Baseline governance files and manifests are present. Run `node scripts/ske.mjs impact` before changes and use task packets with `ske guard`.");
   }
   return recs;
 }
 
-export function adoptProject(root, { domainProfile = null, persist = false } = {}) {
+export function adoptProject(root, { persist = false } = {}) {
   const absRoot = resolve(root);
   const shouldPersist = Boolean(persist);
   const scanResult = scanProject(absRoot, { persist: shouldPersist });
@@ -453,7 +386,6 @@ export function adoptProject(root, { domainProfile = null, persist = false } = {
   const facts = snapshot?.facts ?? [];
   const project = scanResult.project;
   const knownFiles = Object.keys(snapshot?.index?.files ?? {}).filter((rel) => !isSkippedRelPath(rel));
-  const robotics = isRoboticsDomain(absRoot, { files: knownFiles, domainProfile });
 
   const languages = Object.entries(project.languages ?? {})
     .sort(([a], [b]) => compareStrings(a, b))
@@ -534,23 +466,7 @@ export function adoptProject(root, { domainProfile = null, persist = false } = {
     entryPoints,
   };
 
-  const validProfileIds = loadValidProjectProfileIds();
-  const suggestedProfiles = buildSuggestedProfiles(summary, allDeps, validProfileIds, aiLlmAdvisory);
-  const recommendations = buildRecommendations(checks, summary, robotics, aiLlmAdvisory);
-
-  const hasPython = languages.some((l) => l.name === "python")
-    || manifests.some((m) => m.ecosystem === "python");
-  const roboticsMeta = robotics.active
-    ? {
-        domainProfile: ROBOTICS_DOMAIN_PROFILE,
-        robotics: {
-          active: true,
-          reason: robotics.reason,
-          indicators: robotics.indicators,
-          recommendedTools: getRoboticsNativeTools({ hasPython }),
-        },
-      }
-    : {};
+  const recommendations = buildRecommendations(checks, summary, aiLlmAdvisory);
 
   const aiMeta = aiLlmAdvisory ? { aiLlmAdvisory } : {};
 
@@ -563,10 +479,8 @@ export function adoptProject(root, { domainProfile = null, persist = false } = {
     readiness: { status, passed: passedChecks, total: totalChecks },
     summary,
     checks,
-    suggestedProfiles,
     recommendations,
     ...aiMeta,
-    ...roboticsMeta,
   };
 }
 
@@ -618,24 +532,6 @@ export function formatAdoptReport(result) {
     }
     for (const note of result.aiLlmAdvisory.notes) {
       lines.push(`  - ${note}`);
-    }
-  }
-
-  if (Array.isArray(result.suggestedProfiles) && result.suggestedProfiles.length > 0) {
-    lines.push("Suggested project profiles:");
-    for (const sp of result.suggestedProfiles) {
-      lines.push(`  - ${sp.id}: ${sp.reason}`);
-    }
-  }
-
-  if (result.robotics?.active) {
-    lines.push("Domain pack: robotics (ROS 2)");
-    if (result.robotics.indicators.length > 0) {
-      lines.push(`  - indicators: ${result.robotics.indicators.join(", ")}`);
-    }
-    lines.push("  - native tools:");
-    for (const tool of result.robotics.recommendedTools) {
-      lines.push(`    - ${tool.tool}: ${tool.command} — ${tool.reason}`);
     }
   }
 

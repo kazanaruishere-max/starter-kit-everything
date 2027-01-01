@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { checkSafePathInRoot, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
-import { resolveTierAndProfiles } from "./tier-config.mjs";
+import { resolveTier } from "./tier-config.mjs";
 
 export const DOC_TEMPLATE_DIR = "templates/project-docs";
 
@@ -16,7 +16,7 @@ export const CORE_DOCS = [
     kind: "core",
     path: "README.md",
     template: `${DOC_TEMPLATE_DIR}/README.md`,
-    requiredProfiles: ["hackathon", "standard", "robotics", "mvp", "production"],
+    requiredProfiles: ["lite", "standard", "strict"],
     requiresMermaid: false,
     description: "Project overview, key features, real install/run/test commands, and structure",
   },
@@ -25,7 +25,7 @@ export const CORE_DOCS = [
     kind: "core",
     path: "docs/PRD.md",
     template: `${DOC_TEMPLATE_DIR}/PRD.md`,
-    requiredProfiles: ["hackathon", "standard", "robotics", "mvp", "production"],
+    requiredProfiles: ["lite", "standard", "strict"],
     requiresMermaid: false,
     description: "Product requirements, user problem, features with acceptance criteria, scope/non-goals",
   },
@@ -34,7 +34,7 @@ export const CORE_DOCS = [
     kind: "core",
     path: "docs/ARCHITECTURE.md",
     template: `${DOC_TEMPLATE_DIR}/ARCHITECTURE.md`,
-    requiredProfiles: ["standard", "robotics", "production"],
+    requiredProfiles: ["standard", "strict"],
     requiresMermaid: true,
     description: "Real tech stack, module structure, data flow, factual Mermaid diagram, and ADR links",
   },
@@ -43,7 +43,7 @@ export const CORE_DOCS = [
     kind: "core",
     path: "docs/SECURITY.md",
     template: `${DOC_TEMPLATE_DIR}/SECURITY.md`,
-    requiredProfiles: ["standard", "robotics", "production"],
+    requiredProfiles: ["standard", "strict"],
     requiresMermaid: false,
     description: "Stack-specific security/privacy policy, secrets handling, and dependency risks",
   },
@@ -116,11 +116,11 @@ function readConfigProfile(root) {
   if (!existsSync(cfgPath)) return { tier: "standard", profile: "standard", steered: false, mode: null };
   try {
     const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-    const resolved = resolveTierAndProfiles(cfg);
+    const resolved = resolveTier(cfg);
     if (resolved.ok) {
       return {
         tier: resolved.tier,
-        profile: resolved.tier === "lite" ? "hackathon" : resolved.legacyProfile,
+        profile: resolved.tier,
         steered: cfg?.steered === true,
         mode: typeof cfg?.mode === "string" ? cfg.mode : null,
       };
@@ -131,9 +131,9 @@ function readConfigProfile(root) {
   }
 }
 
-function isRequiredForProfile(docDef, profile) {
+function isRequiredForProfile(docDef, tier) {
   if (docDef.kind !== "core") return false;
-  if (profile === "hackathon") {
+  if (tier === "lite" || tier === "hackathon") {
     return docDef.key === "readme" || docDef.key === "prd";
   }
   return true;

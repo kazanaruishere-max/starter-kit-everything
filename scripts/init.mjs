@@ -12,6 +12,7 @@ import {
   ADR_STACK_TEMPLATE_REL,
   BASE_PROJECT_FILES,
   computeExcludeEntries,
+  DEFAULT_OPERATOR_OWNED,
   DIAGRAM_TEMPLATE_REL,
   getFileOwnership,
   getRequiredProjectFiles,
@@ -20,22 +21,16 @@ import {
   sha256Content,
   TASK_PACKET_EXAMPLE_REL,
   VALID_MODES,
-  VALID_PRESETS,
-  VALID_PROFILES,
+  VALID_TIERS,
   writeFileAtomic,
 } from "./io-utils.mjs";
-import {
-  hasRoboticsProfile,
-  resolveTierAndProfiles,
-  TIER_TO_LEGACY_PRESET,
-  TIER_TO_LEGACY_PROFILE,
-  VALID_TIERS,
-} from "./tier-config.mjs";
+import { resolveTier } from "./tier-config.mjs";
 
 export {
   ADR_STACK_TEMPLATE_REL,
   BASE_PROJECT_FILES,
   computeExcludeEntries,
+  DEFAULT_OPERATOR_OWNED,
   DIAGRAM_TEMPLATE_REL,
   getFileOwnership,
   getRequiredProjectFiles,
@@ -45,63 +40,9 @@ export {
   SKE_PACKAGE_ROOT,
   TASK_PACKET_EXAMPLE_REL,
   VALID_MODES,
-  VALID_PRESETS,
-  VALID_PROFILES,
   VALID_TIERS,
   writeFileAtomic,
 };
-
-const PRESET_TO_PROFILE = Object.freeze({
-  minimal: "hackathon",
-  standard: "standard",
-  robotics: "robotics",
-});
-
-const PROFILE_TO_PRESET = Object.freeze({
-  hackathon: "minimal",
-  standard: "standard",
-  robotics: "robotics",
-});
-
-export function resolveProfileAndPreset({ profile = null, preset = null } = {}) {
-  const hasProfile = profile !== null && profile !== undefined;
-  const hasPreset = preset !== null && preset !== undefined;
-
-  if (hasProfile && !VALID_PROFILES.includes(profile)) {
-    return {
-      ok: false,
-      conflict: false,
-      error: `Invalid profile '${profile}'. Valid profiles: ${VALID_PROFILES.join(", ")}.`,
-    };
-  }
-  if (hasPreset && !VALID_PRESETS.includes(preset)) {
-    return {
-      ok: false,
-      conflict: false,
-      error: `Invalid preset '${preset}'. Valid presets: ${VALID_PRESETS.join(", ")}.`,
-    };
-  }
-
-  if (hasProfile && hasPreset) {
-    const mappedProfile = PRESET_TO_PROFILE[preset];
-    if (mappedProfile !== profile) {
-      return {
-        ok: false,
-        conflict: true,
-        error: `Conflicting options: --profile '${profile}' conflicts with --preset '${preset}' (which maps to profile '${mappedProfile}'). Pass only --profile.`,
-      };
-    }
-    return { ok: true, profile, preset };
-  }
-
-  if (hasProfile) {
-    return { ok: true, profile, preset: PROFILE_TO_PRESET[profile] };
-  }
-  if (hasPreset) {
-    return { ok: true, profile: PRESET_TO_PROFILE[preset], preset };
-  }
-  return { ok: true, profile: "standard", preset: "standard" };
-}
 
 export const TEAM_RUNTIME_ENTRIES = Object.freeze([
   ".ske/",
@@ -126,8 +67,7 @@ function isSkeGeneratedGovernanceFile(rel, destPath, existingManifest) {
   }
 }
 
-function buildStarterState(preset, profile = "standard", tier = null, profiles = []) {
-  const resolvedTier = tier ?? resolveTierAndProfiles({ profile, preset }).tier ?? "standard";
+function buildStarterState(tier = "standard") {
   const lines = [
     "# SKE State",
     "",
@@ -136,14 +76,7 @@ function buildStarterState(preset, profile = "standard", tier = null, profiles =
     "- Updated: TBD",
     "- Project: TBD",
     "- Phase: Discovery",
-    `- Tier: ${resolvedTier}`,
-    `- Profile: ${profile}`,
-    `- Preset: ${preset}`,
-  ];
-  if (profiles.length > 0) {
-    lines.push(`- Profiles: ${profiles.join(", ")}`);
-  }
-  lines.push(
+    `- Tier: ${tier}`,
     "- Mode: active (`steered: false`) / `active_task: null`",
     "- Active task: none",
     "- Task packet: none",
@@ -163,32 +96,19 @@ function buildStarterState(preset, profile = "standard", tier = null, profiles =
     "## Open Questions",
     "- See `.handoff/DISCOVERY.md`.",
     "",
-  );
+  ];
   return lines.join("\n");
 }
 
-function buildStarterConfig(preset, mode = "local", profile = "standard", tier = null, profiles = null) {
-  const resolved = resolveTierAndProfiles({
-    ...(tier !== null ? { tier } : {}),
-    ...(profiles !== null ? { profiles } : {}),
-    profile,
-    preset,
-  });
-  const finalTier = resolved.ok ? resolved.tier : "standard";
-  const finalProfiles = resolved.ok ? resolved.profiles : [];
-  const isStandardOrAbove = finalTier === "standard" || finalTier === "strict";
-  const isRobotics = hasRoboticsProfile(finalProfiles) || profile === "robotics";
-  const warnAllowed = finalTier === "lite" && mode === "local";
+function buildStarterConfig(tier = "standard", mode = "local") {
+  const isStandardOrAbove = tier === "standard" || tier === "strict";
+  const warnAllowed = tier === "lite" && mode === "local";
   return `${JSON.stringify(
     {
       version: 1,
+      tier,
       mode,
-      tier: finalTier,
-      profiles: finalProfiles,
-      profile,
       steered: false,
-      preset,
-      domainProfile: isRobotics ? "robotics" : "default",
       features: {
         guard: true,
         secretScan: true,
@@ -215,9 +135,21 @@ function buildStarterConfig(preset, mode = "local", profile = "standard", tier =
         ciRequiredInProduction: isStandardOrAbove,
         protectedBranchPolicy: warnAllowed ? "warn" : "block",
       },
+      commands: {
+        test: null,
+        lint: null,
+        typecheck: null,
+        build: null,
+        verify: null,
+      },
+      customRiskPaths: {
+        tierC: [],
+        tierD: [],
+      },
+      customGates: [],
       upgrade: {
         sourceRef: "upstream/main",
-        operatorOwned: [...OPERATOR_OWNED_STARTER_FILES],
+        operatorOwned: [...DEFAULT_OPERATOR_OWNED],
       },
     },
     null,
@@ -225,7 +157,7 @@ function buildStarterConfig(preset, mode = "local", profile = "standard", tier =
   )}\n`;
 }
 
-function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard", tier = null, profiles = []) {
+function buildFilePlan(skeRoot, mode = "local", tier = "standard") {
   const readTemplate = (rel) => {
     const full = join(skeRoot, rel);
     if (!existsSync(full)) {
@@ -237,19 +169,18 @@ function buildFilePlan(preset, skeRoot, mode = "local", profile = "standard", ti
   const instr = loadCoreInstructions(skeRoot);
   const agentsContent = renderTarget("agents-core", instr, { adapterId: "agents-core" });
   const geminiContent = renderTarget("gemini-pointer", instr, { adapterId: "gemini-antigravity" });
-  const resolvedTier = tier ?? (resolveTierAndProfiles({ profile, preset }).tier ?? "standard");
 
   const plan = [
     { rel: "AGENTS.md", content: agentsContent, templateRel: "AGENTS.md" },
     { rel: "GEMINI.md", content: geminiContent, templateRel: "GEMINI.md" },
     { rel: "VERIFY.md", content: readTemplate("VERIFY.md"), templateRel: "VERIFY.md" },
-    { rel: ".handoff/STATE.md", content: buildStarterState(preset, profile, resolvedTier, profiles), templateRel: null },
+    { rel: ".handoff/STATE.md", content: buildStarterState(tier), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
-    { rel: "ske.config.json", content: buildStarterConfig(preset, mode, profile, resolvedTier, profiles), templateRel: null },
+    { rel: "ske.config.json", content: buildStarterConfig(tier, mode), templateRel: null },
     { rel: ADR_STACK_TEMPLATE_REL, content: readTemplate(ADR_STACK_TEMPLATE_REL), templateRel: ADR_STACK_TEMPLATE_REL },
   ];
 
-  if (resolvedTier === "standard" || resolvedTier === "strict" || profile === "standard" || profile === "robotics") {
+  if (tier === "standard" || tier === "strict") {
     plan.push({
       rel: "docs/project/task-packet-template.md",
       content: readTemplate("docs/project/task-packet-template.md"),
@@ -302,28 +233,19 @@ function detectBaseCommitHint(targetDir, mode = "local") {
 }
 
 export function initProject(targetDir = process.cwd(), options = {}) {
-  const hasTierOption = options.tier !== null && options.tier !== undefined;
-  const resolvedProfilePreset = hasTierOption
-    ? { ok: true, profile: null, preset: null }
-    : resolveProfileAndPreset({
-      profile: options.profile ?? null,
-      preset: options.preset ?? null,
-    });
+  const tierInput = options.tier ?? "standard";
   const mode = options.mode ?? "local";
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
   const cleanExclude = Boolean(options.cleanExclude);
   const skeRoot = options.skeRoot ? resolve(options.skeRoot) : SKE_PACKAGE_ROOT;
   const rawTarget = String(targetDir ?? "");
-  const fallbackProfile = options.profile ?? "standard";
-  const fallbackPreset = options.preset ?? "standard";
-  const fallbackTier = hasTierOption ? options.tier : null;
+
   if (!rawTarget.trim() || rawTarget.includes("\0")) {
     return {
       ok: false,
       error: "Invalid target directory path: must be a non-empty path without NUL characters.",
-      profile: fallbackProfile,
-      preset: fallbackPreset,
+      tier: tierInput,
       mode,
       targetDir: rawTarget,
       dryRun,
@@ -341,8 +263,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: cleanRes.error,
-        profile: fallbackProfile,
-        preset: fallbackPreset,
+        tier: tierInput,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -355,8 +276,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
     return {
       ok: true,
-      profile: fallbackProfile,
-      preset: fallbackPreset,
+      tier: tierInput,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -371,13 +291,12 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     };
   }
 
-  if (!resolvedProfilePreset.ok) {
+  const resolvedTier = resolveTier({ tier: tierInput });
+  if (!resolvedTier.ok) {
     return {
       ok: false,
-      conflict: resolvedProfilePreset.conflict,
-      error: resolvedProfilePreset.error,
-      profile: fallbackProfile,
-      preset: fallbackPreset,
+      error: resolvedTier.error,
+      tier: tierInput,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -387,51 +306,13 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       warnings: [],
     };
   }
-
-  let profile;
-  let preset;
-  let tier;
-  let profiles = [];
-  if (hasTierOption) {
-    const resolvedTier = resolveTierAndProfiles({
-      tier: options.tier,
-      ...(options.profiles !== undefined && options.profiles !== null ? { profiles: options.profiles } : {}),
-    });
-    if (!resolvedTier.ok) {
-      return {
-        ok: false,
-        conflict: false,
-        error: resolvedTier.error,
-        tier: fallbackTier,
-        profile: fallbackProfile,
-        preset: fallbackPreset,
-        mode,
-        targetDir: resolvedTarget,
-        dryRun,
-        created: [],
-        skipped: [],
-        overwritten: [],
-        warnings: [],
-      };
-    }
-    tier = resolvedTier.tier;
-    profiles = resolvedTier.profiles;
-    profile = TIER_TO_LEGACY_PROFILE[tier];
-    preset = hasRoboticsProfile(profiles) ? "robotics" : TIER_TO_LEGACY_PRESET[tier];
-  } else {
-    profile = resolvedProfilePreset.profile;
-    preset = resolvedProfilePreset.preset;
-    const mapped = resolveTierAndProfiles({ profile, preset });
-    tier = mapped.ok ? mapped.tier : "standard";
-    profiles = mapped.ok ? mapped.profiles : [];
-  }
+  const tier = resolvedTier.tier;
 
   if (!VALID_MODES.includes(mode)) {
     return {
       ok: false,
       error: `Invalid mode '${mode}'. Valid modes: ${VALID_MODES.join(", ")}.`,
-      profile,
-      preset,
+      tier,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -446,8 +327,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     return {
       ok: false,
       error: `Refusing to initialize into '${resolvedTarget}': target must not be the SKE package root or a filesystem root.`,
-      profile,
-      preset,
+      tier,
       mode,
       targetDir: resolvedTarget,
       dryRun,
@@ -464,8 +344,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
         return {
           ok: false,
           error: `Target path '${resolvedTarget}' exists and is not a directory. Pass a directory path instead.`,
-          profile,
-          preset,
+          tier,
           mode,
           targetDir: resolvedTarget,
           dryRun,
@@ -479,8 +358,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: `Cannot access target directory '${resolvedTarget}': ${err.message}.`,
-        profile,
-        preset,
+        tier,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -492,7 +370,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
   }
 
-  const plan = buildFilePlan(preset, skeRoot, mode, profile, tier, profiles);
+  const plan = buildFilePlan(skeRoot, mode, tier);
   const existingManifest = readExistingManifest(resolvedTarget);
   const created = [];
   const skipped = [];
@@ -510,7 +388,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: `Refusing to write '${rel}': path resolves via symlink outside target '${resolvedTarget}'.`,
-        preset,
+        tier,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -561,7 +439,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
         return {
           ok: false,
           error: `Failed to write '${rel}' in '${resolvedTarget}': ${err.message}.`,
-          preset,
+          tier,
           mode,
           targetDir: resolvedTarget,
           dryRun,
@@ -599,13 +477,13 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   let gitignoreResult = null;
   if (mode === "local") {
     const includeClaudeMd = created.includes("CLAUDE.md") || overwritten.includes("CLAUDE.md") || existsSync(join(resolvedTarget, "CLAUDE.md"));
-    const excludeEntries = computeExcludeEntries(preset, { includeClaudeMd });
+    const excludeEntries = computeExcludeEntries(tier, { includeClaudeMd });
     excludeResult = writeManagedExclude(resolvedTarget, excludeEntries, { dryRun });
     if (!excludeResult.ok) {
       return {
         ok: false,
         error: excludeResult.error,
-        preset,
+        tier,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -622,7 +500,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       return {
         ok: false,
         error: gitignoreResult.error,
-        preset,
+        tier,
         mode,
         targetDir: resolvedTarget,
         dryRun,
@@ -632,7 +510,6 @@ export function initProject(targetDir = process.cwd(), options = {}) {
         warnings,
       };
     }
-    // Switching from local -> team with --force cleans any leftover SKE-MANAGED block safely.
     if (force) {
       const cleanup = removeManagedExcludeBlock(resolvedTarget, { dryRun });
       if (!cleanup.ok) {
@@ -649,9 +526,6 @@ export function initProject(targetDir = process.cwd(), options = {}) {
       skeVersion: readPackageVersion(skeRoot),
       mode,
       tier,
-      profiles,
-      profile,
-      preset,
       generatedAt: new Date().toISOString(),
       files: manifestFiles,
     };
@@ -666,9 +540,6 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   return {
     ok: true,
     tier,
-    profiles,
-    profile,
-    preset,
     mode,
     targetDir: resolvedTarget,
     dryRun,
@@ -697,10 +568,8 @@ export function formatInitReport(result) {
       `  pending removed: ${result.pendingRemoved ? "yes" : "no"}`,
     ].join("\n");
   }
-  const tierPart = result.tier ? ` tier=${result.tier}` : "";
-  const profilesPart = result.profiles?.length ? ` profiles=${result.profiles.join(",")}` : "";
   const lines = [
-    `init${modeLabel}: mode=${result.mode}${tierPart}${profilesPart} profile=${result.profile ?? result.preset} preset=${result.preset} target=${result.targetDir}`,
+    `init${modeLabel}: mode=${result.mode} tier=${result.tier} target=${result.targetDir}`,
     `  created: ${result.created.length ? result.created.join(", ") : "(none)"}`,
     `  overwritten: ${result.overwritten.length ? result.overwritten.join(", ") : "(none)"}`,
     `  skipped: ${result.skipped.length ? result.skipped.join(", ") : "(none)"}`,

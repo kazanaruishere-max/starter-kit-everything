@@ -31,7 +31,7 @@ Living state file for agentic orchestration. `active_task: null` means the repos
 
 ## 2. Steer Fields
 - Declared settings live in `ske.config.json` (SSOT, ADR-003): `profile`, `steered`, `preset`, language, budgets, gates. This file is runtime state and keeps a read-only mirror of `steered`/`preset`; on conflict the config wins and `ske-check` fails.
-- `preset`: one id from `docs/presets/README.md` (`generic`, `fullstack-web`, `frontend-web`, `backend-api`, `mobile`, `desktop`, `data-ml-ai`, `cli-library`, `automation-devops`, `game-interactive`, `systems-embedded`, `custom`).
+- `tier`: canonical workflow rigor (`lite`, `standard`, `strict`). Legacy `preset` values were removed in `v0.5.0`.
 - `canonical_language: en` and `operator_language` (`auto` = mirror) live in `ske.config.json` `language`.
 - `base_commit`: `null` in template/unsteered state. When authorizing a task, set it to a **real commit SHA** (`git rev-parse HEAD`); never the literal `"HEAD"`.
 
@@ -40,7 +40,7 @@ Living state file for agentic orchestration. `active_task: null` means the repos
 - `docs/project/agent-contract.md` -> hard constraints, traceability, and output envelope
 - `docs/project/architecture.md` -> system boundaries and module map (filled by `/steer` + `/plan`)
 - `docs/project/AUTONOMOUS_BUILDER.md` -> builder execution protocol
-- `docs/presets/README.md` -> preset router (read only while steering)
+- `AGENTS.local.md` -> optional operator-owned project rules overlay
 - `docs/harnesses.md` -> per-harness entry files and capability matrix
 - `.handoff/tasks/TASK-INDEX.md` -> index of all task packets
 - `.handoff/plans/PLAN-REGISTER.md` -> architectural plans and decisions

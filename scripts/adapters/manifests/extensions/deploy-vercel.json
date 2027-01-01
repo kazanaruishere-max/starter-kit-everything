@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "id": "deploy-vercel",
-  "version": "1.0.0",
-  "type": "project-profile",
-  "requires": [],
-  "conflictsWith": []
-}

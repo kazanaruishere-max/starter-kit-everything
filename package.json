@@ -13,7 +13,6 @@
     "hooks/pre-commit",
     "templates/",
     "docs/registry/skill-packs.json",
-    "docs/registry/project-profiles.json",
     "docs/project/adr-stack-template.md",
     "docs/project/diagram-template.md",
     "docs/project/token-log-template.md",

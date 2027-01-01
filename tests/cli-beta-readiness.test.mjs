@@ -49,17 +49,22 @@ test("bin entrypoint has #!/usr/bin/env node shebang and LF line endings", () =>
   assert.equal(content.includes("\r\n"), false);
 });
 
-test("ske check auto-detects project mode and passes for minimal, standard, robotics presets", () => {
-  for (const preset of ["minimal", "standard", "robotics"]) {
-    const target = makeTempDir(`ske-check-${preset}-`);
+test("ske check auto-detects project mode and passes for lite, standard, strict tiers", () => {
+  for (const tier of ["lite", "standard", "strict"]) {
+    const target = makeTempDir(`ske-check-${tier}-`);
     try {
-      const initRes = runCli(["init", target, "--preset", preset], tmpdir());
+      const initRes = runCli(["init", target, "--tier", tier], tmpdir());
       assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
+
+      if (tier === "strict") {
+        // Strict tier blocks TBD-VERIFY in VERIFY.md until tailored.
+        writeFileSync(join(target, "VERIFY.md"), "# Verified\nAll commands verified.\n", "utf8");
+      }
 
       const checkRes = runCli(["check", target], tmpdir());
       assert.equal(checkRes.status, 0, checkRes.stderr || checkRes.stdout);
       assert.match(checkRes.stdout, /check: mode=project/);
-      assert.match(checkRes.stdout, new RegExp(`preset=${preset}`));
+      assert.match(checkRes.stdout, new RegExp(`tier=${tier}`));
       assert.match(checkRes.stdout, /SKE check OK:/);
     } finally {
       rmSync(target, { recursive: true, force: true });
@@ -67,17 +72,17 @@ test("ske check auto-detects project mode and passes for minimal, standard, robo
   }
 });
 
-test("ske check project mode fails with remediation when required preset file is deleted", () => {
+test("ske check project mode fails with remediation when required tier file is deleted", () => {
   const target = makeTempDir("ske-check-missing-");
   try {
-    const initRes = runCli(["init", target, "--preset", "standard"], tmpdir());
+    const initRes = runCli(["init", target, "--tier", "standard"], tmpdir());
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
 
     rmSync(join(target, "docs/project/task-packet-template.md"));
 
     const checkRes = runCli(["check", target], tmpdir());
     assert.equal(checkRes.status, 1);
-    assert.match(checkRes.stdout, /Missing required project file for preset 'standard': docs\/project\/task-packet-template\.md/);
+    assert.match(checkRes.stdout, /Missing required project file for tier 'standard': docs\/project\/task-packet-template\.md/);
     assert.match(checkRes.stdout, /Fix: re-run 'ske init/);
     assert.doesNotMatch(checkRes.stderr + checkRes.stdout, /\bat\s+\S+:\d+:\d+/);
   } finally {
@@ -92,7 +97,7 @@ test("ske check --mode template passes on SKE repo and fails on thin ske init pr
 
   const target = makeTempDir("ske-check-tpl-fail-");
   try {
-    const initRes = runCli(["init", target, "--preset", "minimal"], tmpdir());
+    const initRes = runCli(["init", target, "--tier", "lite"], tmpdir());
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
 
     const tplCheck = runCli(["check", "--mode", "template", target], tmpdir());

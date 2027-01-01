@@ -25,7 +25,7 @@ import { checkSafePathInRoot, toPosix } from "./fs-safe.mjs";
 import { writeFileAtomic } from "./io-utils.mjs";
 import { stagedFiles } from "./commands/secret-scan.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
-import { resolveTierAndProfiles } from "./tier-config.mjs";
+import { resolveTier } from "./tier-config.mjs";
 
 export const TASKS_DIR_REL = ".handoff/tasks";
 export const WORKTREES_DIR_REL = ".handoff/worktrees";
@@ -690,7 +690,7 @@ function readProjectReviewPolicy(root) {
   if (!parsed.ok || !parsed.data || typeof parsed.data !== "object") {
     return { ok: false, error: `Invalid ske.config.json: ${parsed.error ?? "expected object"}`, requiresIndependentReviewer: true };
   }
-  const resolved = resolveTierAndProfiles(parsed.data);
+  const resolved = resolveTier(parsed.data);
   if (!resolved.ok) {
     return { ok: false, error: resolved.error, requiresIndependentReviewer: true };
   }

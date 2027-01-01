@@ -51,7 +51,7 @@ SKE keeps its always-loaded core small (`<= 2000` tokens). Optional workflows an
 
 ## Project Profiles (`project-profile` v1)
 
-Curated, version-agnostic checklists for deployment, custom domains, auth, and domain architecture live in `docs/registry/project-profiles.json` and reuse the same offline installer (`ske list`, `ske add`, `ske remove`):
+Domain presets and `project-profile` checklists were removed in `v0.5.0`. Use `ske.config.json` (`customRiskPaths`, `customGates`, `commands`) and `AGENTS.local.md` for project-specific rules, and `docs/registry/skill-packs.json` for optional skill packs:
 
 | ID | Category | Provenance | Trust | `sourceUrl` | Recommended Profiles |
 | :--- | :--- | :--- | :--- | :--- | :--- |

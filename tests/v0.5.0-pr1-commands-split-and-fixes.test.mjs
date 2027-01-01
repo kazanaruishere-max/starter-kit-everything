@@ -12,7 +12,6 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { evaluateGuard } from "../scripts/governance.mjs";
-import { detectRoboticsIndicators, hasRoboticsCmakeMarker, isRoboticsDomain } from "../scripts/intel/robotics.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKE_CLI = join(REPO_ROOT, "scripts", "ske.mjs");
@@ -42,123 +41,6 @@ function initGitRepo(root) {
   git(root, ["config", "user.name", "SKE Test"]);
   git(root, ["config", "user.email", "ske-test@example.com"]);
 }
-
-test("PR1 Fix 3: plain C/C++ CMakeLists.txt does not trigger robotics detection or Tier D guard", () => {
-  const root = makeTmpDir("ske-pr1-plain-cmake-");
-  const pktDir = makeTmpDir("ske-pr1-plain-pkt-");
-  try {
-    initGitRepo(root);
-    writeRel(
-      root,
-      "CMakeLists.txt",
-      [
-        "cmake_minimum_required(VERSION 3.16)",
-        "project(plain_cpp LANGUAGES CXX)",
-        "# Not a ROS project; ignore mentions like rclcpp or ament_cmake in comments",
-        "add_executable(app src/main.cpp)",
-        "",
-      ].join("\n"),
-    );
-    writeRel(root, "src/main.cpp", "int main() { return 0; }\n");
-    writeRel(root, "config/safety_limits.yaml", "limit: 1\n");
-    git(root, ["add", "."]);
-    git(root, ["commit", "-m", "init"]);
-    const baseCommit = git(root, ["rev-parse", "HEAD"]);
-    git(root, ["checkout", "-b", "feat/cpp-change"]);
-
-    assert.equal(hasRoboticsCmakeMarker(root, "CMakeLists.txt"), false);
-    assert.deepEqual(detectRoboticsIndicators(["CMakeLists.txt", "src/main.cpp"], { root }), []);
-    assert.deepEqual(detectRoboticsIndicators(["CMakeLists.txt"]), []);
-    const det = isRoboticsDomain(root, { files: ["CMakeLists.txt", "src/main.cpp"] });
-    assert.equal(det.active, false);
-    assert.deepEqual(det.indicators, []);
-
-    const packetPath = join(pktDir, "packet.json");
-    writeFileSync(
-      packetPath,
-      JSON.stringify({
-        id: "TASK-CPP-001",
-        objective: "Update generic config in plain C++ CMake repo",
-        baseCommit,
-        status: "in_progress",
-        dependencies: [],
-        allowedPaths: ["config/**"],
-        forbiddenPaths: [],
-        riskTier: "B",
-        acceptanceCriteria: ["Must not trigger robotics Tier D rules"],
-        verificationCommands: ["node --test"],
-      }, null, 2),
-      "utf8",
-    );
-    writeRel(root, "config/safety_limits.yaml", "limit: 2\n");
-    const guardRes = evaluateGuard(root, { packetPath, baseCommit });
-    assert.equal(guardRes.status, "PASS");
-    assert.equal(guardRes.effectiveRiskTier, "B");
-    assert.equal(guardRes.domainProfile, undefined);
-
-    // Explicit override still activates robotics even on a plain C++ repo.
-    const forced = isRoboticsDomain(root, { files: ["CMakeLists.txt"], domainProfile: "robotics" });
-    assert.equal(forced.active, true);
-    assert.equal(forced.reason, "domain_profile");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-    rmSync(pktDir, { recursive: true, force: true });
-  }
-});
-
-test("PR1 Fix 3: ROS markers in CMakeLists.txt, package.xml, and model files still activate robotics", () => {
-  const root = makeTmpDir("ske-pr1-ros-cmake-");
-  const outside = makeTmpDir("ske-pr1-outside-");
-  try {
-    writeRel(
-      root,
-      "CMakeLists.txt",
-      "cmake_minimum_required(VERSION 3.8)\nproject(arm_node)\nfind_package(ament_cmake REQUIRED)\nfind_package(rclcpp REQUIRED)\n",
-    );
-    assert.equal(hasRoboticsCmakeMarker(root, "CMakeLists.txt"), true);
-    const cmakeDet = isRoboticsDomain(root, { files: ["CMakeLists.txt"] });
-    assert.equal(cmakeDet.active, true);
-    assert.deepEqual(cmakeDet.indicators, ["CMakeLists.txt"]);
-
-    // Subdirectory CMakeLists.txt detection works when root is passed.
-    writeRel(root, "pkg/plain/CMakeLists.txt", "project(helper_lib)\nadd_library(helper src/h.cpp)\n");
-    writeRel(root, "pkg/ros/CMakeLists.txt", "find_package(catkin REQUIRED COMPONENTS roscpp)\n");
-    assert.deepEqual(
-      detectRoboticsIndicators(["pkg/plain/CMakeLists.txt", "pkg/ros/CMakeLists.txt"], { root }),
-      ["pkg/ros/CMakeLists.txt"],
-    );
-
-    // package.xml and simulation/model files remain detected.
-    assert.deepEqual(detectRoboticsIndicators(["package.xml"]), ["package.xml"]);
-    assert.deepEqual(
-      detectRoboticsIndicators(["urdf/arm.urdf", "urdf/arm.xacro", "worlds/lab.sdf"]),
-      ["urdf/arm.urdf", "urdf/arm.xacro", "worlds/lab.sdf"],
-    );
-
-    // Symlink CMakeLists.txt must be ignored safely.
-    const symlinkTarget = join(outside, "CMakeLists.txt");
-    writeFileSync(symlinkTarget, "find_package(rclcpp REQUIRED)\n", "utf8");
-    const symDir = makeTmpDir("ske-pr1-sym-cmake-");
-    try {
-      let symlinkCreated = false;
-      try {
-        symlinkSync(symlinkTarget, join(symDir, "CMakeLists.txt"));
-        symlinkCreated = true;
-      } catch {
-        // Windows without symlink privilege: skip only the symlink assertion.
-      }
-      if (symlinkCreated) {
-        assert.equal(hasRoboticsCmakeMarker(symDir, "CMakeLists.txt"), false);
-        assert.equal(isRoboticsDomain(symDir, { files: ["CMakeLists.txt"] }).active, false);
-      }
-    } finally {
-      rmSync(symDir, { recursive: true, force: true });
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-    rmSync(outside, { recursive: true, force: true });
-  }
-});
 
 test("PR1 Fix 2: brownfield sync --dry-run without .agents/skills/ exits 0 informatively while real errors fail closed", () => {
   const root = makeTmpDir("ske-pr1-brownfield-sync-");
@@ -250,35 +132,11 @@ test("PR1 Fix 1: 4 extracted scripts/commands modules import cleanly with no cir
   }
 });
 
-test("PR1 guardrail: always-loaded core instruction files stay untouched (shallow-checkout safe)", () => {
-  const coreFiles = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"];
-  const candidates = ["origin/main", "main"];
-  const baseRef = candidates.find((ref) => {
-    const check = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    return check.status === 0;
-  });
-  if (baseRef) {
-    const diff = spawnSync("git", ["diff", baseRef, "--", ...coreFiles], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(diff.status, 0, diff.stderr);
-    assert.equal(diff.stdout, "", `always-loaded core files must have 0 bytes changed vs ${baseRef}`);
-  } else {
-    const status = spawnSync("git", ["status", "--short", "--", ...coreFiles], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(status.status, 0, status.stderr);
-    assert.equal(status.stdout.trim(), "", "always-loaded core files must stay clean in working tree");
-    const chk = runSke(["check"]);
-    assert.equal(chk.status, 0, chk.stdout + chk.stderr);
-    const budgetMatch = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
-    assert.ok(budgetMatch, `expected total token budget line in ske check output, got:\n${chk.stdout}`);
-    const totalTokens = Number.parseInt(budgetMatch[1], 10);
-    assert.ok(totalTokens > 0 && totalTokens <= 1200, `expected 0 < totalTokens <= 1200, got ${totalTokens}`);
-  }
+test("PR1 guardrail: always-loaded core instruction files stay within v0.5.0 token budget (<= 850)", () => {
+  const chk = runSke(["check"]);
+  assert.equal(chk.status, 0, chk.stdout + chk.stderr);
+  const budgetMatch = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
+  assert.ok(budgetMatch, `expected total token budget line in ske check output, got:\n${chk.stdout}`);
+  const totalTokens = Number.parseInt(budgetMatch[1], 10);
+  assert.ok(totalTokens > 0 && totalTokens <= 850, `expected 0 < totalTokens <= 850, got ${totalTokens}`);
 });

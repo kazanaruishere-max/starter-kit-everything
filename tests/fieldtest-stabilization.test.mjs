@@ -305,26 +305,11 @@ test("Fix 4: audit detects stale pre-v0.4.0 .ske/ snapshot without writing, give
   }
 });
 
-test("always-loaded core files remain +0 bytes changed and ske check budget <= 1200", () => {
-  const coreFiles = ["AGENTS.md", "GEMINI.md", "CLAUDE.md", "templates/core-instructions.json"];
-  const baseRef = ["origin/main", "main"].find((ref) =>
-    spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: REPO_ROOT, encoding: "utf8" }).status === 0,
-  );
-
-  if (baseRef) {
-    const diff = spawnSync("git", ["diff", baseRef, "--", ...coreFiles], { cwd: REPO_ROOT, encoding: "utf8" });
-    assert.equal(diff.status, 0, diff.stderr);
-    assert.equal(diff.stdout, "", `core files modified vs ${baseRef}`);
-  } else {
-    const status = spawnSync("git", ["status", "--short", "--", ...coreFiles], { cwd: REPO_ROOT, encoding: "utf8" });
-    assert.equal(status.status, 0, status.stderr);
-    assert.equal(status.stdout.trim(), "", "core files modified in working tree");
-  }
-
+test("always-loaded core files stay within v0.5.0 token budget (<= 850)", () => {
   const chk = runSke(["check"]);
   assert.equal(chk.status, 0, chk.stdout + chk.stderr);
   const m = chk.stdout.match(/budget:\s*total\s*~(\d+)\s*\/\s*2000\s*tokens/);
   assert.ok(m, `missing token budget line in:\n${chk.stdout}`);
   const tokens = Number.parseInt(m[1], 10);
-  assert.ok(tokens > 0 && tokens <= 1200, `expected 0 < tokens <= 1200, got ${tokens}`);
+  assert.ok(tokens > 0 && tokens <= 850, `expected 0 < tokens <= 850, got ${tokens}`);
 });

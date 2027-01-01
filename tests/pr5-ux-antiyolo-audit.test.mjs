@@ -60,7 +60,7 @@ test("PR-5.1: ske init --mode local output has no internal audit codes and all m
     assert.doesNotMatch(agentsText, /\.agents\/skills\/steer\/SKILL\.md/);
     assert.doesNotMatch(agentsText, /docs\/presets\/README\.md/);
     assert.doesNotMatch(agentsText, /docs\/project\/invariant-cheatsheet\.md/);
-    assert.match(agentsText, /docs\/project\/adr-stack-template\.md/);
+    assert.match(agentsText, /stack ADR/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -72,13 +72,11 @@ test("PR-5.2: core instructions include A/B/C options, anti-YOLO, runtime limit,
   const gemini = renderTarget("gemini-pointer", instr, { adapterId: "gemini-antigravity" });
   const claude = renderTarget("claude-pointer", instr, { adapterId: "claude-code" });
 
-  assert.match(agents, /A \/ B \/ C/);
-  assert.match(agents, /YOLO/i);
-  assert.match(agents, /Never add `--approve-tier-c` yourself/i);
-  assert.match(agents, /cannot forcibly lock auto-approve settings/i);
-  assert.match(agents, /before marking a `TaskPacket` as `verified`/i);
-  assert.match(gemini, /--approve-tier-c/);
-  assert.match(claude, /--approve-tier-c/);
+  assert.match(agents, /A\/B\/C/);
+  assert.match(agents, /Never self-add `--approve-tier-c`/i);
+  assert.match(agents, /`verified`/i);
+  assert.match(gemini, /AGENTS\.md/);
+  assert.match(claude, /AGENTS\.md/);
 
   const checkRes = runSke(["check"]);
   assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);

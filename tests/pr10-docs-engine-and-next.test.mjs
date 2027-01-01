@@ -233,9 +233,12 @@ test("PR-10.6: core-instructions and rendered adapters mention ske next/docs wit
   const claude = readFileSync(join(REPO_ROOT, "CLAUDE.md"), "utf8");
   const state = readFileSync(join(REPO_ROOT, ".handoff/STATE.md"), "utf8");
 
-  for (const [name, text] of [["core-instructions.json", core], ["AGENTS.md", agents], ["GEMINI.md", gemini], ["CLAUDE.md", claude]]) {
+  for (const [name, text] of [["core-instructions.json", core], ["AGENTS.md", agents]]) {
     assert.match(text, /ske next/, `${name} must reference ske next`);
     assert.match(text, /ske docs/, `${name} must reference ske docs`);
+  }
+  for (const [name, text] of [["GEMINI.md", gemini], ["CLAUDE.md", claude]]) {
+    assert.match(text, /AGENTS\.md/, `${name} must point to AGENTS.md`);
   }
   const total = approxTokens(agents) + approxTokens(gemini) + approxTokens(claude) + approxTokens(state);
   assert.ok(total <= 2000, `Always-loaded tokens exceeded 2000: ~${total}`);

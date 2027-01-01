@@ -2,45 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kazanaruishere-max/starter-kit-everything/docs/schemas/ske.config.schema.json",
   "title": "SKE project configuration",
-  "description": "Declared SSOT for profile, preset, language, budgets, gates, commands, and upgrade policy. Runtime state stays in docs/project/agent-state.md.",
+  "description": "Single canonical SSOT for tier, mode, language, budgets, gates, commands, customRiskPaths, customGates, and upgrade policy.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "profile", "steered", "preset", "language", "budget", "gates", "upgrade"],
+  "required": ["version", "tier", "mode", "steered", "language", "budget", "gates", "upgrade"],
   "properties": {
     "version": { "const": 1 },
-    "mode": {
-      "enum": ["local", "team"],
-      "description": "Artifact isolation mode: local (excluded via .git/info/exclude) or team (shareable artifacts committed, runtime state ignored)."
-    },
     "tier": {
       "enum": ["lite", "standard", "strict"],
       "description": "Workflow rigor tier: lite (simple/prototype), standard (default), or strict (hard non-enterprise)."
     },
-    "profiles": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "uniqueItems": true,
-      "description": "Opt-in lazy-load project profile IDs (decoupled from workflow tier)."
-    },
-    "profile": {
-      "enum": ["mvp", "production", "hackathon", "minimal", "standard", "robotics"],
-      "description": "Legacy governance/init profile (separate from stackPreset under docs/presets/*.md). Prefer tier + profiles."
+    "mode": {
+      "enum": ["local", "team"],
+      "description": "Artifact isolation mode: local (excluded via .git/info/exclude) or team (shareable artifacts committed, runtime state ignored)."
     },
     "steered": { "type": "boolean" },
-    "preset": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Legacy field: stack preset slug (docs/presets/<slug>.md) in template mode, or init preset in v0.1 starter projects. Prefer stackPreset + profile in v0.2."
-    },
-    "stackPreset": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Optional stack preset slug referencing docs/presets/<slug>.md (decoupled from init profile)."
-    },
-    "domainProfile": {
-      "enum": ["default", "robotics"],
-      "description": "Optional domain pack selector used by starter init configs."
-    },
     "features": {
       "type": "object",
       "additionalProperties": { "type": "boolean" },
@@ -78,7 +54,7 @@
         "ciRequiredInProduction": { "type": "boolean" },
         "protectedBranchPolicy": {
           "enum": ["block", "warn"],
-          "description": "Policy for direct edits on protected branches (main/master). 'warn' is honored only when tier='lite' (or legacy profile='hackathon') and mode='local'; all other tiers/modes enforce 'block'."
+          "description": "Policy for direct edits on protected branches (main/master). 'warn' is honored only when tier='lite' and mode='local'; all other tiers/modes enforce 'block'."
         }
       }
     },
@@ -88,8 +64,32 @@
       "properties": {
         "test": { "type": ["string", "null"] },
         "lint": { "type": ["string", "null"] },
-        "typecheck": { "type": ["string", "null"] }
+        "typecheck": { "type": ["string", "null"] },
+        "build": { "type": ["string", "null"] },
+        "verify": { "type": ["string", "null"] }
       }
+    },
+    "customRiskPaths": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Additive operator-defined risk path globs merged into governance checks. Cannot disable locked core Tier D paths (.env*, *.pem, *.key, id_rsa*).",
+      "properties": {
+        "tierC": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "tierD": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "customGates": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Optional operator-defined verification commands or gate labels."
     },
     "mcp": {
       "type": "object",

@@ -1,5 +1,5 @@
-// Isolated regression tests for Batch 2: 3-axis tier/profile schema,
-// resolveTierAndProfiles(), CLI wiring, TBD-VERIFY strict gate, and Security Floor.
+// Isolated regression tests for v0.5.0 canonical tier config,
+// resolveTier(), CLI wiring, TBD-VERIFY strict gate, and Security Floor.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveTierAndProfiles } from "../scripts/tier-config.mjs";
+import { resolveTier } from "../scripts/tier-config.mjs";
 import { evaluateGuard } from "../scripts/governance.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,62 +30,31 @@ function initGitRepo(dir) {
   assert.equal(spawnSync("git", ["commit", "-m", "chore: initial"], { cwd: dir, encoding: "utf8" }).status, 0);
 }
 
-test("resolveTierAndProfiles maps legacy values, gives precedence to tier/profiles, and fails closed", () => {
-  assert.deepEqual(
-    resolveTierAndProfiles({ profile: "minimal" }).tier,
-    "lite",
-  );
-  assert.deepEqual(
-    resolveTierAndProfiles({ profile: "minimal" }).profiles,
-    [],
-  );
-  assert.equal(resolveTierAndProfiles({ profile: "mvp" }).tier, "lite");
-  assert.deepEqual(resolveTierAndProfiles({ profile: "mvp" }).profiles, []);
+test("resolveTier resolves canonical tier, warns on legacy fields without crashing, and fails closed on invalid tier", () => {
+  assert.equal(resolveTier({ tier: "lite" }).tier, "lite");
+  assert.equal(resolveTier({ tier: "standard" }).tier, "standard");
+  assert.equal(resolveTier({ tier: "strict" }).tier, "strict");
 
-  const hack = resolveTierAndProfiles({ profile: "hackathon" });
-  assert.equal(hack.ok, true);
-  assert.equal(hack.tier, "lite");
-  assert.deepEqual(hack.profiles, ["hackathon"]);
+  const legacyMinimal = resolveTier({ profile: "minimal" });
+  assert.equal(legacyMinimal.ok, true);
+  assert.equal(legacyMinimal.tier, "lite");
+  assert.ok(legacyMinimal.warning && legacyMinimal.legacyFields.includes("profile"));
 
-  const std = resolveTierAndProfiles({ profile: "standard" });
-  assert.equal(std.ok, true);
-  assert.equal(std.tier, "standard");
-  assert.deepEqual(std.profiles, []);
+  const legacyProd = resolveTier({ profile: "production" });
+  assert.equal(legacyProd.ok, true);
+  assert.equal(legacyProd.tier, "strict");
 
-  const prod = resolveTierAndProfiles({ profile: "production" });
-  assert.equal(prod.ok, true);
-  assert.equal(prod.tier, "strict");
-  assert.deepEqual(prod.profiles, []);
-
-  const robo = resolveTierAndProfiles({ profile: "robotics" });
-  assert.equal(robo.ok, true);
-  assert.equal(robo.tier, "standard");
-  assert.deepEqual(robo.profiles, ["robotics"]);
-  assert.equal(robo.domainProfile, "robotics");
-
-  // Explicit tier/profiles override legacy fields.
-  const overridden = resolveTierAndProfiles({
-    tier: "strict",
-    profiles: ["web-app", "backend-api", "web-app"],
-    profile: "hackathon",
-    preset: "minimal",
-  });
+  const overridden = resolveTier({ tier: "strict", profile: "hackathon", preset: "minimal" });
   assert.equal(overridden.ok, true);
   assert.equal(overridden.tier, "strict");
-  assert.deepEqual(overridden.profiles, ["web-app", "backend-api"]);
   assert.equal(overridden.source, "tier");
+  assert.ok(overridden.warning);
 
-  // Fail-closed on invalid values.
-  assert.equal(resolveTierAndProfiles({ tier: "enterprise" }).ok, false);
-  assert.equal(resolveTierAndProfiles({ profile: "unknown" }).ok, false);
-  assert.equal(resolveTierAndProfiles({ preset: "unknown" }).ok, false);
-  assert.equal(resolveTierAndProfiles({ domainProfile: "invalid" }).ok, false);
-  assert.equal(resolveTierAndProfiles({ profiles: "web-app" }).ok, false);
-  assert.equal(resolveTierAndProfiles({ profiles: [""] }).ok, false);
-  assert.equal(resolveTierAndProfiles(null).ok, false);
+  assert.equal(resolveTier({ tier: "enterprise" }).ok, false);
+  assert.equal(resolveTier(null).ok, false);
 });
 
-test("ske init supports --tier lite/standard/strict with --profile and writes schema-valid configs", () => {
+test("ske init supports --tier lite/standard/strict and writes clean canonical configs", () => {
   const root = mkdtempSync(join(tmpdir(), "ske-batch2-init-"));
   try {
     const liteDir = join(root, "lite");
@@ -93,19 +62,21 @@ test("ske init supports --tier lite/standard/strict with --profile and writes sc
     const strictDir = join(root, "strict");
     const badDir = join(root, "bad");
 
-    const rLite = runSke(["init", liteDir, "--tier", "lite", "--profile", "hackathon", "--mode", "local"]);
+    const rLite = runSke(["init", liteDir, "--tier", "lite", "--mode", "local"]);
     assert.equal(rLite.status, 0, rLite.stdout + rLite.stderr);
     const cfgLite = JSON.parse(readFileSync(join(liteDir, "ske.config.json"), "utf8"));
     assert.equal(cfgLite.tier, "lite");
-    assert.deepEqual(cfgLite.profiles, ["hackathon"]);
+    assert.equal(cfgLite.mode, "local");
     assert.equal(cfgLite.gates.protectedBranchPolicy, "warn");
     assert.equal(cfgLite.gates.secretScanRequired, true);
+    assert.equal("profile" in cfgLite, false);
+    assert.equal("preset" in cfgLite, false);
 
-    const rStd = runSke(["init", stdDir, "--tier", "standard", "--profile", "web-app,backend-api", "--mode", "team"]);
+    const rStd = runSke(["init", stdDir, "--tier", "standard", "--mode", "team"]);
     assert.equal(rStd.status, 0, rStd.stdout + rStd.stderr);
     const cfgStd = JSON.parse(readFileSync(join(stdDir, "ske.config.json"), "utf8"));
     assert.equal(cfgStd.tier, "standard");
-    assert.deepEqual(cfgStd.profiles, ["web-app", "backend-api"]);
+    assert.equal(cfgStd.mode, "team");
     assert.equal(cfgStd.gates.protectedBranchPolicy, "block");
     assert.equal(cfgStd.gates.secretScanRequired, true);
 
@@ -113,7 +84,6 @@ test("ske init supports --tier lite/standard/strict with --profile and writes sc
     assert.equal(rStrict.status, 0, rStrict.stdout + rStrict.stderr);
     const cfgStrict = JSON.parse(readFileSync(join(strictDir, "ske.config.json"), "utf8"));
     assert.equal(cfgStrict.tier, "strict");
-    assert.equal(cfgStrict.profile, "production");
     assert.equal(cfgStrict.gates.protectedBranchPolicy, "block");
     assert.equal(cfgStrict.gates.secretScanRequired, true);
 
@@ -128,26 +98,22 @@ test("ske init supports --tier lite/standard/strict with --profile and writes sc
 test("TBD-VERIFY is blocked on tier=strict and legacy profile=production, allowed on tier=lite", () => {
   const root = mkdtempSync(join(tmpdir(), "ske-batch2-tbd-"));
   try {
-    // tier=lite allows TBD-VERIFY
     const liteDir = join(root, "lite");
     assert.equal(runSke(["init", liteDir, "--tier", "lite", "--mode", "team"]).status, 0);
     const cLite = runSke(["check", liteDir, "--mode", "project"]);
     assert.equal(cLite.status, 0, cLite.stdout + cLite.stderr);
 
-    // tier=strict blocks TBD-VERIFY
     const strictDir = join(root, "strict");
     assert.equal(runSke(["init", strictDir, "--tier", "strict", "--mode", "team"]).status, 0);
     const cStrict = runSke(["check", strictDir, "--mode", "project"]);
     assert.notEqual(cStrict.status, 0);
     assert.match(cStrict.stdout + cStrict.stderr, /TBD-VERIFY/);
 
-    // legacy profile=production (no tier field) also blocks TBD-VERIFY
     const legacyDir = join(root, "legacy-prod");
     assert.equal(runSke(["init", legacyDir, "--tier", "strict", "--mode", "team"]).status, 0);
     const legacyCfgPath = join(legacyDir, "ske.config.json");
     const legacyCfg = JSON.parse(readFileSync(legacyCfgPath, "utf8"));
     delete legacyCfg.tier;
-    delete legacyCfg.profiles;
     legacyCfg.profile = "production";
     writeFileSync(legacyCfgPath, `${JSON.stringify(legacyCfg, null, 2)}\n`, "utf8");
     const cLegacy = runSke(["check", legacyDir, "--mode", "project"]);
@@ -168,8 +134,6 @@ test("Security Floor stays enforced in tier=lite: team mode blocks main and Tier
         version: 1,
         mode: "team",
         tier: "lite",
-        profile: "hackathon",
-        preset: "minimal",
         steered: false,
         gates: {
           secretScanRequired: true,
@@ -206,13 +170,11 @@ test("Security Floor stays enforced in tier=lite: team mode blocks main and Tier
     assert.equal(res.protectedBranchPolicy, "block");
     assert.ok(res.violations.some((v) => v.reason === "protected_branch_mutation"));
 
-    // Tier D file (.env) must also stay blocked even with allowProtectedBranch
     writeFileSync(join(dir, ".env"), "PLACEHOLDER_VAL=1\n", "utf8");
     const resEnv = evaluateGuard(dir, { packetPath, baseCommit, allowProtectedBranch: true });
     assert.equal(resEnv.status, "BLOCKED");
     assert.ok(resEnv.violations.some((v) => v.file === ".env"));
 
-    // secret-scan remains fail-closed in tier=lite
     const scanRes = runSke(["secret-scan", dir, "--json"]);
     assert.equal(scanRes.status, 0, scanRes.stdout + scanRes.stderr);
     const parsedScan = JSON.parse(scanRes.stdout);

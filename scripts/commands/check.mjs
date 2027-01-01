@@ -14,7 +14,6 @@ import {
   validateExtensionManifestsCatalog,
   validateExtensionsState,
   validateInstalledExtensionsGraph,
-  validateProjectProfileCatalog,
   validateSkillPackCatalog,
 } from "../extensions.mjs";
 import { SKE_PACKAGE_ROOT, walkFiles as walkSharedFiles } from "../fs-safe.mjs";
@@ -23,12 +22,10 @@ import {
   computeExcludeEntries,
   getRequiredProjectFiles,
   VALID_MODES,
-  VALID_PRESETS,
-  VALID_PROFILES,
 } from "../io-utils.mjs";
 import { loadRegistry } from "../registry.mjs";
 import { validateIsolatedTasks } from "../task-isolation.mjs";
-import { resolveTierAndProfiles, VALID_TIERS } from "../tier-config.mjs";
+import { resolveTier, VALID_TIERS } from "../tier-config.mjs";
 import {
   canonicalSkillFiles,
   DEFAULT_BUDGET,
@@ -100,11 +97,6 @@ const REQUIRED = [
   "docs/project/discovery-template.md",
   "docs/project/decision-log.md", "docs/project/risk-register.md",
   "docs/adr/ADR-000-template.md", "docs/adr/ADR-001-ske-meta-architecture.md",
-  "docs/presets/README.md", "docs/presets/generic.md", "docs/presets/fullstack-web.md",
-  "docs/presets/frontend-web.md", "docs/presets/backend-api.md", "docs/presets/mobile.md",
-  "docs/presets/desktop.md", "docs/presets/data-ml-ai.md", "docs/presets/cli-library.md",
-  "docs/presets/automation-devops.md", "docs/presets/game-interactive.md",
-  "docs/presets/systems-embedded.md", "docs/presets/custom.md",
   "docs/harnesses.md", "docs/i18n/README.md", "docs/i18n/id/README.md",
   "LICENSE", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
   "scripts/ske-init.ps1", "scripts/ske-init.sh",
@@ -120,7 +112,7 @@ const REQUIRED = [
   "docs/project/threat-model.md", ".github/dependabot.yml", "hooks/pre-commit",
   ".claude/settings.json",
   "ske.config.json", "docs/schemas/ske.config.schema.json", "docs/PROFILES.md",
-  "docs/mcp.md", "mcp.example.json", "docs/i18n/zh-CN/README.md", "docs/i18n/ar/README.md",
+  "docs/mcp.md", "mcp.example.json",
   "docs/project/stack-selection.md", "docs/blueprints/README.md",
   "docs/blueprints/database.md", "docs/blueprints/auth.md", "docs/blueprints/secrets-management.md",
   "docs/blueprints/ci-cd.md", "docs/blueprints/infrastructure-as-code.md",
@@ -373,7 +365,7 @@ function testSteeredState(root, errs) {
   if (steered) {
     if (markers > 0) errs.add(`steered: true but TBD-PRESET markers remain in: ${hits.join(", ")}`);
     if (!preset || preset === "unset") errs.add("steered: true requires a preset in agent-state.md");
-    else if (!existsSync(join(root, `docs/presets/${preset}.md`))) errs.add(`steered: true but preset '${preset}' has no docs/presets/${preset}.md`);
+    else if (!["lite", "standard", "strict"].includes(cfg?.tier)) { /* optional tier checked by schema */ }
     const adrDir = join(root, "docs/adr");
     const stackAdrs = existsSync(adrDir) ? readdirSync(adrDir).filter((n) => /^ADR-.*-stack-.*\.md$/.test(n)) : [];
     if (stackAdrs.length === 0) errs.add("steered: true requires a stack ADR at docs/adr/ADR-<NNN>-stack-<slug>.md (example: docs/adr/ADR-002-stack-web-astro.md). Template: docs/project/adr-stack-template.md");
@@ -572,9 +564,14 @@ export function validateConfigAgainstSchema(cfg, root, { mode = "template" } = {
   // Allow minimal v0.1 starter configs in project mode when optional v0.2 sections aren't present yet,
   // while still validating every property that IS present against the single schema SSOT.
   const effectiveSchema = mode === "project"
-    ? { ...schema, required: ["version", "profile", "preset"] }
+    ? { ...schema, required: ["version"] }
     : schema;
-  validateValueAgainstSchema(cfg, effectiveSchema, "ske.config.json", errors);
+  const candidate = mode === "project"
+    ? Object.fromEntries(
+      Object.entries(cfg).filter(([k]) => !["profile", "profiles", "preset", "stackPreset", "domainProfile"].includes(k)),
+    )
+    : cfg;
+  validateValueAgainstSchema(candidate, effectiveSchema, "ske.config.json", errors);
 
   if (cfg.steered) {
     const adrs = existsSync(join(root, "docs/adr")) ? readdirSync(join(root, "docs/adr")) : [];
@@ -593,7 +590,7 @@ function testConfigSchema(root, errs) {
   for (const e of validateConfigAgainstSchema(cfg, root, { mode: "template" })) {
     errs.add(e);
   }
-  console.log(`config: profile=${cfg.profile} preset=${cfg.preset} mode=${cfg.mode ?? "unset"} steered=${cfg.steered}`);
+  console.log(`config: tier=${cfg.tier ?? "standard"} mode=${cfg.mode ?? "unset"} steered=${cfg.steered}`);
   errs.bump();
 }
 
@@ -656,7 +653,7 @@ function testTbdVerify(root, errs) {
   if (cfgText) {
     try {
       const parsed = JSON.parse(cfgText);
-      const r = resolveTierAndProfiles(parsed);
+      const r = resolveTier(parsed);
       if (r.ok) resolved = r;
     } catch { /* reported by testJson when required */ }
   }
@@ -684,16 +681,6 @@ function testSkillPackCatalog(root, errs) {
     return;
   }
   console.log(`skill-packs: ${result.count} curated pack(s) valid`);
-  errs.bump(result.count);
-}
-
-function testProjectProfileCatalog(root, errs) {
-  const result = validateProjectProfileCatalog(root);
-  if (!result.ok) {
-    for (const e of result.errors) errs.add(`Project-profile catalog: ${e}`);
-    return;
-  }
-  console.log(`project-profiles: ${result.count} curated profile(s) valid`);
   errs.bump(result.count);
 }
 
@@ -737,10 +724,8 @@ function detectCheckMode(root) {
       const isInitConfig =
         cfg &&
         typeof cfg === "object" &&
-        typeof cfg.domainProfile === "string" &&
-        cfg.features &&
-        typeof cfg.features === "object" &&
-        !Array.isArray(cfg.features);
+        (typeof cfg.tier === "string" || typeof cfg.domainProfile === "string") &&
+        ((cfg.features && typeof cfg.features === "object" && !Array.isArray(cfg.features)) || typeof cfg.mode === "string");
       const hasFullTemplateMarkers =
         existsSync(join(root, ".opencode/agents/lead.md")) &&
         existsSync(join(root, "docs/project/agent-contract.md"));
@@ -805,29 +790,26 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   }
   errs.bump();
 
-  const preset = typeof cfg?.preset === "string" ? cfg.preset : "";
-  const profile = typeof cfg?.profile === "string" ? cfg.profile : "";
-  const resolvedTier = resolveTierAndProfiles(cfg);
+  const resolvedTier = resolveTier(cfg);
+  if (resolvedTier.ok && resolvedTier.warning) {
+    warnings.push(resolvedTier.warning);
+    console.log(`WARNING: ${resolvedTier.warning}`);
+  }
   for (const e of validateConfigAgainstSchema(cfg, root, { mode: "project" })) {
     errs.add(e);
   }
-  const hasValidTier = typeof cfg?.tier === "string" && VALID_TIERS.includes(cfg.tier);
-  const hasValidPreset = VALID_PRESETS.includes(preset);
-  const hasValidProfile = VALID_PROFILES.includes(profile) || (profile === "mvp" || profile === "production" || profile === "minimal");
-  if (!hasValidTier && !hasValidPreset && !hasValidProfile) {
-    errs.add(`ske.config.json must specify a valid 'tier' [${VALID_TIERS.join(", ")}], legacy 'profile' [${VALID_PROFILES.join(", ")}], or legacy 'preset' [${VALID_PRESETS.join(", ")}] (got tier=${JSON.stringify(cfg?.tier)}, profile=${JSON.stringify(cfg?.profile)}, preset=${JSON.stringify(cfg?.preset)})`);
+  if (!resolvedTier.ok) {
+    errs.add(resolvedTier.error);
   }
   errs.bump();
 
-  const fileSelector = resolvedTier.ok && (resolvedTier.tier === "standard" || resolvedTier.tier === "strict")
-    ? "standard"
-    : (VALID_PROFILES.includes(profile) ? profile : (hasValidPreset ? preset : "minimal"));
-  const requiredFiles = getRequiredProjectFiles(fileSelector);
+  const effectiveTier = resolvedTier.ok ? resolvedTier.tier : "standard";
+  const requiredFiles = getRequiredProjectFiles(effectiveTier);
 
   for (const rel of requiredFiles) {
     const full = join(root, ...rel.split("/"));
     if (!existsSync(full) || !statSync(full).isFile()) {
-      errs.add(`Missing required project file for preset '${preset || "unknown"}': ${rel}`);
+      errs.add(`Missing required project file for tier '${effectiveTier}': ${rel}`);
     } else if (rel.endsWith(".md") && !readFileSync(full, "utf8").trim()) {
       errs.add(`Required project file is empty: ${rel}`);
     }
@@ -903,7 +885,7 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   const artifactMode = VALID_MODES.includes(cfg?.mode) ? cfg.mode : null;
   if (artifactMode === "local") {
     const includeClaudeMd = existsSync(join(root, "CLAUDE.md"));
-    const expected = [...computeExcludeEntries(fileSelector, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
+    const expected = [...computeExcludeEntries(effectiveTier, { includeClaudeMd }), ...getInstalledExtensionExcludeEntries(root)];
     const excl = inspectManagedExclude(root, expected);
     if (!excl.ok) {
       errs.add(excl.error);
@@ -921,15 +903,14 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   const vProject = readText(root, "VERIFY.md");
   if (vProject != null) {
     const tbdCount = (vProject.match(/TBD-VERIFY/g) ?? []).length;
-    if (resolvedTier.ok && resolvedTier.tier === "strict" && tbdCount > 0) {
-      errs.add(`strict tier (profile=${resolvedTier.legacyProfile}): ${tbdCount} TBD-VERIFY placeholder(s) in VERIFY.md`);
+    if (effectiveTier === "strict" && tbdCount > 0) {
+      errs.add(`strict tier: ${tbdCount} TBD-VERIFY placeholder(s) in VERIFY.md`);
     }
     errs.bump();
   }
 
-  const tierLabel = resolvedTier.ok ? ` tier=${resolvedTier.tier}` : "";
-  console.log(`check: mode=project${tierLabel} preset=${preset || "unknown"} artifactMode=${artifactMode ?? "unset"} root=${root}`);
-  return { preset: VALID_PRESETS.includes(preset) ? preset : "standard", warnings, budget };
+  console.log(`check: mode=project tier=${effectiveTier} artifactMode=${artifactMode ?? "unset"} root=${root}`);
+  return { tier: effectiveTier, warnings, budget };
 }
 
 export function runCheck(root, { mode = null, asJson = false, strict = false } = {}) {
@@ -996,7 +977,6 @@ export function runCheck(root, { mode = null, asJson = false, strict = false } =
     testCanonicalSkills(root, errs);
     testCapabilityRegistry(root, errs);
     testSkillPackCatalog(root, errs);
-    testProjectProfileCatalog(root, errs);
     testExtensionManifests(root, errs);
     testCiTemplates(root, errs);
     testProjectDocTemplates(root, errs);

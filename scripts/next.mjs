@@ -8,7 +8,7 @@ import { inspectProjectDocs } from "./docs-engine.mjs";
 import { PENDING_EXCLUDE_REL } from "./exclude.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
 import { summarizeIsolatedTasksForNext } from "./task-isolation.mjs";
-import { resolveTierAndProfiles } from "./tier-config.mjs";
+import { resolveTier } from "./tier-config.mjs";
 
 function readTextSafe(fullPath) {
   if (!existsSync(fullPath)) return null;
@@ -37,12 +37,12 @@ function readSkeConfig(root) {
   if (!text) return { exists: false, mode: null, tier: "standard", profile: "standard", steered: false };
   try {
     const cfg = JSON.parse(text);
-    const resolved = resolveTierAndProfiles(cfg);
+    const resolved = resolveTier(cfg);
     return {
       exists: true,
       mode: typeof cfg?.mode === "string" ? cfg.mode : null,
       tier: resolved.ok ? resolved.tier : "standard",
-      profile: resolved.ok ? (resolved.tier === "lite" ? "hackathon" : resolved.legacyProfile) : "standard",
+      profile: resolved.ok ? resolved.tier : "standard",
       steered: cfg?.steered === true,
     };
   } catch {
@@ -163,7 +163,7 @@ export function evaluateNext(root) {
     phase = "PLAN_AND_DOCS";
     if (!cfg.exists) {
       summary = "Project is not initialized with SKE yet.";
-      agentCommands.push("ske init --mode local --profile standard");
+      agentCommands.push("ske init --mode local --tier standard");
       humanAction = "Confirm project mode/profile and share the goal so the agent can propose a short Project Plan.";
     } else if (!cfg.steered) {
       summary = "Align scope and stack with the user, get Project Plan approval, then initialize project docs.";

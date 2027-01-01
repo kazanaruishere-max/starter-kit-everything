@@ -159,13 +159,7 @@ export const TOOL_DEFINITIONS = Object.freeze([
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: {
-        domainProfile: {
-          type: "string",
-          minLength: 1,
-          description: "Optional domain profile override (e.g. 'robotics').",
-        },
-      },
+      properties: {},
     },
   },
   {
@@ -185,11 +179,6 @@ export const TOOL_DEFINITIONS = Object.freeze([
           type: "string",
           minLength: 1,
           description: "Optional git commit SHA/ref overriding packet.baseCommit.",
-        },
-        domainProfile: {
-          type: "string",
-          minLength: 1,
-          description: "Optional domain profile override (e.g. 'robotics').",
         },
       },
     },
@@ -285,23 +274,15 @@ const TOOL_HANDLERS = {
   },
 
   ske_adopt(root, args) {
-    assertAllowedKeys(args, new Set(["domainProfile"]), "ske_adopt");
-    if (args.domainProfile !== undefined && !isNonEmptyString(args.domainProfile)) {
-      throw rpcError(
-        JSON_RPC_ERRORS.INVALID_PARAMS,
-        "Invalid arguments for 'ske_adopt': 'domainProfile' must be a non-empty string",
-      );
-    }
-    const result = adoptProject(root, {
-      ...(args.domainProfile !== undefined ? { domainProfile: args.domainProfile } : {}),
-    });
+    assertAllowedKeys(args, new Set([]), "ske_adopt");
+    const result = adoptProject(root);
     return toToolResult(result, {
       text: `${formatAdoptReport(result)}\n\n${JSON.stringify(result, null, 2)}`,
     });
   },
 
   ske_guard_check(root, args) {
-    assertAllowedKeys(args, new Set(["packetPath", "baseCommit", "domainProfile"]), "ske_guard_check");
+    assertAllowedKeys(args, new Set(["packetPath", "baseCommit"]), "ske_guard_check");
     if (!isNonEmptyString(args.packetPath)) {
       throw rpcError(
         JSON_RPC_ERRORS.INVALID_PARAMS,
@@ -315,17 +296,10 @@ const TOOL_HANDLERS = {
         "Invalid arguments for 'ske_guard_check': 'baseCommit' must be a non-empty string",
       );
     }
-    if (args.domainProfile !== undefined && !isNonEmptyString(args.domainProfile)) {
-      throw rpcError(
-        JSON_RPC_ERRORS.INVALID_PARAMS,
-        "Invalid arguments for 'ske_guard_check': 'domainProfile' must be a non-empty string",
-      );
-    }
     // Always enforce approveTierC: false and allowProtectedBranch: false so agents cannot bypass gates.
     const result = evaluateGuard(root, {
       packetPath: args.packetPath,
       ...(args.baseCommit !== undefined ? { baseCommit: args.baseCommit } : {}),
-      ...(args.domainProfile !== undefined ? { domainProfile: args.domainProfile } : {}),
       approveTierC: false,
       allowProtectedBranch: false,
     });

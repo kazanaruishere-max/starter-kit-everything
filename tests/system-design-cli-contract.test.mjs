@@ -46,12 +46,6 @@ test("G-06: SKIP_DIRS across modules derive from scripts/fs-safe.mjs and include
   assert.match(govSource, /BASE_SKIP_DIRS/);
 });
 
-test("G-08: benchmark-runner uses BENCHMARK_TASK_ID_RE distinct from production TASK_ID_RE", () => {
-  const benchSource = readFileSync(join(REPO_ROOT, "scripts", "benchmark-runner.mjs"), "utf8");
-  assert.match(benchSource, /const BENCHMARK_TASK_ID_RE =/);
-  assert.doesNotMatch(benchSource, /const TASK_ID_RE =/);
-});
-
 test("G-07: sync, hooks, and upgrade support --json with schemaVersion 1 and zero stderr", () => {
   const tmp = makeTempDir("ske-phase-b-json-");
   try {

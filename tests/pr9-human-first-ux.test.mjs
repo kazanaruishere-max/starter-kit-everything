@@ -27,26 +27,19 @@ function approxTokens(text) {
 test("PR-9.1: core instructions & rendered adapters enforce human-first voice, Project Plan gate, plain-language Tier C, and budget <= 2000", () => {
   const core = JSON.parse(readFileSync(join(REPO_ROOT, "templates/core-instructions.json"), "utf8"));
   assert.ok(core.autonomy?.humanApproval);
-  assert.match(core.autonomy.humanApproval, /plain language/i);
-  assert.match(core.autonomy.humanApproval, /--approve-tier-c --approval-note/);
+  assert.match(core.autonomy.humanApproval, /--approve-tier-c/);
 
   const agents = readFileSync(join(REPO_ROOT, "AGENTS.md"), "utf8");
   const gemini = readFileSync(join(REPO_ROOT, "GEMINI.md"), "utf8");
   const claude = readFileSync(join(REPO_ROOT, "CLAUDE.md"), "utf8");
   const state = readFileSync(join(REPO_ROOT, ".handoff/STATE.md"), "utf8");
 
-  assert.match(agents, /Human-first voice/i);
-  assert.match(agents, /Project Plan gate/i);
-  assert.match(agents, /plain language/i);
-  assert.match(agents, /Never add `--approve-tier-c` yourself/i);
+  assert.match(agents, /Plain language/i);
+  assert.match(agents, /Project Plan approval/i);
+  assert.match(agents, /Never self-add `--approve-tier-c`/i);
 
-  assert.match(gemini, /Avoid SKE jargon/i);
-  assert.match(gemini, /Project Plan/i);
-  assert.match(gemini, /plain language/i);
-
-  assert.match(claude, /Avoid SKE jargon/i);
-  assert.match(claude, /Project Plan/i);
-  assert.match(claude, /plain language/i);
+  assert.match(gemini, /AGENTS\.md/);
+  assert.match(claude, /AGENTS\.md/);
 
   const totalTokens = approxTokens(agents) + approxTokens(gemini) + approxTokens(claude) + approxTokens(state);
   assert.ok(totalTokens <= 2000, `Always-loaded token budget exceeded: ${totalTokens} > 2000`);

@@ -1,12 +1,11 @@
-// Shared I/O utilities and core starter constants for SKE (Node >= 18, ESM, zero deps).
+// Shared I/O utilities and core starter constants for SKE (Node >=18, ESM, zero deps).
 // Extracted from scripts/init.mjs so internal modules do not pull in the full installer.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const VALID_PROFILES = Object.freeze(["hackathon", "standard", "robotics"]);
-export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
+export const VALID_TIERS = Object.freeze(["lite", "standard", "strict"]);
 export const VALID_MODES = Object.freeze(["local", "team"]);
 export const MANIFEST_REL = ".ske/state/managed-manifest.json";
 
@@ -24,9 +23,29 @@ export const BASE_PROJECT_FILES = Object.freeze([
   ADR_STACK_TEMPLATE_REL,
 ]);
 
+export const DEFAULT_OPERATOR_OWNED = Object.freeze([
+  "ske.config.json",
+  "AGENTS.local.md",
+  "VERIFY.md",
+  "opencode.json",
+  ".claude/*",
+  ".agents/*",
+  "docs/project/agent-state.md",
+  "docs/project/requirements.md",
+  "docs/project/architecture.md",
+  "docs/project/invariant-cheatsheet.md",
+  "docs/project/code-ownership.md",
+  "docs/project/decision-log.md",
+  "docs/project/risk-register.md",
+  "docs/project/threat-model.md",
+  "docs/adr/*",
+  ".handoff/*",
+]);
+
 export const OPERATOR_OWNED_STARTER_FILES = Object.freeze([
   ".handoff/DISCOVERY.md",
   ".handoff/STATE.md",
+  "AGENTS.local.md",
   "VERIFY.md",
   "ske.config.json",
 ]);
@@ -43,8 +62,8 @@ export function getFileOwnership(rel) {
   return OPERATOR_OWNED_STARTER_FILES.includes(norm) ? "operator-owned" : "ske-managed";
 }
 
-export function getRequiredProjectFiles(presetOrProfile) {
-  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
+export function getRequiredProjectFiles(tierOrMode) {
+  if (tierOrMode === "standard" || tierOrMode === "strict") {
     return [
       ...BASE_PROJECT_FILES,
       "docs/project/task-packet-template.md",
@@ -55,7 +74,7 @@ export function getRequiredProjectFiles(presetOrProfile) {
   return [...BASE_PROJECT_FILES];
 }
 
-export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false } = {}) {
+export function computeExcludeEntries(tierOrMode, { includeClaudeMd = false } = {}) {
   const entries = [
     "AGENTS.md",
     "GEMINI.md",
@@ -65,7 +84,7 @@ export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false
     ".ske/",
     ADR_STACK_TEMPLATE_REL,
   ];
-  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
+  if (tierOrMode === "standard" || tierOrMode === "strict") {
     entries.push("docs/project/task-packet-template.md");
     entries.push(TASK_PACKET_EXAMPLE_REL);
     entries.push(DIAGRAM_TEMPLATE_REL);

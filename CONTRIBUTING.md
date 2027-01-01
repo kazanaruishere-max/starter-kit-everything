@@ -33,7 +33,7 @@ Attach the verbatim output of every check you ran. Do not summarize or fabricate
 ## Contributing a preset
 1. Copy the shape of an existing `docs/presets/<id>.md` (use when, default stack, verify commands, conventions, invariants, ownership seeds).
 2. Never invent commands: list only commands that exist, or mark the toolchain setup as the first task.
-3. Add the preset to the router table in `docs/presets/README.md` and to the `preset` enum docs (`docs/project/agent-state.md`, `steer` skill).
+3. Document the configuration options in `docs/schemas/ske.config.schema.json` and `ske.config.json`.
 4. Keep it <= 40 lines and run `node scripts/ske.mjs check`.
 
 ## Reporting bugs / requesting features
