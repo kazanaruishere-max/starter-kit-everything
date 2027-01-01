@@ -30,6 +30,7 @@ import {
 } from "./commands/cli-args.mjs";
 import { runDocsCli } from "./commands/docs.mjs";
 import { runCiCli, runE2eCli, runGuard, runMcpCli, runPreflight } from "./commands/governance-cli.mjs";
+import { runHandoffCli } from "./commands/handoff.mjs";
 import { runHooks } from "./commands/hooks.mjs";
 import { runInit } from "./commands/init.mjs";
 import { runAdopt, runContext, runDetect, runImpact, runScan } from "./commands/intel.mjs";
@@ -38,6 +39,7 @@ import { runReviewCli } from "./commands/review.mjs";
 import { runSecretScan } from "./commands/secret-scan.mjs";
 import { runSync } from "./commands/sync.mjs";
 import { runUpgrade } from "./commands/upgrade.mjs";
+import { runVerifyCli } from "./commands/verify.mjs";
 
 // Optional command modules
 import { runAddCli, runCapabilities, runListCli, runRemoveCli } from "./commands/extensions-cli.mjs";
@@ -110,6 +112,10 @@ function main(argv) {
       return runDocsCli(rest, cwdRoot);
     case "next":
       return runNextCli(rest, cwdRoot);
+    case "handoff":
+      return runHandoffCli(rest, cwdRoot);
+    case "verify":
+      return runVerifyCli(rest, cwdRoot);
     case "review":
       return runReviewCli(rest, cwdRoot, { extractRootArg });
     case "task":

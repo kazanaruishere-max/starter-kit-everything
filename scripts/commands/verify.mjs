@@ -1,0 +1,322 @@
+// Core CLI command handler for `ske verify` (Node >=18, ESM, zero deps).
+// Single deterministic verification gate:
+//   1) Secret Scan (fail-closed)
+//   2) Scope & Risk Guard (activeTask allowedPaths, locked Tier D, customRiskPaths)
+//   3) Project commands & customGates from ske.config.json (fail-closed on strict if none)
+// Writes atomic evidence cache to .ske/last-verify.json (gitignored).
+
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { CLI_JSON_SCHEMA_VERSION, emitJsonError, emitJsonResult } from "../cli-output.mjs";
+import { BASE_SKIP_DIRS, isWithinRoot, toPosix, walkFiles } from "../fs-safe.mjs";
+import {
+  classifyRiskTier,
+  DEFAULT_FORBIDDEN_PATHS,
+  getChangedFiles,
+  getIgnoredSensitiveFiles,
+  isSensitiveTierDPath,
+  matchPattern,
+} from "../governance.mjs";
+import { getActiveHandoffTask, getGitHeadInfo, writeLastVerify } from "../handoff-engine.mjs";
+import { scanFilesForSecrets } from "../security.mjs";
+import { resolveTier } from "../tier-config.mjs";
+import { extractRootArg } from "./cli-args.mjs";
+import { listGitAwareFiles } from "./secret-scan.mjs";
+
+const COMMAND_KEYS = ["test", "lint", "typecheck", "build"];
+const OUTPUT_SNIPPET_MAX = 400;
+
+function readSkeConfig(root) {
+  const cfgPath = join(root, "ske.config.json");
+  if (!existsSync(cfgPath)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(cfgPath, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSymlinkEscapingRoot(rootDir, realRoot, relFile) {
+  const full = resolve(rootDir, relFile);
+  let st;
+  try {
+    st = lstatSync(full);
+  } catch {
+    return false;
+  }
+  if (!st.isSymbolicLink()) return false;
+  try {
+    const targetReal = realpathSync(full);
+    return !isWithinRoot(realRoot, targetReal);
+  } catch {
+    return true;
+  }
+}
+
+function isHandoffMetadataPath(relPath) {
+  const norm = toPosix(relPath);
+  return norm.startsWith(".handoff/");
+}
+
+function snippet(text) {
+  const s = String(text ?? "").trim();
+  if (s.length <= OUTPUT_SNIPPET_MAX) return s;
+  return `${s.slice(0, OUTPUT_SNIPPET_MAX)}...`;
+}
+
+function runShellCommand(root, command, label) {
+  const r = spawnSync(command, {
+    cwd: root,
+    shell: true,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const ok = !r.error && r.status === 0;
+  return {
+    label,
+    command,
+    ok,
+    exitCode: typeof r.status === "number" ? r.status : 1,
+    status: ok ? "PASS" : "FAIL",
+    ...(r.error ? { error: r.error.message } : {}),
+    ...(!ok && r.stderr ? { stderrSnippet: snippet(r.stderr) } : {}),
+    ...(!ok && !r.stderr && r.stdout ? { stdoutSnippet: snippet(r.stdout) } : {}),
+  };
+}
+
+function runSecretStage(root) {
+  const gitFiles = listGitAwareFiles(root, BASE_SKIP_DIRS);
+  const files = gitFiles !== null
+    ? gitFiles
+    : walkFiles(root, { skipDirs: BASE_SKIP_DIRS }).map((f) => toPosix(relative(root, f)));
+  const scan = scanFilesForSecrets(root, files, { classifyGit: true, engine: "node-regex-fallback" });
+  return {
+    ok: scan.ok,
+    engine: scan.engine,
+    scannedFiles: scan.scannedFiles,
+    skippedFiles: scan.skippedFiles,
+    findings: scan.findings,
+  };
+}
+
+function runGuardStage(root, cfg, secretFindings) {
+  const activeTask = getActiveHandoffTask(root);
+  const customRiskPaths = {
+    tierC: Array.isArray(cfg?.customRiskPaths?.tierC) ? cfg.customRiskPaths.tierC.filter((s) => typeof s === "string" && s.trim()) : [],
+    tierD: Array.isArray(cfg?.customRiskPaths?.tierD) ? cfg.customRiskPaths.tierD.filter((s) => typeof s === "string" && s.trim()) : [],
+  };
+
+  const headCheck = spawnSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: root, encoding: "utf8" });
+  const hasHead = headCheck.status === 0;
+  let changedFiles = [];
+  const errors = [];
+
+  if (hasHead) {
+    const diff = getChangedFiles(root, "HEAD");
+    if (!diff.ok) {
+      errors.push(diff.error);
+    } else {
+      changedFiles = diff.files;
+    }
+    const ignoredSensitive = getIgnoredSensitiveFiles(root);
+    if (!ignoredSensitive.ok) {
+      errors.push(ignoredSensitive.error);
+    } else {
+      changedFiles = [...new Set([...changedFiles, ...ignoredSensitive.files])].sort();
+    }
+  }
+
+  let realRoot = root;
+  try {
+    realRoot = realpathSync(root);
+  } catch {
+    // Keep resolved root.
+  }
+
+  const violations = [];
+  const allowedPaths = Array.isArray(activeTask?.allowedPaths) ? activeTask.allowedPaths : [];
+  for (const file of changedFiles) {
+    if (isSymlinkEscapingRoot(root, realRoot, file)) {
+      violations.push({ file, reason: "symlink_escape" });
+      continue;
+    }
+    const isCoreTierD =
+      DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file);
+    if (isCoreTierD) {
+      violations.push({ file, reason: "default_sensitive_path" });
+      continue;
+    }
+    if (customRiskPaths.tierD.some((p) => matchPattern(file, p))) {
+      violations.push({ file, reason: "custom_tier_d_path" });
+      continue;
+    }
+    if (activeTask && allowedPaths.length > 0 && !isHandoffMetadataPath(file)) {
+      const allowed = allowedPaths.some((p) => matchPattern(file, p));
+      if (!allowed) {
+        violations.push({ file, reason: "outside_allowed_paths" });
+      }
+    }
+  }
+
+  const baseRiskTier = classifyRiskTier(changedFiles, { customRiskPaths });
+  const effectiveRiskTier = secretFindings.length > 0 ? "D" : baseRiskTier;
+  if (effectiveRiskTier === "D" && violations.every((v) => v.reason !== "default_sensitive_path" && v.reason !== "custom_tier_d_path")) {
+    errors.push("Tier D risk detected (secret finding).");
+  }
+
+  const ok = errors.length === 0 && violations.length === 0 && effectiveRiskTier !== "D";
+  return {
+    ok,
+    activeTaskId: activeTask?.id ?? null,
+    allowedPaths,
+    changedFiles,
+    riskTier: effectiveRiskTier,
+    violations,
+    errors,
+  };
+}
+
+function runCommandsStage(root, cfg, tier, { skip = false } = {}) {
+  const cmds = cfg?.commands && typeof cfg.commands === "object" ? cfg.commands : {};
+  const toRun = [];
+  if (typeof cmds.verify === "string" && cmds.verify.trim()) {
+    toRun.push({ label: "verify", command: cmds.verify.trim() });
+  } else {
+    for (const key of COMMAND_KEYS) {
+      if (typeof cmds[key] === "string" && cmds[key].trim()) {
+        toRun.push({ label: key, command: cmds[key].trim() });
+      }
+    }
+  }
+
+  if (toRun.length === 0) {
+    if (tier === "strict") {
+      return {
+        ok: false,
+        status: "FAIL",
+        results: [],
+        error: "Tier 'strict' requires at least one verification command in ske.config.json (commands.verify or test/lint/typecheck/build).",
+      };
+    }
+    return {
+      ok: true,
+      status: "skipped",
+      results: [],
+      note: "No verification commands configured in ske.config.json.",
+    };
+  }
+
+  if (skip) {
+    return {
+      ok: true,
+      status: "skipped",
+      results: toRun.map((c) => ({ ...c, ok: true, status: "skipped", exitCode: 0 })),
+    };
+  }
+
+  const results = [];
+  let allOk = true;
+  for (const item of toRun) {
+    const res = runShellCommand(root, item.command, item.label);
+    results.push(res);
+    if (!res.ok) allOk = false;
+  }
+  return {
+    ok: allOk,
+    status: allOk ? "PASS" : "FAIL",
+    results,
+  };
+}
+
+function runCustomGatesStage(root, cfg, { skip = false } = {}) {
+  const gates = Array.isArray(cfg?.customGates)
+    ? cfg.customGates.filter((g) => typeof g === "string" && g.trim()).map((g) => g.trim())
+    : [];
+  if (gates.length === 0) {
+    return { ok: true, status: "skipped", results: [] };
+  }
+  if (skip) {
+    return {
+      ok: true,
+      status: "skipped",
+      results: gates.map((g, i) => ({ label: `customGate:${i + 1}`, command: g, ok: true, status: "skipped", exitCode: 0 })),
+    };
+  }
+  const results = [];
+  let allOk = true;
+  for (let i = 0; i < gates.length; i += 1) {
+    const res = runShellCommand(root, gates[i], `customGate:${i + 1}`);
+    results.push(res);
+    if (!res.ok) allOk = false;
+  }
+  return {
+    ok: allOk,
+    status: allOk ? "PASS" : "FAIL",
+    results,
+  };
+}
+
+export function evaluateVerify(root, { runCommands = true } = {}) {
+  const resolvedRoot = resolve(root);
+  const cfg = readSkeConfig(resolvedRoot);
+  const resolvedTier = cfg ? resolveTier(cfg) : { ok: true, tier: "standard" };
+  const tier = resolvedTier.ok ? resolvedTier.tier : "standard";
+  const { branch, head } = getGitHeadInfo(resolvedRoot);
+
+  const secretScan = runSecretStage(resolvedRoot);
+  const guard = runGuardStage(resolvedRoot, cfg, secretScan.findings);
+  const commands = runCommandsStage(resolvedRoot, cfg, tier, { skip: !runCommands });
+  const customGates = runCustomGatesStage(resolvedRoot, cfg, { skip: !runCommands });
+
+  const ok = secretScan.ok && guard.ok && commands.ok && customGates.ok;
+  const result = {
+    ok,
+    schemaVersion: CLI_JSON_SCHEMA_VERSION,
+    root: resolvedRoot,
+    tier,
+    branch,
+    head,
+    timestamp: new Date().toISOString(),
+    secretScan,
+    guard,
+    commands,
+    customGates,
+  };
+
+  writeLastVerify(resolvedRoot, result);
+  return result;
+}
+
+export function formatVerifyReport(res) {
+  const lines = [
+    `verify: ${res.ok ? "PASS" : "FAIL"} tier=${res.tier} branch=${res.branch} head=${res.head}`,
+    `  secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}`,
+    `  guard: ${res.guard.ok ? "PASS" : "FAIL"} riskTier=${res.guard.riskTier} violations=${res.guard.violations.length}${res.guard.activeTaskId ? ` task=${res.guard.activeTaskId}` : ""}`,
+    `  commands: ${res.commands.status} (${res.commands.results.length})`,
+    `  customGates: ${res.customGates.status} (${res.customGates.results.length})`,
+  ];
+  for (const f of res.secretScan.findings) {
+    lines.push(`    SECRET [${f.rule}] ${f.file}:${f.line} (${f.preview})`);
+  }
+  for (const v of res.guard.violations) {
+    lines.push(`    VIOLATION [${v.reason}]: ${v.file}`);
+  }
+  if (res.commands.error) lines.push(`    COMMANDS ERROR: ${res.commands.error}`);
+  return lines.join("\n");
+}
+
+export function runVerifyCli(args, defaultRoot) {
+  const asJson = args.includes("--json");
+  const rootRes = extractRootArg(args, defaultRoot);
+  if (!rootRes.ok) {
+    if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error, { flag: "--root" });
+    else console.error(`verify ERROR: ${rootRes.error}`);
+    return 2;
+  }
+  const result = evaluateVerify(rootRes.root);
+  if (asJson) emitJsonResult(result);
+  else console.log(formatVerifyReport(result));
+  return result.ok ? 0 : 1;
+}

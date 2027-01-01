@@ -4,8 +4,8 @@
   "subtitle": "SSOT (`AGENTS.md`). Docs: `ske <cmd> --help`, `docs/references/`.",
   "readingOrder": [
     "`AGENTS.md`, `AGENTS.local.md` (if present), `.handoff/STATE.md`, then `ske next`.",
-    "Before coding: `.handoff/DISCOVERY.md` + `ske preflight` (stop on open `HIGH`).",
-    "Active `TaskPacket` only; if `steered: false`, align `ske.config.json` + stack ADR + `VERIFY.md`."
+    "Main loop: `ske next` -> `ske handoff start` -> `ske verify` -> `ske handoff done` (`ske preflight` on open `HIGH`).",
+    "Active task only; if `steered: false`, align `ske.config.json` + stack ADR + `VERIFY.md`."
   ],
   "grounding": [
     "Cite `file:line` / URL+date; verify with raw output + exit code. Never fabricate.",

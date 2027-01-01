@@ -4,8 +4,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { CLI_JSON_SCHEMA_VERSION } from "./cli-output.mjs";
 import { inspectProjectDocs } from "./docs-engine.mjs";
 import { PENDING_EXCLUDE_REL } from "./exclude.mjs";
+import { getActiveHandoffTask, readRecentLogEntries } from "./handoff-engine.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
 import { summarizeIsolatedTasksForNext } from "./task-isolation.mjs";
 import { resolveTier } from "./tier-config.mjs";
@@ -82,7 +84,18 @@ export function evaluateNext(root) {
   const cfg = readSkeConfig(resolvedRoot);
   const pendingExclude = existsSync(join(resolvedRoot, ...PENDING_EXCLUDE_REL.split("/")));
   const preflight = evaluatePreflight(resolvedRoot);
-  const activeTask = parseActiveTask(resolvedRoot);
+  const activeTaskObj = getActiveHandoffTask(resolvedRoot);
+  const activeTask = activeTaskObj ? activeTaskObj.id : parseActiveTask(resolvedRoot);
+  const activeTaskInfo = activeTaskObj
+    ? {
+        id: activeTaskObj.id,
+        title: activeTaskObj.title,
+        status: activeTaskObj.status,
+        allowedPaths: activeTaskObj.allowedPaths,
+      }
+    : (activeTask ? { id: activeTask, title: activeTask, status: "IN_PROGRESS", allowedPaths: [] } : null);
+  const recentLog = readRecentLogEntries(resolvedRoot, 3);
+  const stateSummary = readTextSafe(join(resolvedRoot, ".handoff/STATE.md"));
   const taskPackets = countTaskPackets(resolvedRoot);
   const isolatedTasks = summarizeIsolatedTasksForNext(resolvedRoot);
   const docs = inspectProjectDocs(resolvedRoot);
@@ -210,15 +223,24 @@ export function evaluateNext(root) {
     }
   }
 
+  const recommendedAction = activeTaskInfo
+    ? "ske verify"
+    : (agentCommands[0] || "ske check");
+
   return {
     ok: true,
+    schemaVersion: CLI_JSON_SCHEMA_VERSION,
     root: resolvedRoot,
     phase,
     summary,
     blockers,
     agentCommands,
+    recommendedAction,
+    activeTask: activeTaskInfo,
+    recentLog,
     humanAction,
     state: {
+      summary: stateSummary != null ? stateSummary.trimEnd() : null,
       isGitRepo: git.isGitRepo,
       hasHeadCommit: git.hasHeadCommit,
       branch: git.branch,
@@ -243,7 +265,11 @@ export function formatNextReport(result) {
   const lines = [
     `next: ${result.phase}`,
     `  summary: ${result.summary}`,
+    `  recommendedAction: ${result.recommendedAction}`,
   ];
+  if (result.activeTask) {
+    lines.push(`  activeTask: ${result.activeTask.id} (${result.activeTask.status}) - ${result.activeTask.title}`);
+  }
   if (result.blockers.length > 0) {
     lines.push("  blockers:");
     for (const b of result.blockers) lines.push(`    - ${b}`);

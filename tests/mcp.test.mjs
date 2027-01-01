@@ -153,10 +153,20 @@ test("ske mcp handles lifecycle, tools/list, tools/call with provenance, errors,
     assert.deepEqual(names, [
       "ske_adopt",
       "ske_capabilities",
+      "ske_check",
       "ske_context",
+      "ske_docs_status",
       "ske_guard_check",
+      "ske_handoff_done",
+      "ske_handoff_start",
+      "ske_handoff_status",
+      "ske_handoff_sync",
       "ske_impact",
+      "ske_next",
+      "ske_review_diff",
       "ske_scan",
+      "ske_secret_scan",
+      "ske_verify",
     ]);
     for (const tool of tools) {
       assert.equal(tool.inputSchema.type, "object");
