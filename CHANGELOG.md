@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+> Open-Core release `v0.5.0` (`package.json` `"version": "0.5.0"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Delivers 2-step onboarding (`ske init` -> `ske next`), the 4-step deterministic main loop backed by atomic `.handoff/` SSOT, zero domain presets, a Full-Loop MCP Server (16 tools), and `<= 850 / 2000` always-loaded tokens.
+
+### Breaking / Removed
+- **Zero domain presets:** removed all 16 legacy `project-profiles`, `docs/presets/`, and `scripts/intel/robotics.mjs`. Rigor is configured solely via `--tier` (`lite`, `standard`, `strict`) and `--mode` (`local`, `team`).
+- **Unified config schema:** removed 7 overlapping legacy config fields (`profile`, `profiles`, `preset`, `stackPreset`, `domainProfile`, etc.) in favor of a single canonical `ske.config.json`.
+- **Benchmark & stale i18n cleanup:** removed `benchmarks/` (preserved on tag `v0.4.1`) and 8 outdated `v0.2.0` `docs/i18n/` stub READMEs; English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are the maintained languages.
+
+### Added & Changed
+- **2-Step Onboarding (`ske init` -> `ske next`):** `scripts/init.mjs` auto-detects verification commands (`package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`/`pytest.ini`/`requirements.txt`, `Makefile`), scaffolds `ske.config.json`, `.handoff/{PLAN.md,LOG.md,STATE.md}`, and thin adapters (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`), and never overwrites custom brownfield user files without `--force`.
+- **Atomic `.handoff/` SSOT Engine & 4-Step Main Loop:** added `scripts/handoff-engine.mjs`, `scripts/commands/handoff.mjs`, and `scripts/commands/verify.mjs` implementing `next` -> `handoff start` -> `verify` -> `handoff done` with auto-generated `.handoff/STATE.md` (`<= 15` lines, `<= 120` tokens).
+- **Full-Loop MCP Server:** expanded `scripts/mcp-server.mjs` to 16 stdio tools covering read-only inspection and the full `next`, `verify`, `handoff_start`, `handoff_done`, and `handoff_sync` loop.
+- **Safe Customizability & CLI Split:** added `AGENTS.local.md` overlay and `customRiskPaths` (`tierC`/`tierD`) without allowing core Tier D bypass, separated Core vs Optional Modules (`ske task`, `skill-packs`), enforced `schemaVersion: 1` and `stderrBytes: 0` across `--json` outputs, and trimmed always-loaded tokens to `<= 850 / 2000`.
+- **Dynamic Version Checks:** updated version-asserting tests to read dynamically from `package.json`.
+
 ## [0.4.1] - 2026-12-31
 
 > Patch release `v0.4.1` (`package.json` `"version": "0.4.1"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Consolidates PR #66–#79 plus release-readiness alignment. Cross-OS CI verified on Ubuntu, Windows, and macOS (Node 18/20/22; `ci-macos.yml` Run `52909914116`, all 4 jobs `success`). Always-loaded budget stays `<= 1120 / 2000` tokens.

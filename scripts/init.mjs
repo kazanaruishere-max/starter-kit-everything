@@ -8,6 +8,7 @@ import { join, parse, resolve, sep } from "node:path";
 import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
 import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
+import { CLI_JSON_SCHEMA_VERSION } from "./cli-output.mjs";
 import {
   ADR_STACK_TEMPLATE_REL,
   BASE_PROJECT_FILES,
@@ -69,40 +70,125 @@ function isSkeGeneratedGovernanceFile(rel, destPath, existingManifest) {
 
 function buildStarterState(tier = "standard") {
   const lines = [
+    "<!-- ske-generated: handoff-state -->",
     "# SKE State",
-    "",
-    "> The only mandatory read at session start. Keep <= 60 lines.",
-    "",
-    "- Updated: TBD",
-    "- Project: TBD",
-    "- Phase: Discovery",
-    `- Tier: ${tier}`,
-    "- Mode: active (`steered: false`) / `active_task: null`",
-    "- Active task: none",
-    "- Task packet: none",
-    "",
-    "## Done",
-    "- Initialized SKE starter files.",
-    "",
-    "## In Progress",
-    "- Complete `.handoff/DISCOVERY.md` before implementation.",
-    "",
+    `- Tier: \`${tier}\` | active_task: null`,
     "## Next",
-    "- Run `ske preflight` to verify no `HIGH` discovery item is open.",
-    "",
-    "## Blockers",
-    "- none",
-    "",
-    "## Open Questions",
-    "- See `.handoff/DISCOVERY.md`.",
+    "- `ske next`",
     "",
   ];
   return lines.join("\n");
 }
 
-function buildStarterConfig(tier = "standard", mode = "local") {
+function buildStarterPlan() {
+  return [
+    "# Active Plan",
+    "",
+    "Update this file with current goals and upcoming task IDs.",
+    "Use `ske handoff start <ID> --title \"...\"` to begin a task.",
+    "",
+  ].join("\n");
+}
+
+function buildStarterLog() {
+  return "# Handoff Log\n";
+}
+
+function detectNodePackageManager(targetDir) {
+  if (existsSync(join(targetDir, "pnpm-lock.yaml"))) return "pnpm";
+  if (existsSync(join(targetDir, "yarn.lock"))) return "yarn";
+  if (existsSync(join(targetDir, "bun.lock")) || existsSync(join(targetDir, "bun.lockb"))) return "bun";
+  return "npm";
+}
+
+export function detectProjectCommands(targetDir) {
+  const commands = {
+    test: null,
+    lint: null,
+    typecheck: null,
+    build: null,
+    verify: null,
+  };
+  if (!existsSync(targetDir)) return commands;
+
+  // 1. Node.js (package.json)
+  const pkgPath = join(targetDir, "package.json");
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      const scripts = pkg?.scripts && typeof pkg.scripts === "object" ? pkg.scripts : {};
+      const pm = detectNodePackageManager(targetDir);
+      const runCmd = (name) => (name === "test" ? `${pm} test` : `${pm} run ${name}`);
+      for (const key of ["test", "lint", "typecheck", "build", "verify"]) {
+        const val = scripts[key];
+        if (typeof val !== "string" || !val.trim()) continue;
+        if (key === "test" && /no test specified/i.test(val)) continue;
+        commands[key] = runCmd(key);
+      }
+    } catch {
+      // Ignore malformed package.json during heuristic detection.
+    }
+  }
+
+  // 2. Rust (Cargo.toml)
+  if (existsSync(join(targetDir, "Cargo.toml"))) {
+    if (!commands.test) commands.test = "cargo test";
+    if (!commands.lint) commands.lint = "cargo clippy";
+    if (!commands.typecheck) commands.typecheck = "cargo check";
+    if (!commands.build) commands.build = "cargo build";
+  }
+
+  // 3. Go (go.mod)
+  if (existsSync(join(targetDir, "go.mod"))) {
+    if (!commands.test) commands.test = "go test ./...";
+    if (!commands.lint) commands.lint = "go vet ./...";
+    if (!commands.build) commands.build = "go build ./...";
+  }
+
+  // 4. Python (pyproject.toml / pytest.ini / requirements.txt)
+  const pyprojectPath = join(targetDir, "pyproject.toml");
+  const hasPyproject = existsSync(pyprojectPath);
+  const hasPytestIni = existsSync(join(targetDir, "pytest.ini"));
+  const hasRequirements = existsSync(join(targetDir, "requirements.txt"));
+  if (hasPyproject || hasPytestIni || hasRequirements) {
+    let pyText = "";
+    if (hasPyproject) {
+      try { pyText = readFileSync(pyprojectPath, "utf8"); } catch { pyText = ""; }
+    }
+    if (!commands.test && (hasPytestIni || /pytest/i.test(pyText) || existsSync(join(targetDir, "tests")))) {
+      commands.test = "pytest";
+    }
+    if (!commands.lint && /\bruff\b/i.test(pyText)) {
+      commands.lint = "ruff check .";
+    }
+  }
+
+  // 5. Makefile fallback
+  const makefilePath = join(targetDir, "Makefile");
+  if (existsSync(makefilePath)) {
+    try {
+      const mk = readFileSync(makefilePath, "utf8");
+      if (!commands.test && /^test\s*:/m.test(mk)) commands.test = "make test";
+      if (!commands.lint && /^lint\s*:/m.test(mk)) commands.lint = "make lint";
+      if (!commands.build && /^build\s*:/m.test(mk)) commands.build = "make build";
+    } catch {
+      // Ignore unreadable Makefile.
+    }
+  }
+
+  return commands;
+}
+
+function buildStarterConfig(tier = "standard", mode = "local", detectedCommands = null) {
   const isStandardOrAbove = tier === "standard" || tier === "strict";
   const warnAllowed = tier === "lite" && mode === "local";
+  const commands = {
+    test: detectedCommands?.test ?? null,
+    lint: detectedCommands?.lint ?? null,
+    typecheck: detectedCommands?.typecheck ?? null,
+    build: detectedCommands?.build ?? null,
+    verify: detectedCommands?.verify ?? null,
+  };
   return `${JSON.stringify(
     {
       version: 1,
@@ -135,13 +221,7 @@ function buildStarterConfig(tier = "standard", mode = "local") {
         ciRequiredInProduction: isStandardOrAbove,
         protectedBranchPolicy: warnAllowed ? "warn" : "block",
       },
-      commands: {
-        test: null,
-        lint: null,
-        typecheck: null,
-        build: null,
-        verify: null,
-      },
+      commands,
       customRiskPaths: {
         tierC: [],
         tierD: [],
@@ -157,7 +237,7 @@ function buildStarterConfig(tier = "standard", mode = "local") {
   )}\n`;
 }
 
-function buildFilePlan(skeRoot, mode = "local", tier = "standard") {
+function buildFilePlan(skeRoot, mode = "local", tier = "standard", detectedCommands = null) {
   const readTemplate = (rel) => {
     const full = join(skeRoot, rel);
     if (!existsSync(full)) {
@@ -169,14 +249,18 @@ function buildFilePlan(skeRoot, mode = "local", tier = "standard") {
   const instr = loadCoreInstructions(skeRoot);
   const agentsContent = renderTarget("agents-core", instr, { adapterId: "agents-core" });
   const geminiContent = renderTarget("gemini-pointer", instr, { adapterId: "gemini-antigravity" });
+  const claudeContent = renderTarget("claude-pointer", instr, { adapterId: "claude-code" });
 
   const plan = [
     { rel: "AGENTS.md", content: agentsContent, templateRel: "AGENTS.md" },
     { rel: "GEMINI.md", content: geminiContent, templateRel: "GEMINI.md" },
+    { rel: "CLAUDE.md", content: claudeContent, templateRel: "CLAUDE.md" },
     { rel: "VERIFY.md", content: readTemplate("VERIFY.md"), templateRel: "VERIFY.md" },
+    { rel: ".handoff/PLAN.md", content: buildStarterPlan(), templateRel: null },
+    { rel: ".handoff/LOG.md", content: buildStarterLog(), templateRel: null },
     { rel: ".handoff/STATE.md", content: buildStarterState(tier), templateRel: null },
     { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
-    { rel: "ske.config.json", content: buildStarterConfig(tier, mode), templateRel: null },
+    { rel: "ske.config.json", content: buildStarterConfig(tier, mode, detectedCommands), templateRel: null },
     { rel: ADR_STACK_TEMPLATE_REL, content: readTemplate(ADR_STACK_TEMPLATE_REL), templateRel: ADR_STACK_TEMPLATE_REL },
   ];
 
@@ -262,6 +346,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     if (!cleanRes.ok) {
       return {
         ok: false,
+        schemaVersion: CLI_JSON_SCHEMA_VERSION,
         error: cleanRes.error,
         tier: tierInput,
         mode,
@@ -276,6 +361,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
     return {
       ok: true,
+      schemaVersion: CLI_JSON_SCHEMA_VERSION,
       tier: tierInput,
       mode,
       targetDir: resolvedTarget,
@@ -370,7 +456,8 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
   }
 
-  const plan = buildFilePlan(skeRoot, mode, tier);
+  const detectedCommands = detectProjectCommands(resolvedTarget);
+  const plan = buildFilePlan(skeRoot, mode, tier, detectedCommands);
   const existingManifest = readExistingManifest(resolvedTarget);
   const created = [];
   const skipped = [];
@@ -464,15 +551,6 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     }
   }
 
-  // Detect custom CLAUDE.md even though init does not generate CLAUDE.md directly.
-  if (!force) {
-    const claudeDest = join(resolvedTarget, "CLAUDE.md");
-    if (existsSync(claudeDest) && !isSkeGeneratedGovernanceFile("CLAUDE.md", claudeDest, existingManifest)) {
-      preservedCustom.push("CLAUDE.md");
-      warnings.push("Preserved custom brownfield file 'CLAUDE.md' (not SKE-generated). Merge SKE pointers manually if needed.");
-    }
-  }
-
   let excludeResult = null;
   let gitignoreResult = null;
   if (mode === "local") {
@@ -539,10 +617,13 @@ export function initProject(targetDir = process.cwd(), options = {}) {
 
   return {
     ok: true,
+    schemaVersion: CLI_JSON_SCHEMA_VERSION,
     tier,
     mode,
     targetDir: resolvedTarget,
     dryRun,
+    detectedCommands,
+    nextCommand: "ske next",
     created,
     skipped,
     overwritten,
@@ -597,5 +678,12 @@ export function formatInitReport(result) {
   for (const h of result.hints ?? []) {
     lines.push(`  HINT: ${h}`);
   }
+  const detected = Object.entries(result.detectedCommands ?? {})
+    .filter(([, v]) => typeof v === "string" && v.length > 0)
+    .map(([k, v]) => `${k}=${v}`);
+  if (detected.length > 0) {
+    lines.push(`  detected commands: ${detected.join(", ")}`);
+  }
+  lines.push(`  Next: ${result.nextCommand ?? "ske next"}`);
   return lines.join("\n");
 }

@@ -41,7 +41,18 @@ test("init tier=lite creates only minimal files without internal dirs or legacy 
     assert.equal(json.dryRun, false);
     assert.deepEqual(
       json.created.sort(),
-      [".handoff/DISCOVERY.md", ".handoff/STATE.md", "AGENTS.md", "GEMINI.md", "VERIFY.md", "docs/project/adr-stack-template.md", "ske.config.json"],
+      [
+        ".handoff/DISCOVERY.md",
+        ".handoff/LOG.md",
+        ".handoff/PLAN.md",
+        ".handoff/STATE.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        "VERIFY.md",
+        "docs/project/adr-stack-template.md",
+        "ske.config.json",
+      ],
     );
     assert.deepEqual(json.skipped, []);
     assert.deepEqual(json.overwritten, []);
@@ -63,7 +74,7 @@ test("init tier=lite creates only minimal files without internal dirs or legacy 
 
     const state = readFileSync(join(target, ".handoff/STATE.md"), "utf8");
     assert.doesNotMatch(state, /feat\/readme-i18n-mcp/);
-    assert.match(state, /Tier: lite/);
+    assert.match(state, /Tier:\s*`?lite`?/);
   } finally {
     rmSync(target, { recursive: true, force: true });
   }

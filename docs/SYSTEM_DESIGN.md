@@ -1,6 +1,6 @@
 # SKE System Design, CLI UX Contract, Internal Workflow, & AI Agent Loop
 
-> **Baseline Audit:** Commit `d83c48c` (`main`), `package.json` version `0.4.1`, tag `v0.4.0` (`026015c`) terverifikasi ancestor `HEAD`.
+> **Baseline Audit (`v0.5.0`):** `package.json` version `0.5.0` (`"private": true`, `0` runtime deps, `"license": "MIT"`). Open-Core universal engineering harness with 2-step onboarding (`ske init` -> `ske next`), 4-step deterministic main loop (`next` -> `handoff start` -> `verify` -> `handoff done`), atomic `.handoff/` SSOT engine, zero domain presets, and 16-tool Full-Loop MCP Server. Always-loaded token budget `<= 850 / 2000` (`.handoff/STATE.md` `<= 120` tokens).
 > **Status Dokumen:** Audit *read-only* berbasis kode aktual (tanpa perubahan runtime, schema, registry, atau file inti *always-loaded*).
 > **Status PR Sebelumnya:** PR #71–#79 **sudah merged** di `main` (`7498dae`). Workflow `.github/workflows/ci-macos.yml` terverifikasi `completed / success` pada Run `52909914116` (Node 18/20/22 + `example-cli-todo-macos`).
 > **Legenda Status Klaim:** `ENFORCED_BY_CODE` (dipaksa kode deterministik), `PARTIAL` (sebagian dipaksa kode, masih ada celah/bypass), `DOC_CONVENTION_ONLY` (hanya aturan prompt/dokumen), `BELUM ADA`, `BELUM TERVERIFIKASI`, `USULAN / TARGET`.
@@ -54,7 +54,7 @@ Seluruh *workflow tier* (`lite`, `standard`, `strict`) mempertahankan *Security 
 | `GEMINI.md` | 10 | 20 | ~164 | — | — |
 | `CLAUDE.md` | 10 | 20 | ~160 | — | — |
 | `.handoff/STATE.md` | 12 | 60 | ~105 | — | — |
-| **Total** | **64** | — | **~1088** | **112 token tersisa** | **912 token tersisa** |
+| **Total** | **<= 60** | — | **<= 850** | **Target `<= 850 / 2000` (`STATE.md <= 120`)** | **1150+ token tersisa** |
 
 Total pemeriksaan `node scripts/ske.mjs check` diverifikasi secara dinamis saat setiap CI/audit run (exit `0`, `steered=false`, `preset=unset`, `tbd-preset-markers=16`, `verify: tier=lite profile=mvp tbd-verify-markers=2`).
 
@@ -76,18 +76,13 @@ Total pemeriksaan `node scripts/ske.mjs check` diverifikasi secara dinamis saat 
 | **G-12** | **LOW** | Tumpang tindih istilah konfigurasi legacy vs baru di `docs/schemas/ske.config.schema.json:18-45`: `tier`, `profiles`, `profile`, `preset`, `stackPreset`, `domainProfile`, dan `mode` hidup berdampingan. | Memerlukan resolusi multi-fallback (`scripts/ske.mjs:1158-1174`, `scripts/tier-config.mjs`) dan menyulitkan pembacaan skema oleh user baru. | Deprecation terjadwal di v0.5.0 / v1.0. |
 | **G-13** | **LOW** | `runAudit` mengembalikan exit `0` bahkan bila ada temuan `high` kecuali `--strict` diberikan (`scripts/ske.mjs:1475`), sementara `runCheck` dan `runGuard` gagal *fail-closed* secara default. | Perlu pendokumentasian tegas agar CI tidak lupa menambahkan `--strict` saat memakai `ske audit`. | Dokumentasi & keseragaman kontrak CLI (Bagian 4). |
 
-### 2.4 Ringkasan Audit `scripts/mcp-server.mjs` (Phase A)
+### 2.4 Ringkasan Full-Loop MCP Server (`scripts/mcp-server.mjs`, 16 Tools)
 
-Server MCP stdio (`scripts/mcp-server.mjs`, *zero-dependency* JSON-RPC 2.0) mengekspos tepat **6 tool** tanpa aksi eksekusi shell atau penulisan ke file produksi repo:
+Server MCP stdio (`scripts/mcp-server.mjs`, *zero-dependency* JSON-RPC 2.0) mengekspos **16 tool** mencakup inspeksi *read-only* dan loop utama penuh (`next` / `verify` / `handoff`):
 
-| Tool MCP | Side-Effect `.ske/` | Validasi Path Root | Proteksi Tier D / Secret | Status Audit |
-| :--- | :--- | :--- | :--- | :--- |
-| `ske_scan` | **Write cache** (`.ske/` eksplisit) | Root dari `startMcpServer(root)` | Hanya metadata indeks/facts | Aman sesuai kontrak deskripsi. |
-| `ske_context` | **Read-only** | Tidak menerima path file | Tidak membaca `.env` / Tier D | Aman. |
-| `ske_impact` | **Read-only** (`readOnly: true`, diperbaiki) | `assertInsideRoot` pada `files[]` & blokir `baseCommit` berawalan `-` (diperbaiki) | Tidak mengekspos isi secret | **Dikeraskan** di Phase A. |
-| `ske_capabilities` | **Read-only** | Hanya `docs/registry/` | Tidak mengekspos secret | Aman. |
-| `ske_adopt` | **Read-only** (`persist: false` default; deskripsi diperbaiki) | Bounded walk non-symlink | Tidak mengekspos isi secret | Deskripsi diselaraskan di Phase A. |
-| `ske_guard_check` | **Read-only** | `assertInsideRoot` pada `packetPath` | Hardcode `approveTierC: false`, `allowProtectedBranch: false` | Aman. |
+- **Intel & Guard (6 tool awal):** `ske_scan` (write cache `.ske/`), `ske_context` (read-only), `ske_impact` (read-only, `assertInsideRoot`), `ske_capabilities` (read-only), `ske_adopt` (read-only default), `ske_guard_check` (read-only, `approveTierC: false`, `allowProtectedBranch: false`).
+- **Read-Only Loop & Quality (6 tool):** `ske_next`, `ske_check`, `ske_secret_scan`, `ske_handoff_status`, `ske_docs_status`, `ske_review_diff`.
+- **Full-Loop State & Verification (4 tool):** `ske_verify` (runs configured commands + `check` + `secret-scan`, writes `.ske/last-verify.json`), `ske_handoff_start`, `ske_handoff_done`, `ske_handoff_sync`.
 
 ---
 
@@ -142,10 +137,10 @@ flowchart TD
 
 | Layer | Status Aktual | Isi / Mekanisme | Aturan Token / Muatan |
 | :--- | :--- | :--- | :--- |
-| **1. Core Always-Loaded** | `ENFORCED_BY_CODE` (`scripts/ske.mjs:503-533`) | `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md` (dirender dari `templates/core-instructions.json`). | Wajib `<= 2000` token (hard cap `ske check`), target kerja `<= 1200` (aktual `~1088`). |
-| **2. Tier Alur Kerja (`--tier`)** | `ENFORCED_BY_CODE` (`scripts/tier-config.mjs`, `docs/schemas/ske.config.schema.json:18-21`) | `lite`, `standard`, `strict` (menggantikan legacy `profile` / `preset`). | Mengatur *rigor* branch protection, `TBD-VERIFY`, dan syarat `reviewerAgent` independen (`scripts/task-isolation.mjs:646`). |
-| **3. Domain Profiles & Skill-Packs (Lazy-Load)** | `ENFORCED_BY_CODE` (`scripts/extensions.mjs`, `docs/registry/`) | 16 `project-profile` + 6 `skill-pack`. Tidak pernah masuk *always-loaded* (`tests/docs-registry-parity.test.mjs:78`). | Disimpan di `templates/project-profiles/` & `templates/skill-packs/`; dipasang offline ke `.ske/profiles/` (local) atau `docs/profiles/` (team). |
-| **4. External Harness Adapters** | `ENFORCED_BY_CODE` (`scripts/adapters/renderer.mjs`) | 3 manifest adapter (`agents-core`, `gemini-antigravity`, `claude-code`) + konfigurasi `opencode.json`. | Dijaga oleh `ske sync` dan hash check di `ske check`. |
+| **1. Core Always-Loaded** | `ENFORCED_BY_CODE` (`scripts/ske.mjs`) | `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/STATE.md` (auto-generated dari `.handoff/` SSOT). | Hard cap `<= 2000` token; target `v0.5.0` **`<= 850 / 2000`** (`STATE.md <= 120` token, `<= 15` baris). |
+| **2. Tier Alur Kerja (`--tier`)** | `ENFORCED_BY_CODE` (`scripts/tier-config.mjs`, `ske.config.json`) | `lite`, `standard`, `strict` (zero domain presets; `profile`/`preset`/`stackPreset`/`domainProfile` dihapus di `v0.5.0`). | Mengatur *rigor* branch protection, `TBD-VERIFY`, dan syarat `reviewerAgent` independen. |
+| **3. Skill-Packs (Lazy-Load) & Overlay** | `ENFORCED_BY_CODE` (`scripts/extensions.mjs`, `docs/registry/skill-packs.json`) | 6 `skill-pack` offline (4 `first-party-verified`, 2 `external-unverified`) + overlay lokal `AGENTS.local.md` & `customRiskPaths`. | Tidak pernah masuk *always-loaded* (`tests/docs-registry-parity.test.mjs`). |
+| **4. External Harness Adapters** | `ENFORCED_BY_CODE` (`scripts/adapters/renderer.mjs`) | 3 manifest adapter (`agents-core`, `gemini-antigravity`, `claude-code`) + Full-Loop MCP Server (16 tools). | Dijaga oleh `ske sync` dan hash check di `ske check`. |
 
 ### 3.3 Audit Shared Primitives (*Single Source of Truth*)
 

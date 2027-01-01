@@ -1,7 +1,7 @@
 ---
 derived_from: README.md
 lang: id
-synced_rev: v0.4.0
+synced_rev: v0.5.0
 ---
 
 <div align="center">
@@ -11,8 +11,8 @@ synced_rev: v0.4.0
 <h1>Starter Kit Everything (SKE)</h1>
 
 <p>
-  <strong>Harness rekayasa tingkat proyek yang ringan untuk pengembangan perangkat lunak berbantuan AI.</strong><br />
-  Menjembatani <strong>Developer ↔ SKE ↔ AI Agent</strong> agar proyek baru (greenfield) maupun proyek existing (brownfield) tetap terstruktur, terukur, dan dapat diverifikasi.
+  <strong>Harness rekayasa Open-Core universal kelas FDE untuk pengembangan berbantuan AI.</strong><br />
+  Menjembatani <strong>Developer ↔ SKE ↔ AI Agent</strong> dengan guardrails deterministik, state atomik, dan nol dependensi runtime.
 </p>
 
 <p>
@@ -20,7 +20,7 @@ synced_rev: v0.4.0
   <a href="../id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.4.1](https://img.shields.io/badge/version-0.4.1%20(private)-yellow)](../../../package.json)
+[![Version: 0.5.0](https://img.shields.io/badge/version-0.5.0%20(private)-yellow)](../../../package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../../../LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](../../../package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](../../../package.json)
@@ -29,158 +29,129 @@ synced_rev: v0.4.0
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](../../../README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](../README.md).
 >
-> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.4.1`). SKE belum dipublikasikan ke registry npm publik. Pasang secara lokal dari satu folder clone (`npm link`) atau tarball `.tgz` dari GitHub Release / `npm pack` (unduhan langsung tanpa auth berlaku jika repositori bersifat publik).
+> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.5.0`). SKE belum dipublikasikan ke npm publik. Pasang lokal dari satu folder clone (`npm link`) atau tarball `.tgz` hasil `npm pack`.
 
 ---
 
-## Mulai Cepat — Salin-Tempel ke AI Agent
+## Mulai Cepat — 2 Langkah (`ske init` → `ske next`)
 
-Tempel prompt ini ke AI agent Anda (Claude Code, Codex CLI, Gemini CLI, OpenCode, atau Antigravity). Agent akan memasang SKE sekali di satu folder pusat, menginisialisasi proyek Anda, dan memulai percakapan dengan bahasa yang mudah dipahami.
+Pasang sekali di satu folder pusat:
 
-```text
-Tolong pasangkan Starter Kit Everything (SKE) untuk saya (catatan: package.json masih "private": true, belum ada di npm publik):
-1. Clone https://github.com/kazanaruishere-max/starter-kit-everything.git ke ~/Tools/starter-kit-everything (jika belum ada) lalu jalankan `npm link`.
-2. Di folder proyek saya saat ini, jalankan `ske init --mode local --profile standard` (jika folder ini belum menjadi git repo, jalankan `git init` lalu `ske sync` sebelum `git add`).
-3. Jangan langsung menulis kode. Tanyakan apa yang ingin saya bangun atau ubah, lalu ajukan opsi singkat A/B/C dengan 1 default dan tampilkan 1 ringkasan Project Plan untuk persetujuan saya sebelum mulai coding.
+```bash
+git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
 ```
 
-### Quick Start Manual (3 Langkah)
+Lalu di folder proyek **greenfield** maupun **brownfield**:
 
-Jika Anda ingin menjalankan perintahnya sendiri:
+```bash
+# Langkah 1: Inisialisasi SKE (deteksi otomatis command test/lint/typecheck/build; aman tanpa menimpa file custom)
+ske init --mode local --tier standard
 
-1. **Install sekali (folder pusat):**
-   ```bash
-   git clone https://github.com/kazanaruishere-max/starter-kit-everything.git ~/Tools/starter-kit-everything && cd ~/Tools/starter-kit-everything && npm link
-   ```
-   *(Alternatif: pasang dari tarball `.tgz` lokal via GitHub Release / `npm pack`.)*
-2. **Inisialisasi proyek Anda:**
-   ```bash
-   cd /path/to/your-project && ske init --mode local --profile standard
-   ```
-   Jika folder belum berupa git repo, jalankan `git init` lalu `ske sync` sebelum `git add .` (pada `--mode local`). Gunakan `--mode team` agar dokumen/ADR tim bisa di-commit sementara state runtime (`.ske/`, `.handoff/STATE.md`) tetap diabaikan.
-3. **Jelaskan tujuan Anda dalam 3–4 kalimat:** Agent akan memeriksa kode existing (brownfield) atau mengajukan opsi **A / B / C** + 1 default (greenfield), menampilkan 1 ringkasan **Project Plan** untuk persetujuan Anda, dan menjalankan pemeriksaan SKE di balik layar dengan bahasa biasa.
+# Langkah 2: Minta SKE menentukan langkah berikutnya
+ske next
+```
 
-### Perintah Alur Kerja Utama (Sekilas)
+Atau kirim satu prompt singkat ke AI agent mana pun (Claude Code, Codex CLI, Gemini CLI, OpenCode, atau Antigravity):
 
-- **`ske docs init [--with api,data-model,design-system,operations]`** — Menyiapkan 4 dokumen inti milik proyek (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`) + 4 dokumen kondisional opsional dengan status `DRAFT` / `APPROVED` / `NEEDS_UPDATE` / `VERIFIED` (divalidasi oleh `ske docs check`).
-- **`ske next [--json]`** — Kompas Agent deterministik read-only yang melaporkan `phase`, `blockers[]`, `agentCommands[]`, dan `humanAction` lintas sesi.
+```text
+Jalankan `ske next` dan kerjakan task <ID>. Ikuti AGENTS.md, jaga edit di dalam allowedPaths, jalankan `ske verify` sebelum selesai, lalu tutup dengan `ske handoff done`.
+```
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.4.1`)
+## Empat Pilar Utama (`v0.5.0`)
 
-| Area | Status | Catatan |
-| --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (`pull_request` + `main`, Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS dijadwalkan harian / `workflow_dispatch` di `.github/workflows/ci-macos.yml` (0 run tercatat sejauh ini) |
-| `ske check` | `PASS` | Pemeriksaan template & kontrak diverifikasi langsung lewat `node scripts/ske.mjs check` |
-| Always-Loaded Token Budget | `PASS` | Target `<= 1200 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`, dicek lewat `node scripts/ske.mjs check`) |
-| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true` |
-| Live E2E Proof | `PARTIAL` | 1 greenfield Astro static docs build + isolated `ske e2e` PASS; brownfield & cross-harness live suite masih bertahap |
-| Benchmark LLM A/B/C | `UNVERIFIED` | Artefak historis benchmark Wave 1/2 dihapus di `v0.5.0`. SKE diposisikan sebagai **deterministic control plane** (`ske add` resolver, `ske review --diff`, `ske task` isolasi, `ske check`). |
+1. **2-Step Onboarding (`ske init` → `ske next`)**
+   Mendeteksi otomatis perintah verifikasi yang tersedia dari `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`/`pytest.ini`/`requirements.txt`, atau `Makefile`. Membuat/menyinkronkan `ske.config.json`, struktur `.handoff/` (`PLAN.md`, `LOG.md`, auto-generated `STATE.md`), dan adapter tipis (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) dalam satu perintah. Aman untuk proyek *brownfield*: file milik user (`README.md`, `AGENTS.local.md`, `ske.config.json`, serta file plan/log di `.handoff/`) tidak pernah ditimpa tanpa `--force`.
 
-> **Catatan terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif disinkronkan pada `v0.4.1`. 8 file bahasa lain di `docs/i18n/` masih berupa stub `v0.2.0`.
+2. **4-Step Deterministic Main Loop (`next` → `handoff start` → `verify` → `handoff done`)**
+   Menjadikan `.handoff/` sebagai sumber kebenaran tunggal (*atomic SSOT*: `PLAN.md`, `tasks/<ID>.json`, `LOG.md`) dan menghasilkan `.handoff/STATE.md` otomatis (`<= 15` baris, `<= 120` token). `ske verify` menjalankan perintah verifikasi repo, `ske check`, dan `ske secret-scan`, lalu menyimpan bukti ke `.ske/last-verify.json`.
+
+3. **Zero Domain Presets & Kustomisasi Aman**
+   Preset domain telah dihapus. Atur ketatnya alur kerja cukup melalui `--tier` (`lite`, `standard`, `strict`) dan `--mode` (`local`, `team`) pada satu `ske.config.json`. Tambahkan instruksi lokal di `AGENTS.local.md` dan path sensitif tambahan di `customRiskPaths.tierC` / `customRiskPaths.tierD` tanpa bisa mematikan Security Floor Tier D inti.
+
+4. **Dukungan Orchestrator Universal & Budget Token Hemat**
+   Seluruh output CLI `--json` mengembalikan JSON tunggal yang valid (`schemaVersion: 1`, `stderrBytes: 0`). Server MCP stdio tanpa dependensi (`ske mcp`) menyediakan 16 tool untuk inspeksi *read-only* hingga loop penuh `next` / `verify` / `handoff`. Total instruksi *always-loaded* (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`) tetap **`<= 850 / 2000` token** (diverifikasi langsung lewat `node scripts/ske.mjs check`).
 
 ---
 
-## Alur Kerja SKE
+## Arsitektur Ringkas
 
 ```mermaid
 flowchart LR
-    Dev["Developer<br/>(intent & approvals)"] <--> Agent["AI Agent<br/>(OpenCode, Claude Code,<br/>Codex CLI, Antigravity)"]
-    Agent <--> CLI["SKE CLI<br/>(init, scan, preflight,<br/>guard, secret-scan, audit, ci)"]
-    CLI <--> Repo["Target Repo<br/>(code, ADR, diagrams,<br/>TaskPacket, VERIFY.md)"]
+    Dev["Developer<br/>(intent & approvals)"] <--> Agent["AI Agent<br/>(Claude Code, Codex CLI,<br/>Gemini CLI, OpenCode, Antigravity)"]
+    Agent <--> Loop["SKE Core Loop<br/>(next -> handoff start -> verify -> handoff done)"]
+    Loop <--> Repo["Target Repo<br/>(ske.config.json, AGENTS.local.md,<br/>.handoff/, VERIFY.md)"]
 ```
 
-- **Developer** memegang kendali atas keputusan `HIGH`, persetujuan Tier C/D, merge, dan rilis.
-- **AI Agent** melakukan eksplorasi, perencanaan, pengeditan di dalam `allowedPaths`, dan menjalankan pemeriksaan deterministik.
-- **SKE CLI** menyediakan guardrails local-first berbasis Node.js (`>= 18`) tanpa dependensi runtime dan menyimpan state dalam file biasa (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.handoff/`).
+- **Developer** memegang kendali atas arsitektur, keputusan `HIGH`, persetujuan Tier C/D, merge, dan rilis.
+- **AI Agent** melakukan eksplorasi, mengedit di dalam `allowedPaths`, menjalankan verifikasi deterministik, dan melaporkan output mentah + exit code.
+- **SKE CLI / MCP** menegakkan schema, budget token, penjaga path, pemindaian secret, dan state `.handoff/` secara offline dengan `0` dependensi runtime.
 
 ---
 
-## Alur Kerja & Fitur Inti (`v0.4.1`)
+## Pemisahan Core vs Modul Opsional
 
-SKE memisahkan **ketatnya gerbang alur kerja (`--tier`)** dari **tema/domain proyek yang dipilih (`--profile`)** dan **cara git melacak file SKE (`--mode`)**.
+| Lapisan | Perintah / Aset | Fungsi |
+| --- | --- | --- |
+| **Core (Loop Utama)** | `init`, `next`, `handoff`, `verify`, `check`, `guard`, `secret-scan`, `docs`, `sync`, `hooks`, `mcp` | Onboarding 2 langkah, loop utama 4 langkah, `.handoff/` SSOT, Security Floor, dan Full-Loop MCP Server. |
+| **Opsional: Isolasi Multi-Agent** | `ske task <subcommand>` | Lease atomik *single-host*, git worktree terisolasi, merge lock serial, dan cek `builder !== reviewer`. |
+| **Opsional: Ekstensi Skill-Pack** | `list`, `add`, `remove` (`docs/registry/skill-packs.json`) | Panduan terkurasi offline yang dimuat *lazy-load* (tidak pernah masuk *always-loaded*). |
+| **Opsional: Intel & CI** | `scan`, `context`, `impact`, `adopt`, `audit`, `review`, `ci`, `release-prep`, `upgrade` | Indeks lokal, analisis brownfield, audit statis, bundle review diff, template CI, dan draft catatan rilis. |
 
-### Tipe Alur Kerja (`--tier`)
+### Tier Alur Kerja (`--tier`) & Security Floor
 
-| Tier | Cocok Untuk | File Starter & Gerbang | `TBD-VERIFY` | Protected Branch |
-| --- | --- | --- | --- | --- |
-| `lite` (simple) | Skrip cepat, prototipe, hackathon solo | File starter minimal; 2 dokumen inti (`README.md`, `docs/PRD.md`) | Diperbolehkan | `warn` **hanya** di `--mode local`; `block` di `--mode team` |
-| `standard` (medium, default) | Aplikasi web, API, CLI, tim kecil–menengah | Menambah `task-packet-template.md`, `task-packet.example.json`, `diagram-template.md`, `audit`, `e2e`; 4 dokumen inti | Diperbolehkan saat `steered: false` | Selalu `block` |
-| `strict` (hard, non-enterprise) | Sistem multi-modul, polyglot, robotics, repo sensitif keselamatan | Artefak sama seperti `standard` dengan gerbang verifikasi ketat | **Diblokir** (`ske check` gagal) | Selalu `block` |
+| Tier | Cocok Untuk | `TBD-VERIFY` | Protected Branch |
+| --- | --- | --- | --- |
+| `lite` | Skrip cepat, prototipe, kerja solo | Diperbolehkan | `warn` hanya di `--mode local`; `block` di `--mode team` |
+| `standard` (default) | Aplikasi web, API, CLI, tim | Diperbolehkan saat `steered: false` | Selalu `block` |
+| `strict` | Sistem multi-modul, polyglot, sensitif keselamatan | **Diblokir** (`ske check` gagal) | Selalu `block` |
 
-**Security Floor (wajib aktif di semua tier, termasuk `lite`):**
+**Security Floor (tidak dapat ditawar di semua tier):**
 - `secret-scan` tetap fail-closed (tidak bisa dilewati bila ada secret atau kegagalan scanner).
-- Path Tier D (`.env*`, `.pem`, `.key`, kredensial, file keselamatan robotics) tetap `BLOCKED`.
-- Pemeriksaan cakupan `allowedPaths` / `forbiddenPaths` tetap ditegakkan.
-- `--mode team` selalu memaksa `protectedBranchPolicy: "block"` sekalipun di `tier: "lite"`.
+- Path Tier D inti (`.env*`, `.pem`, `.key`, `id_rsa*`, `.git/**`) tetap `BLOCKED` dan tidak dapat dimatikan lewat `customRiskPaths`.
+- Pemeriksaan cakupan `allowedPaths` / `forbiddenPaths` tetap ditegakkan oleh `ske guard`.
+- `--mode team` selalu memaksa `protectedBranchPolicy: "block"` meskipun pada `tier: "lite"`.
 - `SKE_CLI_PATH` pada `ske-ci-team.yml` tetap fail-closed (`exit 1` bila tidak diset atau hilang).
 
-```bash
-# Prototipe solo sederhana (exclude git lokal)
-ske init ./my-proto --tier lite --profile hackathon --mode local
+### Ekstensi Terkurasi — 6 `skill-pack` (`docs/registry/skill-packs.json`)
 
-# Aplikasi web tim standar
-ske init ./my-app --tier standard --profile web-app --mode team
+Seluruh 6 pack dimuat secara *lazy-load* offline (tidak pernah `always-loaded`) dengan hash `integrity` SHA-256 (LF-normalized):
+- *First-party verified (`trustLevel: "first-party-verified"`):* `unslop`, `karpathy-engineering`, `security-audit`, `founder-product`
+- *Panduan referensi eksternal (`trustLevel: "external-unverified"`):* `superpowers`, `ecc`
 
-# Layanan ketat siap produksi
-ske init ./my-service --tier strict --profile backend-api --mode team
-```
+Lihat [`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md) untuk commit pin, lisensi, dan atribusi lengkap.
 
-*(Flag legacy `--profile hackathon|standard|robotics` dan `--preset minimal|standard|robotics` tetap didukung lewat `resolveTierAndProfiles()`.)*
+---
 
-### Tema Proyek (`--profile`, opt-in `ske list` / `ske add` / `ske remove`)
+## Verifikasi & Status Saat Ini (`v0.5.0`)
 
-Sepenuhnya offline ([`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md)), menjaga file always-loaded `<= 2000` token:
-- **6 `skill-pack`:** (`docs/registry/skill-packs.json`). Zero domain presets (dihapus pada `v0.5.0`).
-  - *Domain:* `web-app`, `mobile-app`, `backend-api`, `saas-data-backend`, `high-assurance-polyglot`, `ai-agent-app`, `hackathon`
-  - *Robotics (sub-track terpisah):* `robotics` (induk/indeks), `robotics-sim`, `robotics-ros2`, `robotics-embedded`
-  - *Deploy:* `deploy-github-pages`, `deploy-netlify`, `deploy-vercel`
-  - *Infra & Auth:* `custom-domain`, `auth-better-auth`
-- **6 `skill-pack`** (seluruhnya membawa `trustLevel: "external-unverified"`, `integrity: null`, `precedence: "ske-core-wins"`): `unslop` (disiplin kode, copy, dan visual/UI anti-slop), `karpathy-engineering`, `security-audit`, `founder-product`, `superpowers` (panduan `external-unverified`), `ecc` (panduan `external-reference`).
-
-### 3. Template Diagram Arsitektur & ADR
-- [`docs/project/adr-stack-template.md`](../../../docs/project/adr-stack-template.md) — template ADR stack ringkas yang wajib saat `steered: true`.
-- [`docs/project/diagram-template.md`](../../../docs/project/diagram-template.md) — starter Mermaid siap pakai untuk **System Context & Boundaries**, **Primary Request / Data Flow**, dan **State / Module Dependency / Deployment Topology** (ikut disalin otomatis pada profil `standard` dan `robotics`).
-
-### 4. CI/CD Opt-In & Release Prep Berbasis Tahap
-- `ske ci` (CI default; `--cd github-pages|netlify|vercel` opsional yang hanya dipicu manual atau via tag, tanpa secret hardcoded). Lihat [`docs/CI_CD_AND_RELEASE.md`](../../../docs/CI_CD_AND_RELEASE.md).
-- `ske release-prep --stage mvp|beta|production --tag vX.Y.Z` — generator draft-only yang menghasilkan `RELEASE_NOTES.md`, `RELEASE_CHECKLIST.md`, `DEPLOYMENT_CHECKLIST.md`, dan `ROLLBACK_PLAN.md` tanpa menjalankan `git tag`, `git push`, atau `npm publish`.
-
-### 5. Rekomendasi Pasangan Model
-- **Reasoning model:** Discovery, scoping brownfield, Two-Way Brainstorming, perencanaan arsitektur, dan audit kritis.
-- **Fast model:** Implementasi rutin `TaskPacket`, dokumentasi, dan refactor ringan.
-
-### 6. Template Pencatatan Token Manual
-- [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) — tabel terstruktur untuk membandingkan sesi `baseline` vs `ske` secara manual (salin angka aktual dari UI harness atau dashboard billing).
-
-### 7. Engine Dokumen Proyek (`ske docs`) & Kompas Agent (`ske next`)
-- `ske docs init [--with api,data-model,design-system,operations]` membuat 4 dokumen inti milik proyek user (`README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`; profil `hackathon` cukup `README.md` + `docs/PRD.md`) dan hanya dokumen kondisional yang diminta. Tidak dimasukkan ke `.git/info/exclude`; divalidasi oleh `ske docs check` dan `ske check` saat `steered: true`.
-- `ske next [--json]` adalah kompas read-only yang melaporkan `phase`, `blockers[]`, `agentCommands[]`, dan `humanAction`.
+| Area | Status | Catatan |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
+| `ske check` | `PASS` | Diverifikasi langsung lewat `node scripts/ske.mjs check` |
+| Budget Token Always-Loaded | `PASS` | `<= 850 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` token |
+| Dependensi Runtime | `0` | Pure Node.js ESM (`>= 18`), `"private": true`, `"license": "MIT"` |
+| Smoke Paket `.tgz` | `PASS` | Smoke `.tgz` terisolasi lulus untuk skenario *greenfield* dan *brownfield* |
+| Benchmark LLM A/B | `UNVERIFIED` | SKE diposisikan sebagai *deterministic control plane*, bukan klaim hemat token satu turn (log manual: [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md)) |
 
 ---
 
 ## Batasan Jujur
 
-- **Batas runtime Anti-YOLO:** `AGENTS.md`, `GEMINI.md`, dan `CLAUDE.md` memerintahkan agent berhenti untuk persetujuan manusia pada item `HIGH` / Tier C/D, tetapi file Markdown tidak dapat mengunci pengaturan auto-approve secara paksa di dalam runtime IDE/harness eksternal.
-- **Pencatatan token manual:** CLI lokal tidak membaca telemetry billing IDE/harness; penggunaan token harus dicatat manual memakai `docs/project/token-log-template.md`.
-- **Fallback `gitleaks`:** `ske secret-scan` memprioritaskan `gitleaks` bila terpasang; jika tidak, beralih ke aturan regex bawaan Node yang cakupannya lebih sempit (melewati file biner dan `> 512 KB`) serta menampilkan panduan instalasi.
-- **`hooks/pre-commit` di Windows:** Git hook opt-in berupa skrip POSIX `sh`; pengguna Windows PowerShell memerlukan `sh` (misalnya Git Bash) di `PATH`. `ske hooks` mendiagnosa ketersediaan `node`, `sh`, dan `gitleaks` beserta petunjuk ringkas.
-- **Validasi mode tim:** `--mode team` terverifikasi lewat tes otomatis (termasuk `SKE_CLI_PATH` fail-closed pada `ske-ci-team.yml`), belum diuji dalam repositori tim multi-manusia nyata.
-- **Heuristik statis:** `ske audit`, `ske adopt`, dan `ske scan` memakai heuristik regex/manifest deterministik (bukan parser AST penuh); temuan orphan dilabeli `candidate`, dan catatan AI/LLM di `ske adopt` bersifat advisory.
-- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.4.1` sampai maintainer menerbitkan rilis publik.
-- **Cakupan terjemahan:** Hanya `README.md` (EN) dan `docs/i18n/id/README.md` (ID) yang disinkronkan pada `v0.4.1`; 8 file `docs/i18n/*/README.md` lainnya masih berupa stub `v0.2.0`.
-- **Benchmark agent nyata:** Artefak historis Wave 1/2 dihapus di `v0.5.0`; SKE diposisikan sebagai deterministic control plane.
+- **Batas runtime Anti-YOLO:** Instruksi Markdown mengarahkan AI agent berhenti untuk persetujuan manusia pada item `HIGH` / Tier C/D, tetapi tidak dapat mengunci pengaturan auto-approve di dalam runtime IDE eksternal.
+- **Fallback `gitleaks`:** Tanpa `gitleaks` lokal, `ske secret-scan` beralih ke regex bawaan Node (melewati file biner dan `> 512 KB`) dan melaporkan `fallbackReason` di `warnings[]`.
+- **`hooks/pre-commit` di Windows:** Hook POSIX `sh` memerlukan `sh` (misalnya Git Bash) di `PATH`; `ske hooks` mendiagnosa ketersediaan dan merujuk ke `scripts/commands/pre-commit-runner.mjs`.
+- **Attestasi identitas reviewer:** Pemeriksaan `builder !== reviewer` pada `ske task integrate` membandingkan string identifier CLI tanpa attestasi kriptografis dari harness eksternal.
+- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.5.0` sampai maintainer menerbitkan rilis publik ke npm.
+- **Terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif dirawat.
 
 ---
 
-## Dokumentasi Utama & Terjemahan
+## Dokumentasi & Tautan
 
-- [`docs/FEATURE_MATRIX.md`](../../../docs/FEATURE_MATRIX.md) — matriks status fitur yang jujur
-- [`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md) — aturan katalog `skill-pack` dan `project-profile`
-- [`docs/CI_CD_AND_RELEASE.md`](../../../docs/CI_CD_AND_RELEASE.md) — panduan `ske ci` dan `ske release-prep --stage`
+- [`docs/SYSTEM_DESIGN.md`](../../../docs/SYSTEM_DESIGN.md) — arsitektur, kontrak CLI, 16 tool MCP, dan `.handoff/` SSOT
+- [`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md) — katalog `skill-pack` terkurasi dan aturan trust
 - [`docs/TEAM_WORKFLOW.md`](../../../docs/TEAM_WORKFLOW.md) — panduan alur `--mode team`
-- [`docs/project/diagram-template.md`](../../../docs/project/diagram-template.md) — starter diagram arsitektur Mermaid
-- [`docs/project/token-log-template.md`](../../../docs/project/token-log-template.md) — template log token sesi manual
-- [`docs/i18n/README.md`](../README.md) — kebijakan terjemahan (English adalah acuan kanonikal)
+- [`docs/CI_CD_AND_RELEASE.md`](../../../docs/CI_CD_AND_RELEASE.md) — panduan `ske ci` dan `ske release-prep`
 - [`SECURITY.md`](../../../SECURITY.md) · [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) · [`CHANGELOG.md`](../../../CHANGELOG.md) · [`LICENSE`](../../../LICENSE)
