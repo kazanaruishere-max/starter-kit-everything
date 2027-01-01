@@ -10,7 +10,6 @@
   },
   "files": [
     "scripts/",
-    "!scripts/intel/benchmark.mjs",
     "hooks/pre-commit",
     "templates/",
     "docs/registry/skill-packs.json",

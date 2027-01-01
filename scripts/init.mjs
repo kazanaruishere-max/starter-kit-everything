@@ -3,12 +3,27 @@
 // from any working directory or via `npx`/global `bin`.
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, parse, resolve, sep } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, parse, resolve, sep } from "node:path";
 import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
 import { loadCoreInstructions, renderTarget } from "./adapters/renderer.mjs";
+import {
+  ADR_STACK_TEMPLATE_REL,
+  BASE_PROJECT_FILES,
+  computeExcludeEntries,
+  DIAGRAM_TEMPLATE_REL,
+  getFileOwnership,
+  getRequiredProjectFiles,
+  MANIFEST_REL,
+  OPERATOR_OWNED_STARTER_FILES,
+  sha256Content,
+  TASK_PACKET_EXAMPLE_REL,
+  VALID_MODES,
+  VALID_PRESETS,
+  VALID_PROFILES,
+  writeFileAtomic,
+} from "./io-utils.mjs";
 import {
   hasRoboticsProfile,
   resolveTierAndProfiles,
@@ -17,12 +32,24 @@ import {
   VALID_TIERS,
 } from "./tier-config.mjs";
 
-export { SKE_PACKAGE_ROOT, VALID_TIERS };
-
-export const VALID_PROFILES = Object.freeze(["hackathon", "standard", "robotics"]);
-export const VALID_PRESETS = Object.freeze(["minimal", "standard", "robotics"]);
-export const VALID_MODES = Object.freeze(["local", "team"]);
-export const MANIFEST_REL = ".ske/state/managed-manifest.json";
+export {
+  ADR_STACK_TEMPLATE_REL,
+  BASE_PROJECT_FILES,
+  computeExcludeEntries,
+  DIAGRAM_TEMPLATE_REL,
+  getFileOwnership,
+  getRequiredProjectFiles,
+  MANIFEST_REL,
+  OPERATOR_OWNED_STARTER_FILES,
+  sha256Content,
+  SKE_PACKAGE_ROOT,
+  TASK_PACKET_EXAMPLE_REL,
+  VALID_MODES,
+  VALID_PRESETS,
+  VALID_PROFILES,
+  VALID_TIERS,
+  writeFileAtomic,
+};
 
 const PRESET_TO_PROFILE = Object.freeze({
   minimal: "hackathon",
@@ -35,10 +62,6 @@ const PROFILE_TO_PRESET = Object.freeze({
   standard: "standard",
   robotics: "robotics",
 });
-
-export const TASK_PACKET_EXAMPLE_REL = "docs/project/task-packet.example.json";
-export const ADR_STACK_TEMPLATE_REL = "docs/project/adr-stack-template.md";
-export const DIAGRAM_TEMPLATE_REL = "docs/project/diagram-template.md";
 
 export function resolveProfileAndPreset({ profile = null, preset = null } = {}) {
   const hasProfile = profile !== null && profile !== undefined;
@@ -80,26 +103,9 @@ export function resolveProfileAndPreset({ profile = null, preset = null } = {}) 
   return { ok: true, profile: "standard", preset: "standard" };
 }
 
-export const BASE_PROJECT_FILES = Object.freeze([
-  "AGENTS.md",
-  "GEMINI.md",
-  "VERIFY.md",
-  ".handoff/STATE.md",
-  ".handoff/DISCOVERY.md",
-  "ske.config.json",
-  ADR_STACK_TEMPLATE_REL,
-]);
-
 export const TEAM_RUNTIME_ENTRIES = Object.freeze([
   ".ske/",
   ".handoff/STATE.md",
-]);
-
-export const OPERATOR_OWNED_STARTER_FILES = Object.freeze([
-  ".handoff/DISCOVERY.md",
-  ".handoff/STATE.md",
-  "VERIFY.md",
-  "ske.config.json",
 ]);
 
 export const BROWNFIELD_PROTECTED_FILES = Object.freeze([
@@ -117,72 +123,6 @@ function isSkeGeneratedGovernanceFile(rel, destPath, existingManifest) {
     return content.includes("<!-- ske-generated:") || content.includes("SKE Verification Contract");
   } catch {
     return false;
-  }
-}
-
-export function sha256Content(content) {
-  const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
-  const isText = buf.includes(0) === false;
-  const data = isText ? buf.toString("utf8").replace(/\r\n/g, "\n") : buf;
-  return createHash("sha256").update(data).digest("hex");
-}
-
-export function getFileOwnership(rel) {
-  const norm = String(rel).replace(/\\/g, "/");
-  return OPERATOR_OWNED_STARTER_FILES.includes(norm) ? "operator-owned" : "ske-managed";
-}
-
-export function getRequiredProjectFiles(presetOrProfile) {
-  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
-    return [
-      ...BASE_PROJECT_FILES,
-      "docs/project/task-packet-template.md",
-      TASK_PACKET_EXAMPLE_REL,
-      DIAGRAM_TEMPLATE_REL,
-    ];
-  }
-  return [...BASE_PROJECT_FILES];
-}
-
-export function computeExcludeEntries(presetOrProfile, { includeClaudeMd = false } = {}) {
-  const entries = [
-    "AGENTS.md",
-    "GEMINI.md",
-    "VERIFY.md",
-    "ske.config.json",
-    ".handoff/",
-    ".ske/",
-    ADR_STACK_TEMPLATE_REL,
-  ];
-  if (presetOrProfile === "standard" || presetOrProfile === "robotics") {
-    entries.push("docs/project/task-packet-template.md");
-    entries.push(TASK_PACKET_EXAMPLE_REL);
-    entries.push(DIAGRAM_TEMPLATE_REL);
-  }
-  if (includeClaudeMd) {
-    entries.push("CLAUDE.md");
-  }
-  return entries;
-}
-
-export function writeFileAtomic(dest, content) {
-  const dir = dirname(dest);
-  mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.ske-tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
-  try {
-    if (Buffer.isBuffer(content)) {
-      writeFileSync(tmp, content);
-    } else {
-      writeFileSync(tmp, content, "utf8");
-    }
-    renameSync(tmp, dest);
-  } catch (err) {
-    try {
-      if (existsSync(tmp)) rmSync(tmp, { force: true });
-    } catch {
-      // Best-effort cleanup of temp file.
-    }
-    throw err;
   }
 }
 

@@ -40,8 +40,8 @@ test("G-06: SKIP_DIRS across modules derive from scripts/fs-safe.mjs and include
   }
   assert.ok(!BASE_SKIP_DIRS.has(".opencode"), "BASE_SKIP_DIRS must not skip .opencode");
 
-  const skeSource = readFileSync(join(REPO_ROOT, "scripts", "ske.mjs"), "utf8");
-  assert.match(skeSource, /const SKIP_DIRS = BASE_SKIP_DIRS;/);
+  const cliArgsSource = readFileSync(join(REPO_ROOT, "scripts", "commands", "cli-args.mjs"), "utf8");
+  assert.match(cliArgsSource, /export const SKIP_DIRS = BASE_SKIP_DIRS;/);
   const govSource = readFileSync(join(REPO_ROOT, "scripts", "governance.mjs"), "utf8");
   assert.match(govSource, /BASE_SKIP_DIRS/);
 });

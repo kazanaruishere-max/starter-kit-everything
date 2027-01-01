@@ -6,7 +6,7 @@ import { dirname, join, sep } from "node:path";
 import { hasManualEdit, renderAllAdapterTargets } from "../adapters/renderer.mjs";
 import { emitJsonError, emitJsonResult } from "../cli-output.mjs";
 import { readPendingExclude, syncPendingExclude } from "../exclude.mjs";
-import { writeFileAtomic } from "../init.mjs";
+import { writeFileAtomic } from "../io-utils.mjs";
 
 export function syncAdapterTargets(root, { dryRun = false, force = false, isPathSafeInRoot, asJson = false } = {}) {
   const log = asJson ? () => {} : console.log;

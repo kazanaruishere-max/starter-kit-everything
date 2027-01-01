@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSafeFileInRoot, checkSafePathInRoot, walkFiles } from "./fs-safe.mjs";
 import { readExtensionsState } from "./extensions.mjs";
-import { writeFileAtomic } from "./init.mjs";
+import { writeFileAtomic } from "./io-utils.mjs";
 import { auditProject } from "./intel/audit.mjs";
 import { evaluatePreflight } from "./preflight.mjs";
 import { scanFilesForSecrets } from "./security.mjs";

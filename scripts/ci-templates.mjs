@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkSafePathInRoot, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
-import { sha256Content, VALID_MODES, writeFileAtomic } from "./init.mjs";
+import { sha256Content, VALID_MODES, writeFileAtomic } from "./io-utils.mjs";
 
 export const CI_TEMPLATES_DIR_REL = "templates/ci";
 export const SKE_CI_WORKFLOW_REL = ".github/workflows/ske-ci.yml";

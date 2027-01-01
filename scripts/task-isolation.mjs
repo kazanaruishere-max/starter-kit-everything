@@ -22,7 +22,7 @@ import { hostname } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { resolveGitExcludePath } from "./exclude.mjs";
 import { checkSafePathInRoot, toPosix } from "./fs-safe.mjs";
-import { writeFileAtomic } from "./init.mjs";
+import { writeFileAtomic } from "./io-utils.mjs";
 import { stagedFiles } from "./commands/secret-scan.mjs";
 import { scanFilesForSecrets } from "./security.mjs";
 import { resolveTierAndProfiles } from "./tier-config.mjs";
