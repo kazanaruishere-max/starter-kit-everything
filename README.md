@@ -5,8 +5,7 @@
 <h1>Starter Kit Everything (SKE)</h1>
 
 <p>
-  <strong>FDE-Grade Universal Open-Core Engineering Harness for AI-Assisted Development.</strong><br />
-  Bridges <strong>Developer ↔ SKE ↔ AI Agent</strong> with deterministic guardrails, atomic state, and zero runtime dependencies.
+  SKE gives AI coding agents a structured workflow to plan, execute, verify, and hand off software changes — without locking you into one AI harness.
 </p>
 
 <p>
@@ -14,14 +13,14 @@
   <a href="docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.5.0](https://img.shields.io/badge/version-0.5.0%20(private)-yellow)](package.json)
+[![Version: 0.5.1](https://img.shields.io/badge/version-0.5.1%20(private)-yellow)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.5.0`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or from a `.tgz` tarball built with `npm pack`.
+> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.5.1`). SKE is not published to the public npm registry yet. Install locally from a single clone (`npm link`) or from a `.tgz` tarball built with `npm pack`.
 
 ---
 
@@ -116,7 +115,22 @@ See [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) for exact pinned commits, license
 
 ---
 
-## Verification & Current Status (`v0.5.0`)
+## What SKE checks vs. what you still review
+
+`ske verify` runs **deterministic checks only**:
+- Secret scanning (`ske secret-scan`, fail-closed)
+- Path scope & risk guard (`allowedPaths`, locked Tier D paths, `customRiskPaths`)
+- Commands and additive `customGates` configured in `ske.config.json`
+
+`ske verify` does **not** verify:
+- Product requirements & business logic correctness
+- Architectural intent beyond configured checks
+
+Human review is still required before merging or releasing. If files change after `ske verify`, `ske handoff done` detects stale evidence (`STALE_VERIFY_EVIDENCE` on `tier: "strict"` unless `--allow-unverified` is passed; explicit warning on `lite`/`standard`).
+
+---
+
+## Verification & Current Status (`v0.5.1`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
@@ -135,8 +149,23 @@ See [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) for exact pinned commits, license
 - **`gitleaks` fallback:** Without local `gitleaks`, `ske secret-scan` falls back to built-in Node regex rules (skips binary and `> 512 KB` files) and reports `fallbackReason` in `warnings[]`.
 - **`hooks/pre-commit` on Windows:** The POSIX `sh` hook requires `sh` (e.g., Git Bash) on `PATH`; `ske hooks` reports availability and points to `scripts/commands/pre-commit-runner.mjs`.
 - **Reviewer identity attestation:** `builder !== reviewer` checks in `ske task integrate` compare CLI identifiers without cryptographic attestation from external harnesses.
-- **Private distribution:** `package.json` stays `"private": true` in `v0.5.0` until a maintainer publishes to npm.
+- **Private distribution:** `package.json` stays `"private": true` in `v0.5.1` until a maintainer publishes to npm.
 - **Translations:** Only English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are maintained.
+
+---
+
+## Uninstall / Rollback
+
+- **Remove local exclude rules (`--mode local`):** run `ske init --clean-exclude` in your project directory to remove only the `SKE-MANAGED` block from `.git/info/exclude` and `.ske/state/exclude-pending.json`.
+- **Remove SKE files from a project:** delete the files listed in `.ske/state/managed-manifest.json` (plus `.ske/` and `.handoff/` if you no longer need logs). Your application source code is never modified by `ske init`.
+- **Unlink global CLI:** run `npm unlink -g ske-tooling`.
+
+## Troubleshooting
+
+- **`STALE_VERIFY_EVIDENCE` on `ske handoff done`:** a file changed after your last `ske verify`. Re-run `ske verify`, then run `ske handoff done`.
+- **`TASK_ALREADY_ACTIVE` / `TASK_ALREADY_DONE`:** check `ske handoff status` before calling `start` or `done` again.
+- **`HANDOFF_LOCK_TIMEOUT`:** another process holds `.handoff/.lock`. Wait a moment and retry; locks from dead PIDs or older than 30s are reclaimed automatically.
+- **Unset commands after `ske init`:** inspect `ske.config.json` and add your project's `test`/`lint`/`typecheck`/`build` commands under `"commands"`.
 
 ---
 

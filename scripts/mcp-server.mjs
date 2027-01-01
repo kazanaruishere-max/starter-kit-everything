@@ -112,9 +112,15 @@ function makeResultResponse(id, result) {
 }
 
 function toToolResult(payload, { isError = false, text } = {}) {
-  const structured = payload && typeof payload === "object" && !Array.isArray(payload)
-    ? (payload.schemaVersion === undefined ? { schemaVersion: CLI_JSON_SCHEMA_VERSION, ...payload } : payload)
+  let structured = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload.schemaVersion === undefined ? { schemaVersion: CLI_JSON_SCHEMA_VERSION, ...payload } : { ...payload })
     : { schemaVersion: CLI_JSON_SCHEMA_VERSION, value: payload };
+  if (isError && structured.ok === false) {
+    const code = typeof structured.errorCode === "string" ? structured.errorCode : "TOOL_ERROR";
+    const msg = typeof structured.error === "string" ? structured.error : "Tool execution failed.";
+    if (!structured.errorCode) structured.errorCode = code;
+    if (!structured.errorDetail) structured.errorDetail = { code, message: msg };
+  }
   return {
     content: [
       {

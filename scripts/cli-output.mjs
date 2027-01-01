@@ -12,11 +12,14 @@ export function emitJsonResult(payload, { write = (s) => process.stdout.write(s)
 }
 
 export function emitJsonError(errorCode, message, extra = {}, { write = (s) => process.stdout.write(s) } = {}) {
+  const code = String(errorCode || "CLI_ERROR");
+  const msg = String(message || "Command failed.");
   const doc = {
     ok: false,
     schemaVersion: CLI_JSON_SCHEMA_VERSION,
-    errorCode: String(errorCode || "CLI_ERROR"),
-    error: String(message || "Command failed."),
+    errorCode: code,
+    error: msg,
+    errorDetail: { code, message: msg },
     ...extra,
   };
   write(`${JSON.stringify(doc, null, 2)}\n`);

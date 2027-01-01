@@ -25,7 +25,13 @@ import {
 } from "../io-utils.mjs";
 import { loadRegistry } from "../registry.mjs";
 import { validateIsolatedTasks } from "../task-isolation.mjs";
-import { resolveTier, VALID_TIERS } from "../tier-config.mjs";
+import {
+  detectUnknownConfigFields,
+  formatUnknownConfigFieldsWarning,
+  resolveTier,
+  validateCustomRiskPaths,
+  VALID_TIERS,
+} from "../tier-config.mjs";
 import {
   canonicalSkillFiles,
   DEFAULT_BUDGET,
@@ -794,6 +800,20 @@ function runProjectCheck(root, errs, { strict = false, warnings = [] } = {}) {
   if (resolvedTier.ok && resolvedTier.warning) {
     warnings.push(resolvedTier.warning);
     console.log(`WARNING: ${resolvedTier.warning}`);
+  }
+  const unknownFields = detectUnknownConfigFields(cfg);
+  const unknownWarning = formatUnknownConfigFieldsWarning(unknownFields);
+  if (unknownWarning) {
+    warnings.push(unknownWarning);
+    console.log(`WARNING: ${unknownWarning}`);
+  }
+  const riskCheck = validateCustomRiskPaths(root, cfg.customRiskPaths);
+  for (const e of riskCheck.errors) {
+    errs.add(e);
+  }
+  for (const w of riskCheck.warnings) {
+    warnings.push(w);
+    console.log(`WARNING: ${w}`);
   }
   for (const e of validateConfigAgainstSchema(cfg, root, { mode: "project" })) {
     errs.add(e);

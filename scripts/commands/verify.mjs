@@ -15,17 +15,22 @@ import {
   DEFAULT_FORBIDDEN_PATHS,
   getChangedFiles,
   getIgnoredSensitiveFiles,
+  isCaseInsensitivePlatform,
   isSensitiveTierDPath,
   matchPattern,
 } from "../governance.mjs";
-import { getActiveHandoffTask, getGitHeadInfo, writeLastVerify } from "../handoff-engine.mjs";
+import { computeTreeFingerprint, getActiveHandoffTask, getGitHeadInfo, writeLastVerify } from "../handoff-engine.mjs";
 import { scanFilesForSecrets } from "../security.mjs";
-import { resolveTier } from "../tier-config.mjs";
+import { resolveTier, validateCustomRiskPaths } from "../tier-config.mjs";
 import { extractRootArg } from "./cli-args.mjs";
 import { listGitAwareFiles } from "./secret-scan.mjs";
 
 const COMMAND_KEYS = ["test", "lint", "typecheck", "build"];
 const OUTPUT_SNIPPET_MAX = 400;
+export const NOT_VERIFIED_BY_SKE = Object.freeze([
+  "Product requirements & business logic correctness",
+  "Architectural intent beyond configured checks",
+]);
 
 function readSkeConfig(root) {
   const cfgPath = join(root, "ske.config.json");
@@ -103,15 +108,18 @@ function runSecretStage(root) {
 
 function runGuardStage(root, cfg, secretFindings) {
   const activeTask = getActiveHandoffTask(root);
-  const customRiskPaths = {
-    tierC: Array.isArray(cfg?.customRiskPaths?.tierC) ? cfg.customRiskPaths.tierC.filter((s) => typeof s === "string" && s.trim()) : [],
-    tierD: Array.isArray(cfg?.customRiskPaths?.tierD) ? cfg.customRiskPaths.tierD.filter((s) => typeof s === "string" && s.trim()) : [],
-  };
+  const riskCheck = validateCustomRiskPaths(root, cfg?.customRiskPaths);
+  const customRiskPaths = riskCheck.ok
+    ? riskCheck.normalized
+    : {
+        tierC: Array.isArray(cfg?.customRiskPaths?.tierC) ? cfg.customRiskPaths.tierC.filter((s) => typeof s === "string" && s.trim()) : [],
+        tierD: Array.isArray(cfg?.customRiskPaths?.tierD) ? cfg.customRiskPaths.tierD.filter((s) => typeof s === "string" && s.trim()) : [],
+      };
 
   const headCheck = spawnSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: root, encoding: "utf8" });
   const hasHead = headCheck.status === 0;
   let changedFiles = [];
-  const errors = [];
+  const errors = [...riskCheck.errors];
 
   if (hasHead) {
     const diff = getChangedFiles(root, "HEAD");
@@ -143,12 +151,12 @@ function runGuardStage(root, cfg, secretFindings) {
       continue;
     }
     const isCoreTierD =
-      DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p)) || isSensitiveTierDPath(file);
+      DEFAULT_FORBIDDEN_PATHS.some((p) => matchPattern(file, p, { caseInsensitive: true })) || isSensitiveTierDPath(file);
     if (isCoreTierD) {
       violations.push({ file, reason: "default_sensitive_path" });
       continue;
     }
-    if (customRiskPaths.tierD.some((p) => matchPattern(file, p))) {
+    if (customRiskPaths.tierD.some((p) => matchPattern(file, p, { caseInsensitive: isCaseInsensitivePlatform() }))) {
       violations.push({ file, reason: "custom_tier_d_path" });
       continue;
     }
@@ -271,6 +279,14 @@ export function evaluateVerify(root, { runCommands = true } = {}) {
   const customGates = runCustomGatesStage(resolvedRoot, cfg, { skip: !runCommands });
 
   const ok = secretScan.ok && guard.ok && commands.ok && customGates.ok;
+  const verifiedAt = new Date().toISOString();
+  const fp = computeTreeFingerprint(resolvedRoot);
+  const deterministicChecks = {
+    secretScan: { ok: secretScan.ok, findingsCount: secretScan.findings.length },
+    guard: { ok: guard.ok, riskTier: guard.riskTier, violationsCount: guard.violations.length },
+    commands: { ok: commands.ok, status: commands.status, count: commands.results.length },
+    customGates: { ok: customGates.ok, status: customGates.status, count: customGates.results.length },
+  };
   const result = {
     ok,
     schemaVersion: CLI_JSON_SCHEMA_VERSION,
@@ -278,7 +294,12 @@ export function evaluateVerify(root, { runCommands = true } = {}) {
     tier,
     branch,
     head,
-    timestamp: new Date().toISOString(),
+    headSha: fp.headSha,
+    treeFingerprint: fp.fingerprint,
+    verifiedAt,
+    timestamp: verifiedAt,
+    deterministicChecks,
+    notVerifiedBySke: [...NOT_VERIFIED_BY_SKE],
     secretScan,
     guard,
     commands,
@@ -292,10 +313,12 @@ export function evaluateVerify(root, { runCommands = true } = {}) {
 export function formatVerifyReport(res) {
   const lines = [
     `verify: ${res.ok ? "PASS" : "FAIL"} tier=${res.tier} branch=${res.branch} head=${res.head}`,
-    `  secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}`,
-    `  guard: ${res.guard.ok ? "PASS" : "FAIL"} riskTier=${res.guard.riskTier} violations=${res.guard.violations.length}${res.guard.activeTaskId ? ` task=${res.guard.activeTaskId}` : ""}`,
-    `  commands: ${res.commands.status} (${res.commands.results.length})`,
-    `  customGates: ${res.customGates.status} (${res.customGates.results.length})`,
+    `  treeFingerprint: ${res.treeFingerprint ? res.treeFingerprint.slice(0, 12) : "none"}`,
+    `  deterministicChecks:`,
+    `    secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}`,
+    `    guard: ${res.guard.ok ? "PASS" : "FAIL"} riskTier=${res.guard.riskTier} violations=${res.guard.violations.length}${res.guard.activeTaskId ? ` task=${res.guard.activeTaskId}` : ""}`,
+    `    commands: ${res.commands.status} (${res.commands.results.length})`,
+    `    customGates: ${res.customGates.status} (${res.customGates.results.length})`,
   ];
   for (const f of res.secretScan.findings) {
     lines.push(`    SECRET [${f.rule}] ${f.file}:${f.line} (${f.preview})`);
@@ -304,6 +327,12 @@ export function formatVerifyReport(res) {
     lines.push(`    VIOLATION [${v.reason}]: ${v.file}`);
   }
   if (res.commands.error) lines.push(`    COMMANDS ERROR: ${res.commands.error}`);
+  if (Array.isArray(res.notVerifiedBySke) && res.notVerifiedBySke.length > 0) {
+    lines.push("  notVerifiedBySke (human review still required):");
+    for (const item of res.notVerifiedBySke) {
+      lines.push(`    - ${item}`);
+    }
+  }
   return lines.join("\n");
 }
 

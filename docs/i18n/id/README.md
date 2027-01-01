@@ -1,7 +1,7 @@
 ---
 derived_from: README.md
 lang: id
-synced_rev: v0.5.0
+synced_rev: v0.5.1
 ---
 
 <div align="center">
@@ -11,8 +11,7 @@ synced_rev: v0.5.0
 <h1>Starter Kit Everything (SKE)</h1>
 
 <p>
-  <strong>Harness rekayasa Open-Core universal kelas FDE untuk pengembangan berbantuan AI.</strong><br />
-  Menjembatani <strong>Developer ↔ SKE ↔ AI Agent</strong> dengan guardrails deterministik, state atomik, dan nol dependensi runtime.
+  SKE memberi AI coding agent alur kerja terstruktur untuk merencanakan, mengeksekusi, memverifikasi, dan menyerahkan perubahan perangkat lunak — tanpa mengunci Anda ke satu AI harness.
 </p>
 
 <p>
@@ -20,7 +19,7 @@ synced_rev: v0.5.0
   <a href="../id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.5.0](https://img.shields.io/badge/version-0.5.0%20(private)-yellow)](../../../package.json)
+[![Version: 0.5.1](https://img.shields.io/badge/version-0.5.1%20(private)-yellow)](../../../package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../../../LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](../../../package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](../../../package.json)
@@ -29,7 +28,7 @@ synced_rev: v0.5.0
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](../../../README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](../README.md).
 >
-> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.5.0`). SKE belum dipublikasikan ke npm publik. Pasang lokal dari satu folder clone (`npm link`) atau tarball `.tgz` hasil `npm pack`.
+> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.5.1`). SKE belum dipublikasikan ke npm publik. Pasang lokal dari satu folder clone (`npm link`) atau tarball `.tgz` hasil `npm pack`.
 
 ---
 
@@ -124,7 +123,22 @@ Lihat [`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md) untuk commit pin, lise
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.5.0`)
+## Apa yang Dicek SKE vs. yang Tetap Anda Tinjau
+
+`ske verify` hanya menjalankan **pemeriksaan deterministik**:
+- Pemindaian secret (`ske secret-scan`, fail-closed)
+- Penjaga cakupan path & risiko (`allowedPaths`, Tier D terkunci, `customRiskPaths`)
+- Perintah proyek dan `customGates` aditif di `ske.config.json`
+
+`ske verify` **tidak** memeriksa:
+- Kesesuaian kebutuhan produk & kebenaran logika bisnis
+- Maksud arsitektur di luar pemeriksaan yang dikonfigurasi
+
+Tinjauan manusia tetap wajib sebelum merge atau rilis. Jika ada file berubah setelah `ske verify`, `ske handoff done` mendeteksi bukti basi (`STALE_VERIFY_EVIDENCE` pada `tier: "strict"` kecuali `--allow-unverified` diberikan; peringatan eksplisit pada `lite`/`standard`).
+
+---
+
+## Verifikasi & Status Saat Ini (`v0.5.1`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
@@ -143,8 +157,23 @@ Lihat [`docs/EXTENSIONS.md`](../../../docs/EXTENSIONS.md) untuk commit pin, lise
 - **Fallback `gitleaks`:** Tanpa `gitleaks` lokal, `ske secret-scan` beralih ke regex bawaan Node (melewati file biner dan `> 512 KB`) dan melaporkan `fallbackReason` di `warnings[]`.
 - **`hooks/pre-commit` di Windows:** Hook POSIX `sh` memerlukan `sh` (misalnya Git Bash) di `PATH`; `ske hooks` mendiagnosa ketersediaan dan merujuk ke `scripts/commands/pre-commit-runner.mjs`.
 - **Attestasi identitas reviewer:** Pemeriksaan `builder !== reviewer` pada `ske task integrate` membandingkan string identifier CLI tanpa attestasi kriptografis dari harness eksternal.
-- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.5.0` sampai maintainer menerbitkan rilis publik ke npm.
+- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.5.1` sampai maintainer menerbitkan rilis publik ke npm.
 - **Terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif dirawat.
+
+---
+
+## Uninstall / Rollback
+
+- **Hapus aturan exclude lokal (`--mode local`):** jalankan `ske init --clean-exclude` di folder proyek untuk menghapus hanya blok `SKE-MANAGED` dari `.git/info/exclude` dan `.ske/state/exclude-pending.json`.
+- **Hapus file SKE dari proyek:** hapus file yang tercatat di `.ske/state/managed-manifest.json` (plus `.ske/` dan `.handoff/` jika tidak lagi diperlukan). Kode sumber aplikasi Anda tidak pernah diubah oleh `ske init`.
+- **Lepas tautan CLI global:** jalankan `npm unlink -g ske-tooling`.
+
+## Troubleshooting
+
+- **`STALE_VERIFY_EVIDENCE` saat `ske handoff done`:** ada file berubah setelah `ske verify` terakhir. Jalankan ulang `ske verify`, lalu jalankan `ske handoff done`.
+- **`TASK_ALREADY_ACTIVE` / `TASK_ALREADY_DONE`:** cek `ske handoff status` sebelum memanggil `start` atau `done` lagi.
+- **`HANDOFF_LOCK_TIMEOUT`:** proses lain sedang memegang `.handoff/.lock`. Tunggu sebentar lalu coba lagi; lock dari PID mati atau lebih dari 30 detik direklamasi otomatis.
+- **Command belum terdeteksi saat `ske init`:** buka `ske.config.json` lalu isi perintah `test`/`lint`/`typecheck`/`build` proyek Anda di bagian `"commands"`.
 
 ---
 

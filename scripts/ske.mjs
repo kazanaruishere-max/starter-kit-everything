@@ -50,8 +50,11 @@ export { validateConfigAgainstSchema };
 
 function main(argv) {
   const [cmd, ...rest] = argv;
+  const globalJson = argv.includes("--json");
   if (!nodeOk()) {
-    failFriendly(`SKE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`);
+    const msg = `SKE tooling needs Node.js >= ${MIN_NODE}; found v${process.versions.node}.`;
+    if (globalJson) emitJsonError("NODE_VERSION_UNSUPPORTED", msg);
+    else failFriendly(msg);
     return 2;
   }
   if (cmd === "--version" || cmd === "-v") {
@@ -59,6 +62,10 @@ function main(argv) {
     return 0;
   }
   if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") {
+    if (!cmd && globalJson) {
+      emitJsonError("MISSING_COMMAND", "Missing command. Run 'ske --help' to list available commands.");
+      return 2;
+    }
     console.log(HELP_TEXT.main);
     return cmd ? 0 : 2;
   }
@@ -70,22 +77,30 @@ function main(argv) {
   const cwdRoot = process.cwd();
   switch (cmd) {
     case "check": {
+      const asJson = rest.includes("--json");
       const modeOpt = resolveOptionWithError(rest, "--mode");
       if (modeOpt.error) {
-        console.error(`check ERROR: ${modeOpt.error} Valid modes: template, project.`);
+        const msg = `${modeOpt.error} Valid modes: template, project.`;
+        if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--mode" });
+        else console.error(`check ERROR: ${msg}`);
         return 2;
       }
       if (modeOpt.present && !VALID_CHECK_MODES.has(modeOpt.value)) {
-        console.error(`check ERROR: invalid --mode '${modeOpt.value}'. Valid modes: template, project.`);
-        console.error("Example: ske check ./my-app --mode project");
+        const msg = `invalid --mode '${modeOpt.value}'. Valid modes: template, project.`;
+        if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--mode" });
+        else {
+          console.error(`check ERROR: ${msg}`);
+          console.error("Example: ske check ./my-app --mode project");
+        }
         return 2;
       }
       const rootRes = extractRootArg(rest, cwdRoot, ["--mode"]);
       if (!rootRes.ok) {
-        console.error(`check ERROR: ${rootRes.error}`);
+        if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+        else console.error(`check ERROR: ${rootRes.error}`);
         return 2;
       }
-      return runCheck(rootRes.root, { mode: modeOpt.value, asJson: rest.includes("--json"), strict: rest.includes("--strict") });
+      return runCheck(rootRes.root, { mode: modeOpt.value, asJson, strict: rest.includes("--strict") });
     }
     case "sync": {
       const asJson = rest.includes("--json");
@@ -185,14 +200,18 @@ function main(argv) {
     case "preflight":
       return runPreflight(rest, cwdRoot);
     case "secret-scan": {
+      const asJson = rest.includes("--json");
       const filesOpt = resolveOptionWithError(rest, "--files");
       if (filesOpt.error) {
-        console.error(`secret-scan ERROR: ${filesOpt.error} Example: --files src/a.js,src/b.js`);
+        const msg = `${filesOpt.error} Example: --files src/a.js,src/b.js`;
+        if (asJson) emitJsonError("INVALID_ARGUMENT", msg, { flag: "--files" });
+        else console.error(`secret-scan ERROR: ${msg}`);
         return 2;
       }
       const rootRes = extractRootArg(rest, cwdRoot, ["--files"]);
       if (!rootRes.ok) {
-        console.error(`secret-scan ERROR: ${rootRes.error}`);
+        if (asJson) emitJsonError("INVALID_ARGUMENT", rootRes.error);
+        else console.error(`secret-scan ERROR: ${rootRes.error}`);
         return 2;
       }
       const files = filesOpt.value ? filesOpt.value.split(",").map((s) => s.trim()).filter(Boolean) : null;
@@ -203,7 +222,7 @@ function main(argv) {
       return runSecretScan(rootRes.root, {
         staged: rest.includes("--staged"),
         files,
-        asJson: rest.includes("--json"),
+        asJson,
         includeBuild,
         includeIgnored: rest.includes("--include-ignored"),
         skipDirs: scanSkipDirs,
@@ -232,7 +251,8 @@ function main(argv) {
           if (typeof code === "number") process.exitCode = code;
         })
         .catch((err) => {
-          console.error(`e2e: ERROR: ${err.message}`);
+          if (asJson) emitJsonError("E2E_ERROR", err?.message || String(err));
+          else console.error(`e2e: ERROR: ${err.message}`);
           process.exitCode = 1;
         });
       return undefined;
@@ -269,9 +289,12 @@ function main(argv) {
       return runReleasePrep(rest, cwdRoot);
     case "mcp":
       return runMcpCli(rest, cwdRoot);
-    default:
-      console.error(`Unknown command '${cmd}'. Run 'ske --help' to list available commands.`);
+    default: {
+      const msg = `Unknown command '${cmd}'. Run 'ske --help' to list available commands.`;
+      if (globalJson) emitJsonError("UNKNOWN_COMMAND", msg, { command: cmd });
+      else console.error(msg);
       return 2;
+    }
   }
 }
 

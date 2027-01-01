@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-01
+
+> Pre-dogfood hardening release `v0.5.1` (`package.json` `"version": "0.5.1"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Closes P0 audit findings across evidence freshness, `.handoff/` concurrency safety, config security, strict `--json`/MCP error handling, and onboarding clarity.
+
+### Fixed & Hardened
+- **Evidence freshness binding (`verify` -> `handoff done`):** `ske verify` now records `treeFingerprint` (HEAD + filtered `git status --porcelain=v1` + changed/untracked file hashes, excluding `.ske/`, `.handoff/`, `.git/`), `verifiedAt`, `deterministicChecks`, and `notVerifiedBySke` in `.ske/last-verify.json`. `ske handoff done` detects stale evidence: `tier: "strict"` fails closed with `STALE_VERIFY_EVIDENCE` unless `--allow-unverified` is passed (logged in `LOG.md`); `lite`/`standard` warn and record `stale=true`.
+- **`.handoff/` lockfile & idempotency:** added exclusive `.handoff/.lock` (`wx`) with bounded retry (~500ms) and stale-lock recovery (dead PID or expired TTL) around `start`/`done`/`sync`. Added `.handoff/.lock` to team runtime ignores. Rejected duplicate `handoff start` (`TASK_ALREADY_ACTIVE`), duplicate `handoff done` (`TASK_ALREADY_DONE`, no duplicate log line), missing task (`TASK_NOT_FOUND`), and corrupt task JSON (`CORRUPT_TASK_FILE`).
+- **Config security & cross-OS case handling:** added `validateCustomRiskPaths()` (rejects `..` traversal, absolute paths, and symlink escapes; normalizes separators and deduplicates overlaps) and `detectUnknownConfigFields()` in `scripts/tier-config.mjs`. Core Tier D paths match case-insensitively everywhere (blocking `.ENV`, `Secret.PEM`, etc.) and `customRiskPaths` matches case-insensitively on `win32`/`darwin`. Clarified `customGates` as additive-only in `docs/schemas/ske.config.schema.json`.
+- **Strict `--json` & MCP error envelopes:** routed remaining CLI error paths in `scripts/ske.mjs` (`unknown-cmd`, `check`, `secret-scan`, `e2e`, unsupported Node) through `emitJsonError` (`schemaVersion: 1`, `stderrBytes: 0`). Added structured `errorDetail` (`{ code, message }`) alongside `errorCode` / `error` (preserving `v0.5.0` string compatibility) on CLI and MCP `isError: true` responses.
+- **Junior-friendly onboarding & plain-English docs:** `ske init` now prints and emits `detectedCommands`, `unsetCommands`, `createdFiles`, `preservedFiles`, and `ske next`. Updated `README.md` (EN) and `docs/i18n/id/README.md` (ID) with plain-language positioning, *What SKE checks vs. what you still review*, *Uninstall / Rollback*, and *Troubleshooting*.
+
 ## [0.5.0] - 2027-01-01
 
 > Open-Core release `v0.5.0` (`package.json` `"version": "0.5.0"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Delivers 2-step onboarding (`ske init` -> `ske next`), the 4-step deterministic main loop backed by atomic `.handoff/` SSOT, zero domain presets, a Full-Loop MCP Server (16 tools), and `<= 850 / 2000` always-loaded tokens.
