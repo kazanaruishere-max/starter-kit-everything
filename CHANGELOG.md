@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.6.1] - 2027-01-02
+
+### Fixed
+- **Normalized `package.json` `bin.ske` path via `npm pkg fix`:** changed `bin.ske` from `"./scripts/ske.mjs"` to `"scripts/ske.mjs"` for clean npm 11 publishing (`0` `npm warn publish` warnings).
+
 ## [0.6.0] - 2027-01-02
 
 > First public npm release prep `v0.6.0` (`package.json` `"version": "0.6.0"`, `"private": false`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Consolidates pre-public UX hardening and safe rollback on top of `v0.5.2`.
