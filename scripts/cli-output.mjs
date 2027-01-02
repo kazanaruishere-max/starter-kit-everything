@@ -25,3 +25,23 @@ export function emitJsonError(errorCode, message, extra = {}, { write = (s) => p
   write(`${JSON.stringify(doc, null, 2)}\n`);
   return doc;
 }
+
+export function emitUnknownFlagError(command, unknownFlag, { asJson = false, write = (s) => process.stdout.write(s) } = {}) {
+  const cmdLabel = command ? `ske ${command}` : "ske";
+  const message = `Unknown flag '${unknownFlag}'. Run '${cmdLabel} --help' for valid options.`;
+  if (asJson) {
+    const doc = {
+      ok: false,
+      schemaVersion: CLI_JSON_SCHEMA_VERSION,
+      errorCode: "UNKNOWN_FLAG",
+      error: { code: "UNKNOWN_FLAG", message },
+      errorDetail: { code: "UNKNOWN_FLAG", message },
+      flag: unknownFlag,
+      ...(command ? { command } : {}),
+    };
+    write(`${JSON.stringify(doc, null, 2)}\n`);
+    return doc;
+  }
+  console.error(`${command ? `${command} ` : ""}ERROR: ${message}`);
+  return null;
+}

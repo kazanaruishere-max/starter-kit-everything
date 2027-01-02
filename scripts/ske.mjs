@@ -3,7 +3,7 @@
 // Dispatches Core and Optional subcommands implemented under scripts/commands/.
 // Node is SKE tooling only — never a dependency of user projects.
 
-import { emitJsonError } from "./cli-output.mjs";
+import { emitJsonError, emitUnknownFlagError } from "./cli-output.mjs";
 import { BUILD_OUTPUT_DIRS, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 
 // Core commands
@@ -13,6 +13,7 @@ import {
   canonicalSkillFiles,
   extractRootArg,
   failFriendly,
+  findUnknownFlags,
   GENERATED_SKILL_TARGETS,
   getLocalDirtySet,
   gitOut,
@@ -48,6 +49,62 @@ import { runTaskCli } from "./commands/task.mjs";
 
 export { validateConfigAgainstSchema };
 
+const COMMAND_FLAGS = {
+  check: { boolFlags: ["--json", "--strict"], valueFlags: ["--root", "--mode"] },
+  sync: { boolFlags: ["--json", "--dry-run", "--force"], valueFlags: ["--root"] },
+  init: {
+    boolFlags: ["--json", "--with-ci", "--dry-run", "--force", "--clean-exclude"],
+    valueFlags: ["--root", "--mode", "--tier", "--cd", "--profile", "--preset"],
+  },
+  docs: { boolFlags: ["--json", "--dry-run", "--force"], valueFlags: ["--root", "--with"] },
+  next: { boolFlags: ["--json"], valueFlags: ["--root"] },
+  handoff: {
+    boolFlags: ["--json", "--allow-unverified"],
+    valueFlags: ["--root", "--title", "--allowed", "--summary"],
+  },
+  verify: { boolFlags: ["--json"], valueFlags: ["--root"] },
+  review: {
+    boolFlags: ["--json", "--fail-on-secret"],
+    optionalValueFlags: ["--diff"],
+    valueFlags: ["--root", "--output", "--max-bytes", "--evidence", "--review-id"],
+  },
+  task: {
+    boolFlags: ["--json", "--dry-run", "--force", "--force-reclaim", "--cleanup-worktree", "--contract-lock"],
+    valueFlags: [
+      "--root", "--owner", "--reviewer", "--ttl-ms", "--token", "--allowed", "--shared",
+      "--depends", "--title", "--base", "--verify-cmd", "--cmd", "--exit-code", "--status", "--max-attempts",
+    ],
+  },
+  detect: { boolFlags: ["--json"], valueFlags: ["--root"] },
+  scan: { boolFlags: ["--json", "--full"], valueFlags: ["--root"] },
+  context: { boolFlags: ["--json"], valueFlags: ["--root", "--task", "--budget"] },
+  capabilities: { boolFlags: ["--json", "--strict"], valueFlags: ["--root"] },
+  list: { boolFlags: ["--json", "--installed"], valueFlags: ["--root", "--kind", "--category"] },
+  add: { boolFlags: ["--json", "--dry-run", "--replace", "--force"], valueFlags: ["--root"] },
+  remove: { boolFlags: ["--json", "--dry-run", "--force"], valueFlags: ["--root"] },
+  ci: { boolFlags: ["--json", "--dry-run", "--force"], valueFlags: ["--root", "--cd"] },
+  guard: {
+    boolFlags: ["--json", "--approve-tier-c", "--allow-protected-branch"],
+    valueFlags: ["--root", "--packet", "--base", "--approval-note", "--domain"],
+  },
+  impact: { boolFlags: ["--json"], valueFlags: ["--root", "--files", "--base"] },
+  adopt: { boolFlags: ["--json", "--persist"], valueFlags: ["--root", "--domain"] },
+  preflight: { boolFlags: ["--json", "--strict"], valueFlags: ["--root", "--file"] },
+  "secret-scan": {
+    boolFlags: ["--json", "--staged", "--include-build", "--include-ignored"],
+    valueFlags: ["--root", "--files"],
+  },
+  audit: { boolFlags: ["--json", "--summary", "--strict"], valueFlags: ["--root", "--domain", "--severity"] },
+  e2e: { boolFlags: ["--json"], valueFlags: ["--root", "--cmd", "--timeout"] },
+  hooks: { boolFlags: ["--json", "--install"], valueFlags: ["--root"] },
+  upgrade: { boolFlags: ["--json", "--dry-run", "--apply", "--force"], valueFlags: ["--root"] },
+  "release-prep": {
+    boolFlags: ["--json", "--write", "--dry-run", "--force"],
+    valueFlags: ["--root", "--tag", "--stage", "--out-dir", "--since", "--out"],
+  },
+  mcp: { boolFlags: [], valueFlags: ["--root"] },
+};
+
 function main(argv) {
   const [cmd, ...rest] = argv;
   const globalJson = argv.includes("--json");
@@ -72,6 +129,14 @@ function main(argv) {
   if (hasHelpFlag(rest) && HELP_TEXT[cmd]) {
     console.log(HELP_TEXT[cmd]);
     return 0;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(COMMAND_FLAGS, cmd)) {
+    const unknownFlag = findUnknownFlags(rest, COMMAND_FLAGS[cmd]);
+    if (unknownFlag) {
+      emitUnknownFlagError(cmd, unknownFlag, { asJson: globalJson });
+      return 2;
+    }
   }
 
   const cwdRoot = process.cwd();

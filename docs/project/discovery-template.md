@@ -1,7 +1,6 @@
 # Pre-Flight Discovery
 
-Copy this template to `.handoff/DISCOVERY.md` before implementation begins.
-Edit it directly in any editor or ask your agent to update it after you answer.
+Edit this file directly in any editor or ask your agent to update it after you answer.
 
 ## Handoff vs To-Do List
 

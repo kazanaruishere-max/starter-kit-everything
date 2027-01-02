@@ -107,6 +107,9 @@ export function evaluateNext(root) {
   let summary = "";
   let humanAction = "None — project is aligned and ready for review/release.";
 
+  const isStrict = cfg.tier === "strict";
+  const notes = [];
+
   if (!git.isGitRepo) {
     blockers.push("Folder is not a git repository yet");
     agentCommands.push("git init");
@@ -121,39 +124,50 @@ export function evaluateNext(root) {
     if (!agentCommands.includes("ske sync")) agentCommands.push("ske sync");
   }
 
-  if (preflight.status === "BLOCKED") {
-    for (const item of preflight.blockingItems) {
-      blockers.push(`DISCOVERY HIGH open: [${item.id || "item"}] ${item.question}`);
-    }
-  }
-
   if (!cfg.exists) {
     blockers.push("ske.config.json is missing (project not initialized with SKE)");
   } else if (cfg.invalid) {
     blockers.push("ske.config.json contains invalid JSON");
-  } else if (!cfg.steered) {
-    blockers.push("Project plan/stack is not locked yet (steered: false)");
+  } else if (isStrict) {
+    if (preflight.status === "BLOCKED") {
+      for (const item of preflight.blockingItems) {
+        blockers.push(`DISCOVERY HIGH open: [${item.id || "item"}] ${item.question}`);
+      }
+    }
+    if (!cfg.steered) {
+      blockers.push("Project plan/stack is not locked yet (steered: false)");
+    }
+    for (const p of docs.missingCore) {
+      blockers.push(`${p} missing`);
+    }
+    for (const item of docs.placeholderDocs) {
+      blockers.push(`${item.path} still has ${item.count} template placeholder(s)`);
+    }
+    for (const p of docs.draftDocs) {
+      blockers.push(`${p} status is still DRAFT`);
+    }
+    for (const p of docs.missingMermaid) {
+      blockers.push(`${p} missing factual Mermaid diagram block`);
+    }
+    for (const p of docs.staleDocs) {
+      blockers.push(`${p} is NEEDS_UPDATE (code changed since last_synced_commit)`);
+    }
+    if (tbdVerifyCount > 0 && cfg.steered) {
+      blockers.push(`VERIFY.md still has ${tbdVerifyCount} TBD-VERIFY placeholder(s)`);
+    }
+  } else {
+    if (preflight.status === "BLOCKED") {
+      notes.push(`Optional: ${preflight.blockingItems.length} discovery item(s) open in .handoff/DISCOVERY.md (run 'ske preflight' if needed).`);
+    }
+    if (docs.missingCore.length > 0) {
+      notes.push(`Optional: core docs not created yet (${docs.missingCore.join(", ")}). Run 'ske docs init' if you want spec docs.`);
+    }
+    if (tbdVerifyCount > 0) {
+      notes.push(`Optional: VERIFY.md has ${tbdVerifyCount} placeholder(s). Run 'ske detect' or update VERIFY.md.`);
+    }
   }
 
-  for (const p of docs.missingCore) {
-    blockers.push(`${p} missing`);
-  }
-  for (const item of docs.placeholderDocs) {
-    blockers.push(`${item.path} still has ${item.count} template placeholder(s)`);
-  }
-  for (const p of docs.draftDocs) {
-    blockers.push(`${p} status is still DRAFT`);
-  }
-  for (const p of docs.missingMermaid) {
-    blockers.push(`${p} missing factual Mermaid diagram block`);
-  }
-  for (const p of docs.staleDocs) {
-    blockers.push(`${p} is NEEDS_UPDATE (code changed since last_synced_commit)`);
-  }
-
-  if (tbdVerifyCount > 0 && cfg.steered) {
-    blockers.push(`VERIFY.md still has ${tbdVerifyCount} TBD-VERIFY placeholder(s)`);
-  }
+  const fastPathStartCmd = 'ske handoff start <TASK-ID> --title "<goal>" --allowed "<paths>"';
 
   // Deterministic phase priority.
   if (!git.isGitRepo || !git.hasHeadCommit) {
@@ -167,21 +181,34 @@ export function evaluateNext(root) {
       humanAction = "Confirm creating the first baseline commit before editing production files.";
     }
     if (agentCommands.length === 0) agentCommands.push("git status");
+  } else if (!cfg.exists || cfg.invalid) {
+    phase = "PLAN_AND_DOCS";
+    summary = !cfg.exists ? "Project is not initialized with SKE yet." : "ske.config.json contains invalid JSON.";
+    agentCommands.push("ske init --mode local --tier standard");
+    humanAction = "Confirm project mode/tier and share the goal so the agent can propose a short Project Plan.";
+  } else if (!isStrict) {
+    if (activeTask) {
+      phase = "READY_TO_BUILD";
+      summary = `Active task '${activeTask}' is in progress. Run 'ske verify' before finishing.`;
+      agentCommands.push("ske verify", `ske handoff done ${activeTask} --summary "<summary>"`);
+      humanAction = "None — proceed within allowedPaths unless a Tier C/D decision requires user approval.";
+    } else {
+      phase = "READY_TO_BUILD";
+      summary = `Brownfield fast-path (${cfg.tier} tier): start a task directly without blocking on discovery or spec docs.`;
+      agentCommands.push(fastPathStartCmd, "ske verify");
+      humanAction = "None — start a task with 'ske handoff start' and keep edits inside allowedPaths.";
+    }
   } else if (preflight.status === "BLOCKED") {
     phase = "DISCOVERY";
     summary = `${preflight.blockingItems.length} high-impact discovery decision(s) need user answers before planning or coding.`;
     agentCommands.push("ske preflight");
     humanAction = "Ask the user to pick A/B/C options (with 1 default) for the open high-impact decisions in plain language.";
-  } else if (!cfg.exists || !cfg.steered || docs.missingCore.length > 0) {
+  } else if (!cfg.steered || docs.missingCore.length > 0) {
     phase = "PLAN_AND_DOCS";
-    if (!cfg.exists) {
-      summary = "Project is not initialized with SKE yet.";
-      agentCommands.push("ske init --mode local --tier standard");
-      humanAction = "Confirm project mode/profile and share the goal so the agent can propose a short Project Plan.";
-    } else if (!cfg.steered) {
+    if (!cfg.steered) {
       summary = "Align scope and stack with the user, get Project Plan approval, then initialize project docs.";
       agentCommands.push("ske scan", "ske docs init");
-      humanAction = "Show 1 brief Project Plan card (Goal, Stack, Scope, Non-Goals, profile/pack) and wait for explicit approval.";
+      humanAction = "Show 1 brief Project Plan card (Goal, Stack, Scope, Non-Goals, tier/mode) and wait for explicit approval.";
     } else {
       summary = `${docs.missingCore.length} required core doc(s) missing after steering; run ske docs init.`;
       agentCommands.push("ske docs init", "ske docs status");
@@ -234,6 +261,7 @@ export function evaluateNext(root) {
     phase,
     summary,
     blockers,
+    ...(notes.length > 0 ? { notes } : {}),
     agentCommands,
     recommendedAction,
     activeTask: activeTaskInfo,

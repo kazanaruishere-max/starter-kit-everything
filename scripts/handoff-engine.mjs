@@ -592,12 +592,35 @@ export function startHandoffTask(root, { id, title, allowedPaths = [] } = {}) {
     const stateSync = syncHandoffStateUnlocked(resolvedRoot);
     if (!stateSync.ok) return stateSync;
 
+    const warnings = [];
+    const statusRes = spawnSync("git", ["status", "--porcelain=v1"], {
+      cwd: resolvedRoot,
+      encoding: "utf8",
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    if (statusRes.status === 0 && typeof statusRes.stdout === "string") {
+      const dirtyFiles = [];
+      for (const rawLine of statusRes.stdout.split(/\r?\n/)) {
+        if (!rawLine || rawLine.length < 4) continue;
+        const body = rawLine.slice(3).trim();
+        const file = toPosix((body.includes(" -> ") ? body.split(" -> ").pop() : body).replace(/^"|"$/g, ""));
+        if (isFingerprintExcluded(file)) continue;
+        dirtyFiles.push(file);
+      }
+      if (dirtyFiles.length > 0) {
+        const preview = dirtyFiles.slice(0, 5).join(", ");
+        const suffix = dirtyFiles.length > 5 ? `, +${dirtyFiles.length - 5} more` : "";
+        warnings.push(`Working tree already has modified/untracked file(s) before task start: ${preview}${suffix}. Commit or revert unrelated files if 'ske verify' flags them.`);
+      }
+    }
+
     return {
       ok: true,
       schemaVersion: CLI_JSON_SCHEMA_VERSION,
       action: "start",
       task,
       taskPath: rel,
+      ...(warnings.length > 0 ? { warnings } : {}),
       state: {
         path: stateSync.path,
         branch: stateSync.branch,
@@ -694,7 +717,7 @@ export function doneHandoffTask(root, { id, summary, allowUnverified = false } =
     const now = new Date().toISOString();
     const { head } = getGitHeadInfo(resolvedRoot);
     const verifyStatus = verifyPassed
-      ? "PASS"
+      ? (evidenceStale ? "STALE" : "PASS")
       : allowUnverified
         ? "ALLOW_UNVERIFIED"
         : lastVerify?.ok === false

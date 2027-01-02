@@ -173,6 +173,42 @@ export function hasHelpFlag(args) {
   return args.includes("--help") || args.includes("-h");
 }
 
+export function findUnknownFlags(args, { boolFlags = [], valueFlags = [], optionalValueFlags = [] } = {}) {
+  const allowedBool = new Set(["--help", "-h", ...boolFlags]);
+  const allowedValue = new Set(valueFlags);
+  const allowedOptional = new Set(optionalValueFlags);
+  const isKnownFlag = (tok) => {
+    if (!tok || !tok.startsWith("-") || tok === "-") return false;
+    const eq = tok.indexOf("=");
+    const name = eq !== -1 ? tok.slice(0, eq) : tok;
+    return allowedBool.has(name) || allowedValue.has(name) || allowedOptional.has(name);
+  };
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    if (token === "--") break;
+    if (!token.startsWith("-") || token === "-") continue;
+    const eqIdx = token.indexOf("=");
+    const flagName = eqIdx !== -1 ? token.slice(0, eqIdx) : token;
+    if (allowedValue.has(flagName)) {
+      if (eqIdx === -1 && i + 1 < args.length && !isKnownFlag(args[i + 1])) {
+        i += 1;
+      }
+      continue;
+    }
+    if (allowedOptional.has(flagName)) {
+      if (eqIdx === -1 && i + 1 < args.length && !isKnownFlag(args[i + 1])) {
+        i += 1;
+      }
+      continue;
+    }
+    if (eqIdx === -1 && allowedBool.has(flagName)) {
+      continue;
+    }
+    return flagName;
+  }
+  return null;
+}
+
 export function parseFlagValue(args, flag) {
   const eqPrefix = `${flag}=`;
   for (let i = 0; i < args.length; i += 1) {
@@ -282,9 +318,9 @@ export const HELP_TEXT = {
     "  adopt         Inspect an existing repo for SKE adoption",
     "  e2e           Run isolated end-to-end verification command",
     "  capabilities  List and validate registered capabilities",
-    "  list          List curated skill packs and project profiles with install status",
-    "  add           Install a curated skill pack or project profile offline",
-    "  remove        Remove an installed skill pack or project profile safely",
+    "  list          List curated skill packs with install status",
+    "  add           Install a curated skill pack offline",
+    "  remove        Remove an installed skill pack safely",
     "  ci            Generate mode-aware GitHub Actions CI (and optional CD) templates",
     "  detect        Detect verification commands from project manifests",
     "  sync          Sync canonical .agents/skills/ to generated targets",
@@ -294,8 +330,8 @@ export const HELP_TEXT = {
     "  mcp           Start the SKE stdio MCP server",
     "",
     "Examples:",
-    "  ske init ./my-app --mode local --profile hackathon",
-    "  ske init ./my-app --mode team --profile standard",
+    "  ske init ./my-app --mode local --tier lite",
+    "  ske init ./my-app --mode team --tier standard",
     "  ske check ./my-app",
     "  ske guard --packet docs/project/task-packet.example.json --base HEAD~1",
     "",
@@ -384,19 +420,17 @@ export const HELP_TEXT = {
     "  migrate <TASK-ID> [--dry-run] [--json]",
   ].join("\n"),
   init: [
-    "Usage: ske init [targetDir] [--mode <local|team>] [--tier <lite|standard|strict>] [--profile <id[,id...]>] [--preset <minimal|standard|robotics>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
+    "Usage: ske init [targetDir] [--mode <local|team>] [--tier <lite|standard|strict>] [--with-ci] [--cd <none|github-pages|netlify|vercel>] [--dry-run] [--force] [--clean-exclude] [--json]",
     "",
     "Initializes starter files without overwriting existing files unless --force is passed.",
     "Default --mode local keeps SKE artifacts in .git/info/exclude without touching .gitignore.",
     "Workflow tiers: --tier lite (simple/prototype), standard (default), strict (hard non-enterprise).",
     "Security Floor (secret-scan, Tier D block, allowedPaths, team protected-branch block) stays active in every tier.",
-    "Legacy --profile <hackathon|standard|robotics> and --preset <minimal|standard|robotics> (deprecated alias) remain supported.",
     "",
     "Examples:",
-    "  ske init ./my-app --mode local --tier lite --profile hackathon",
+    "  ske init ./my-app --mode local --tier lite",
     "  ske init ./my-app --mode team --tier standard",
     "  ske init ./my-app --mode team --tier strict",
-    "  ske init ./my-app --profile robotics",
     "  ske init ./my-app --clean-exclude",
   ].join("\n"),
   guard: [

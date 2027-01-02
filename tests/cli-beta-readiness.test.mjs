@@ -246,12 +246,12 @@ test("read-only commands (check, secret-scan, preflight, audit) do not modify ta
   }
 });
 
-test("ske init --help documents --mode, --profile, and --preset alias; npm pack includes task-packet.example.json", () => {
+test("ske init --help documents --mode and --tier without legacy presets; npm pack includes task-packet.example.json", () => {
   const initHelp = runCli(["init", "--help"], tmpdir());
   assert.equal(initHelp.status, 0, initHelp.stderr || initHelp.stdout);
   assert.match(initHelp.stdout, /--mode <local\|team>/);
-  assert.match(initHelp.stdout, /--profile <hackathon\|standard\|robotics>/);
-  assert.match(initHelp.stdout, /--preset/);
+  assert.match(initHelp.stdout, /--tier <lite\|standard\|strict>/);
+  assert.doesNotMatch(initHelp.stdout, /--profile|--preset|hackathon|robotics/);
 
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   const pack = spawnSync(npmCmd, ["pack", "--dry-run", "--json"], {

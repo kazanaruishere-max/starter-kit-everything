@@ -170,10 +170,10 @@ test("PR-10.5: ske next --json reports accurate phases across 4+ repo states", (
     assert.ok(data.agentCommands.includes("git init"));
   });
 
-  // (b) DISCOVERY HIGH open -> DISCOVERY
+  // (b) DISCOVERY HIGH open -> DISCOVERY (enforced on strict tier)
   withTempDir((dir) => {
     initGitRepoWithCommit(dir);
-    assert.equal(runSke(["init", dir, "--mode", "local", "--profile", "standard"], dir).status, 0);
+    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "strict"], dir).status, 0);
     writeTailoredDoc(
       dir,
       ".handoff/DISCOVERY.md",
@@ -186,10 +186,10 @@ test("PR-10.5: ske next --json reports accurate phases across 4+ repo states", (
     assert.ok(data.blockers.some((b) => b.includes("D-001")));
   });
 
-  // (c) steered: true but docs missing -> PLAN_AND_DOCS; after init -> DOCS_TAILORING
+  // (c) steered: true but docs missing -> PLAN_AND_DOCS; after init -> DOCS_TAILORING (enforced on strict tier)
   withTempDir((dir) => {
     initGitRepoWithCommit(dir);
-    assert.equal(runSke(["init", dir, "--mode", "local", "--profile", "standard"], dir).status, 0);
+    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "strict"], dir).status, 0);
     writeTailoredDoc(
       dir,
       ".handoff/DISCOVERY.md",
