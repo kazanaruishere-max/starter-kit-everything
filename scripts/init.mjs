@@ -722,11 +722,14 @@ export function formatInitReport(result) {
     `init${modeLabel}: mode=${result.mode} tier=${result.tier} target=${result.targetDir}`,
     `  Detected automatically: ${detectedEntries.length ? detectedEntries.join(", ") : "(none)"}`,
     `  Not detected (unset): ${unsetList.length ? unsetList.join(", ") : "(none)"}`,
-    `  Files created: ${createdFiles.length ? createdFiles.join(", ") : "(none)"}`,
+    `  Files created: ${createdFiles.length ? `${createdFiles.length} (${createdFiles.join(", ")})` : "(none)"}`,
     `  Files preserved (untouched): ${preservedFiles.length ? preservedFiles.join(", ") : "(none)"}`,
     ...(result.overwritten?.length ? [`  overwritten: ${result.overwritten.join(", ")}`] : []),
     `  manifest: ${result.manifestPath}`,
   ];
+  if (result.mode === "local") {
+    lines.push("  Note: In --mode local, SKE files are hidden from git status via .git/info/exclude (remove anytime with 'npx ske uninstall').");
+  }
   if (result.exclude) {
     if (result.exclude.pending) {
       lines.push(`  exclude: pending (${result.exclude.entries?.length ?? 0} entries saved to .ske/state/exclude-pending.json)`);
@@ -751,6 +754,6 @@ export function formatInitReport(result) {
   for (const h of result.hints ?? []) {
     lines.push(`  HINT: ${h}`);
   }
-  lines.push(`  Next step: ${result.nextCommand ?? "ske next"}`);
+  lines.push(`  Next step: ${result.nextCommand ?? "ske next"} (use 'npx ske ...' when installed locally)`);
   return lines.join("\n");
 }

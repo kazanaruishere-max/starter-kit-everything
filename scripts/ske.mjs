@@ -39,6 +39,7 @@ import { runNextCli } from "./commands/next.mjs";
 import { runReviewCli } from "./commands/review.mjs";
 import { runSecretScan } from "./commands/secret-scan.mjs";
 import { runSync } from "./commands/sync.mjs";
+import { runUninstallCli } from "./commands/uninstall.mjs";
 import { runUpgrade } from "./commands/upgrade.mjs";
 import { runVerifyCli } from "./commands/verify.mjs";
 
@@ -55,6 +56,10 @@ const COMMAND_FLAGS = {
   init: {
     boolFlags: ["--json", "--with-ci", "--dry-run", "--force", "--clean-exclude"],
     valueFlags: ["--root", "--mode", "--tier", "--cd", "--profile", "--preset"],
+  },
+  uninstall: {
+    boolFlags: ["--json", "--dry-run"],
+    valueFlags: ["--root"],
   },
   docs: { boolFlags: ["--json", "--dry-run", "--force"], valueFlags: ["--root", "--with"] },
   next: { boolFlags: ["--json"], valueFlags: ["--root"] },
@@ -188,6 +193,8 @@ function main(argv) {
     }
     case "init":
       return runInit(rest);
+    case "uninstall":
+      return runUninstallCli(rest, cwdRoot);
     case "docs":
       return runDocsCli(rest, cwdRoot);
     case "next":

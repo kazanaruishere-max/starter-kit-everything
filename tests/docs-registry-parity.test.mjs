@@ -178,7 +178,7 @@ test("always-loaded core files stay within v0.5.0 token budget (<= 850)", () => 
 test("evergreen docs avoid brittle hardcoded check/token counts and team CI template is fail-closed", () => {
   for (const rel of ["README.md", "docs/i18n/id/README.md"]) {
     const text = readText(rel);
-    assert.ok(text.includes("node scripts/ske.mjs check"), `${rel} must point readers to live 'node scripts/ske.mjs check'`);
+    assert.ok(text.includes("npx ske check"), `${rel} must point readers to live 'npx ske check'`);
     assert.ok(text.includes("<= 850 / 2000"), `${rel} must document the stable '<= 850 / 2000' token target`);
     assert.doesNotMatch(text, /\b(?:880|889)\b\s+`?(?:template\s+checks|pemeriksaan\s+template|checks)/i, `${rel} must not hardcode stale check count`);
     assert.doesNotMatch(text, /~11(?:49|50)\s*\/\s*2000/, `${rel} must not hardcode stale always-loaded token count`);

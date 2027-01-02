@@ -305,7 +305,7 @@ export function formatNextReport(result) {
     lines.push("  blockers: none");
   }
   if (result.agentCommands.length > 0) {
-    lines.push("  agent commands:");
+    lines.push("  agent commands (prefix with 'npx ' if installed locally):");
     for (const c of result.agentCommands) lines.push(`    - ${c}`);
   }
   lines.push(`  human action: ${result.humanAction}`);
