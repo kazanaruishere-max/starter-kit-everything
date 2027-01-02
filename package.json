@@ -25,7 +25,7 @@
     "zero-dependencies"
   ],
   "bin": {
-    "ske": "./scripts/ske.mjs"
+    "ske": "scripts/ske.mjs"
   },
   "files": [
     "scripts/",
