@@ -1,7 +1,7 @@
 ---
 derived_from: README.md
 lang: id
-synced_rev: v0.6.0
+synced_rev: v0.6.1
 ---
 
 <div align="center">
@@ -19,7 +19,7 @@ synced_rev: v0.6.0
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.6.0](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
+[![Version: 0.6.1](https://img.shields.io/badge/version-0.6.1-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
@@ -29,6 +29,32 @@ synced_rev: v0.6.0
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/README.md).
 >
 > **Distribusi:** `ske-tooling` adalah devDependency Node.js (`>= 18`) tanpa dependensi runtime (`"private": false`, `"license": "MIT"`). Pasang langsung dari npm lewat `npm install --save-dev ske-tooling` dan jalankan perintah melalui `npx ske ...`.
+
+---
+
+## Apa itu SKE? (Fungsi, Kapan Dipakai, & Kecocokan Proyek)
+
+**Starter Kit Everything (SKE)** adalah *local-first CLI guardrail & verification loop* tanpa dependensi runtime. SKE menjaga agar AI coding agent tetap bekerja di dalam batas file yang diizinkan (`allowedPaths`), tidak membocorkan secret, dan tidak menutup task sebelum test serta verifikasi terbaru benar-benar lulus.
+
+**Masalah yang diselesaikan:**
+1. **AI agent mengedit file random di luar scope task** → diblokir oleh `outside_allowed_paths` (`Risk Tier C`).
+2. **AI agent mengklaim "done" setelah edit kecil tanpa re-test** → diblokir oleh `STALE_VERIFY_EVIDENCE`.
+3. **Secret atau credential tidak sengaja ter-stage atau ter-commit** → diblokir oleh `secret-scan` dan Tier D Security Floor.
+
+### Kapan Dipakai & Kecocokan Proyek
+
+| Jenis Proyek | Kecocokan | Setup yang Disarankan |
+| --- | --- | --- |
+| **Solo / Indie Dev memakai AI coding agent** (aplikasi web, API, CLI, bot, MVP serius) | **Ideal** | `--mode local --tier standard` |
+| **Tim Kecil–Menengah (2–15 engineer)** memakai AI agent di repo bersama | **Ideal** | `--mode team --tier standard` atau `strict` |
+| **Repo berisiko tinggi / butuh kepatuhan ketat** dengan gate discovery & spesifikasi di awal | **Cocok** | `--tier strict` |
+| **Skrip kecil 1–3 file yang diedit manual tanpa AI** | **Lewati (overkill)** | SKE paling terasa manfaatnya saat AI agent menyentuh codebase Anda |
+
+### Memilih Tier dalam 10 Detik
+
+- **`lite`**: ringan, peringatan non-blocking untuk eksperimen cepat.
+- **`standard` (default)**: *fast-path* tanpa beban dokumen di awal; memblokir edit di luar scope, secret, dan evidence basi (`STALE_VERIFY_EVIDENCE`).
+- **`strict`**: seluruh proteksi `standard` ditambah gate `DISCOVERY.md` / `ske preflight` / template desain untuk proyek kompleks atau tim besar.
 
 ---
 
@@ -62,6 +88,24 @@ Atau kirim satu prompt singkat ke AI coding agent mana pun (Claude Code, Codex C
 ```text
 Jalankan `npx ske next` dan kerjakan task <ID>. Ikuti AGENTS.md, jaga edit di dalam allowedPaths, jalankan `npx ske verify` sebelum selesai, lalu tutup dengan `npx ske handoff done`.
 ```
+
+---
+
+## Panduan untuk AI Coding Agent (Jalankan SKE Secara Otomatis)
+
+### Prompt Siap Salin untuk Developer ("Arahkan AI agent Anda")
+
+Tempel prompt singkat ini ke Claude Code, Cursor, Gemini CLI, Codex CLI, OpenCode, atau Antigravity:
+
+> *"This repo uses `ske-tooling`. Before editing code, run `npx ske next --json` and check `.handoff/STATE.md`. Start work with `npx ske handoff start <TASK-ID> --title "<goal>" --allowed "<globs>"`, edit only files inside `allowedPaths`, run `npx ske verify --json` after your final edit, and close with `npx ske handoff done <TASK-ID> --summary "<result>"`. Never bypass `STALE_VERIFY_EVIDENCE` without asking me first."*
+
+### Loop Deterministik untuk AI Agent (5 Aturan)
+
+1. **Selalu gunakan `--json`** (`npx ske next --json`, `npx ske verify --json`, `npx ske handoff status --json`) untuk output terstruktur (`schemaVersion: 1`, `stderrBytes: 0`).
+2. **Cek state terlebih dahulu:** baca `.handoff/STATE.md` dan `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` sebelum mulai bekerja.
+3. **Tetap di dalam `allowedPaths`:** jika perlu menyentuh file di luar scope, minta izin user atau perbarui `allowedPaths` di `.handoff/tasks/<ID>.json` sebelum menjalankan `verify`.
+4. **Jangan pernah menutup task dengan evidence basi:** setiap edit setelah `npx ske verify` wajib diikuti `npx ske verify` ulang sebelum `npx ske handoff done`.
+5. **Integrasi MCP opsional:** agent yang mendukung MCP dapat terhubung lewat `npx ske mcp` (detail 16 tools tersedia di [`docs/SYSTEM_DESIGN.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/SYSTEM_DESIGN.md)).
 
 ---
 
@@ -159,7 +203,7 @@ npm uninstall ske-tooling
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.6.0`)
+## Verifikasi & Status Saat Ini (`v0.6.1`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
