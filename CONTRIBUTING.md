@@ -9,32 +9,42 @@ Thanks for helping make SKE better. Keep changes small, traceable, and verified.
 ## Working rules
 - Work on a branch from `main`: `feat/<slug>`, `fix/<slug>`, `docs/<slug>`. One behavior per PR; keep diffs focused.
 - **Never weaken invariants** in `docs/project/invariant-cheatsheet.md` without a steering/ADR discussion.
-- Every new file must be registered in `docs/project/code-ownership.md`.
+- Every new file must be registered in `docs/project/code-ownership.md` when applicable.
 - Canonical docs stay English. Translations are derived on-demand under `docs/i18n/<locale>/` (see `docs/i18n/README.md`).
-- Harness adapters must stay thin pointers/manifests; never duplicate contract rules. Re-verify official docs before changing adapters (`docs/harnesses.md`).
-- Never commit secrets. Never run `git merge` / `gh pr merge` - humans merge.
+- Harness adapters (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) are generated from `templates/core-instructions.json` via `node scripts/ske.mjs sync`. Keep them thin pointers and within token budgets.
+- Never commit secrets. Never push directly to `main`/`master` or run `git merge` / `gh pr merge` — humans merge.
 
 ## Verify before opening a PR (must pass)
 ```powershell
-node scripts/ske.mjs check   # template integrity, exit 0
-# example project (if you touched examples/)
-#   uv run pytest -q  (from examples/cli-todo/)
-git diff --check            # no whitespace/conflict errors
+npm test                              # full test suite (includes tests/docs-parity.test.mjs)
+node scripts/ske.mjs check            # template integrity & always-loaded token budget, exit 0
+node scripts/ske.mjs audit . --summary # hygiene audit (target: orphans=0, traps=0)
+node scripts/ske.mjs secret-scan . --json # secret scan (ok: true, findings: [])
+git diff --check                      # no whitespace/conflict errors
 ```
 Attach the verbatim output of every check you ran. Do not summarize or fabricate results.
 
+## Documentation Sync Contract
+
+Any PR that changes CLI behavior, guard/handoff rules, security boundaries, extensions, or release config **must** update the corresponding docs in the same PR (also enforced by `tests/docs-parity.test.mjs` in `npm test`):
+
+| Changed Code Area | Required Docs to Update |
+| :--- | :--- |
+| `scripts/ske.mjs`, `scripts/commands/**`, `scripts/governance.mjs`, `scripts/handoff-engine.mjs`, `scripts/init.mjs` | `docs/SYSTEM_DESIGN.md`, `README.md`, `docs/i18n/id/README.md` |
+| `scripts/exclude.mjs`, `scripts/commands/sync.mjs`, `--mode team` behavior | `docs/TEAM_WORKFLOW.md` |
+| `scripts/ci-templates.mjs`, `scripts/release-prep.mjs`, `package.json` (release/dist) | `docs/CI_CD_AND_RELEASE.md` |
+| `scripts/extensions.mjs`, `docs/registry/skill-packs.json` | `docs/EXTENSIONS.md` |
+| `scripts/security.mjs`, Tier D / secret-scan rules | `SECURITY.md` |
+
+See `VERIFY.md` (`Doc-Sync Trigger Matrix`) for the agent-facing checklist.
+
 ## PR checklist
 - [ ] Scope stays within the issue; no drive-by refactors.
-- [ ] `node scripts/ske.mjs check` exits 0 (paste output).
-- [ ] New files registered in `docs/project/code-ownership.md`.
-- [ ] Docs updated (`README.md`/`docs/*`) when behavior or layout changed; `CHANGELOG.md` entry added.
+- [ ] `npm test` passes (100%, `fail 0`).
+- [ ] `node scripts/ske.mjs check` exits 0 (`<= 850 / 2000` always-loaded tokens, `.handoff/STATE.md <= 120` tokens).
+- [ ] `node scripts/ske.mjs audit . --summary` reports `orphans=0` and `traps=0`.
+- [ ] Mapped documentation updated per **Documentation Sync Contract**.
 - [ ] No secrets, no absolute local paths, no copied rule text in adapters.
-
-## Contributing a preset
-1. Copy the shape of an existing `docs/presets/<id>.md` (use when, default stack, verify commands, conventions, invariants, ownership seeds).
-2. Never invent commands: list only commands that exist, or mark the toolchain setup as the first task.
-3. Document the configuration options in `docs/schemas/ske.config.schema.json` and `ske.config.json`.
-4. Keep it <= 40 lines and run `node scripts/ske.mjs check`.
 
 ## Reporting bugs / requesting features
 Use the issue templates. For security issues follow `SECURITY.md` (do not open a public issue).
