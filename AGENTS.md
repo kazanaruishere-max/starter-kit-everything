@@ -1,4 +1,4 @@
-<!-- ske-generated: adapter=agents-core renderer=agents-core source=templates/core-instructions.json hash=5bf63752bcdd1487 -->
+<!-- ske-generated: adapter=agents-core renderer=agents-core source=templates/core-instructions.json hash=f71456c7befe89f6 -->
 # Agent Entrypoint - SKE
 
 SSOT (`AGENTS.md`). Docs: `ske <cmd> --help`, `docs/references/`.
@@ -29,3 +29,4 @@ SSOT (`AGENTS.md`). Docs: `ske <cmd> --help`, `docs/references/`.
 - Mark `verified` only after suite + `ske check` pass (raw output + exit code).
 - Docs English; reply in operator language. Never commit secrets, merge, or push to `main`/`master`.
 - Conflicts/failed gates -> `NEEDS_DECISION` or `BLOCKED`; never guess.
+- PRs changing CLI, guard/handoff, security, or release MUST update mapped docs in `VERIFY.md` (`npm test`).

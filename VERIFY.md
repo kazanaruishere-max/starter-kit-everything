@@ -94,3 +94,15 @@ node scripts/ske.mjs secret-scan .    # gitleaks when installed, else Node regex
 - License review per dependency is an operator step; record findings in `docs/project/decision-log.md`.
 - No secrets in logs or handoff files (checked by `audit`).
 - CI is required before release (`GATE-RELEASE`); release checklist is human-gated.
+
+## Doc-Sync Trigger Matrix
+
+Any PR changing code in the areas below **must** update the mapped documentation in the same PR (enforced deterministically by `tests/docs-parity.test.mjs` in `npm test`):
+
+| Changed Code Area | Required Docs |
+| :--- | :--- |
+| `scripts/ske.mjs`, `scripts/commands/**`, `scripts/governance.mjs`, `scripts/handoff-engine.mjs`, `scripts/init.mjs` | `docs/SYSTEM_DESIGN.md`, `README.md`, `docs/i18n/id/README.md` |
+| `scripts/exclude.mjs`, `scripts/commands/sync.mjs`, `--mode team` | `docs/TEAM_WORKFLOW.md` |
+| `scripts/ci-templates.mjs`, `scripts/release-prep.mjs`, `package.json` (release/dist) | `docs/CI_CD_AND_RELEASE.md` |
+| `scripts/extensions.mjs`, `docs/registry/skill-packs.json` | `docs/EXTENSIONS.md` |
+| `scripts/security.mjs`, Tier D rules | `SECURITY.md` |
