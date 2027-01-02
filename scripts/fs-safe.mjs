@@ -119,7 +119,11 @@ export function checkSafePathInRoot(
     let lst;
     try {
       lst = lstatSync(fullPath);
-    } catch {
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        if (mustExist) return { ok: false, reason: "missing", error: `Path not found: '${raw}'.` };
+        return { ok: true, fullPath, relPath: toPosix(relative(resolvedRoot, fullPath)) };
+      }
       return { ok: false, reason: "unreadable", error: `Cannot inspect path '${raw}'.` };
     }
     if (rejectSymlink && lst.isSymbolicLink()) {
@@ -131,7 +135,11 @@ export function checkSafePathInRoot(
         if (!isWithinRoot(realRoot, realFull)) {
           return { ok: false, reason: "symlink_escape", error: `Path '${raw}' resolves via symlink outside repository root.` };
         }
-      } catch {
+      } catch (err) {
+        if (err && err.code === "ENOENT") {
+          if (mustExist) return { ok: false, reason: "missing", error: `Path not found: '${raw}'.` };
+          return { ok: true, fullPath, relPath: toPosix(relative(resolvedRoot, fullPath)) };
+        }
         return { ok: false, reason: "symlink_escape", error: `Cannot resolve symlink target for '${raw}'.` };
       }
     }
