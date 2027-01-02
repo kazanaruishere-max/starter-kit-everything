@@ -19,6 +19,7 @@ synced_rev: v0.6.1
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
+[![npm](https://img.shields.io/npm/v/ske-tooling?color=cb3837)](https://www.npmjs.com/package/ske-tooling)
 [![Version: 0.6.1](https://img.shields.io/badge/version-0.6.1-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
@@ -28,7 +29,7 @@ synced_rev: v0.6.1
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/README.md).
 >
-> **Distribusi:** `ske-tooling` adalah devDependency Node.js (`>= 18`) tanpa dependensi runtime (`"private": false`, `"license": "MIT"`). Pasang langsung dari npm lewat `npm install --save-dev ske-tooling` dan jalankan perintah melalui `npx ske ...`.
+> **Distribusi:** `ske-tooling` adalah devDependency Node.js (`>= 18`) open-source MIT tanpa dependensi runtime di npm. Pasang lewat `npm install --save-dev ske-tooling` dan jalankan perintah melalui `npx ske ...`.
 
 ---
 
@@ -55,6 +56,10 @@ synced_rev: v0.6.1
 - **`lite`**: ringan, peringatan non-blocking untuk eksperimen cepat.
 - **`standard` (default)**: *fast-path* tanpa beban dokumen di awal; memblokir edit di luar scope, secret, dan evidence basi (`STALE_VERIFY_EVIDENCE`).
 - **`strict`**: seluruh proteksi `standard` ditambah gate `DISCOVERY.md` / `ske preflight` / template desain untuk proyek kompleks atau tim besar.
+
+**Memilih Mode:**
+- **`--mode local`**: menyembunyikan seluruh file SKE lewat `.git/info/exclude` — cocok dipakai diam-diam di repo kerja/tim tanpa mengotori `git status` atau PR rekan kerja.
+- **`--mode team`**: melacak konfigurasi SKE di git agar seluruh tim & CI memakai pagar pengaman yang sama.
 
 ---
 
@@ -83,10 +88,15 @@ npx ske handoff done TASK-001 --summary "Added feature and tests"
 
 > **Catatan:** Pada `tier: "lite"` dan `tier: "standard"`, `npx ske next` langsung mengarahkan Anda ke `npx ske handoff start` tanpa memblokir pada checklist discovery atau dokumen desain.
 
-Atau kirim satu prompt singkat ke AI coding agent mana pun (Claude Code, Codex CLI, Gemini CLI, OpenCode, atau Antigravity):
+**Contoh `npx ske verify` menangkap edit di luar scope:**
 
 ```text
-Jalankan `npx ske next` dan kerjakan task <ID>. Ikuti AGENTS.md, jaga edit di dalam allowedPaths, jalankan `npx ske verify` sebelum selesai, lalu tutup dengan `npx ske handoff done`.
+secretScan: PASS (regex fallback)
+guard: FAIL riskTier=C violations=1
+  VIOLATION [outside_allowed_paths]: README.md
+  allowedPaths: src/**, test/**
+  FIX: revert out-of-scope edits or update allowedPaths in .handoff/tasks/<ID>.json
+commands: PASS (npm test)
 ```
 
 ---
@@ -107,9 +117,25 @@ Tempel prompt singkat ini ke Claude Code, Cursor, Gemini CLI, Codex CLI, OpenCod
 4. **Jangan pernah menutup task dengan evidence basi:** setiap edit setelah `npx ske verify` wajib diikuti `npx ske verify` ulang sebelum `npx ske handoff done`.
 5. **Integrasi MCP opsional:** agent yang mendukung MCP dapat terhubung lewat `npx ske mcp` (detail 16 tools tersedia di [`docs/SYSTEM_DESIGN.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/SYSTEM_DESIGN.md)).
 
+<details>
+<summary>Snippet konfigurasi MCP cepat</summary>
+
+```json
+{
+  "mcpServers": {
+    "ske": {
+      "command": "npx",
+      "args": ["-y", "-p", "ske-tooling", "ske", "mcp"]
+    }
+  }
+}
+```
+
+</details>
+
 ---
 
-## Desain Inti (`v0.5.x`)
+## Desain Inti
 
 1. **Onboarding Cepat (`npx ske init` → `npx ske next`)**
    Mendeteksi otomatis perintah verifikasi dari `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`/`pytest.ini`/`requirements.txt`, atau `Makefile`. Membuat `ske.config.json`, `.handoff/` (`PLAN.md`, `LOG.md`, auto-generated `STATE.md`), dan instruksi agent ringkas (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) dalam satu perintah. Aman untuk proyek existing: `README.md`, `AGENTS.local.md`, `AGENTS.md` custom, `ske.config.json`, serta file `.handoff/` milik user tidak pernah ditimpa tanpa `--force`.
@@ -203,19 +229,6 @@ npm uninstall ske-tooling
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.6.1`)
-
-| Area | Status | Catatan |
-| --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
-| `npx ske check` | `PASS` | Diverifikasi langsung lewat `npx ske check` |
-| Budget Token Always-Loaded | `PASS` | `<= 850 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` token |
-| Dependensi Runtime | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
-| Smoke Paket `.tgz` | `PASS` | Smoke `.tgz` terisolasi lulus untuk skenario proyek baru maupun proyek existing |
-| Benchmark LLM A/B | `UNVERIFIED` | SKE diposisikan sebagai *deterministic control plane*, bukan klaim hemat token satu turn (log manual: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
-
----
-
 ## Batasan Jujur
 
 - **Batas instruksi:** Aturan Markdown mengarahkan AI agent berhenti untuk persetujuan manusia pada perubahan berdampak tinggi atau Tier C/D, tetapi tidak dapat mengunci pengaturan auto-approve di dalam runtime IDE eksternal.
@@ -251,6 +264,17 @@ Lihat [`docs/EXTENSIONS.md`](https://github.com/kazanaruishere-max/starter-kit-e
 - **`.handoff/.lock` (`HANDOFF_LOCK_TIMEOUT`):** proses lain sedang memegang `.handoff/.lock`. Tunggu sebentar lalu coba lagi; lock dari PID mati atau lebih dari 30 detik direklamasi otomatis.
 - **Team CI (`SKE_CLI_PATH`):** `SKE_CLI_PATH` pada `ske-ci-team.yml` tetap fail-closed (`exit 1` bila tidak diset atau hilang).
 - **Checklist discovery (`ske preflight`):** jalankan `npx ske preflight` hanya saat memakai `tier: "strict"` atau saat proyek membutuhkan `.handoff/DISCOVERY.md` terisi penuh sebelum coding.
+
+### Verifikasi & Status Saat Ini (`v0.6.1`)
+
+| Area | Status | Catatan |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
+| `npx ske check` | `PASS` | Diverifikasi langsung lewat `npx ske check` |
+| Budget Token Always-Loaded | `PASS` | `<= 850 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` token |
+| Dependensi Runtime | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
+| Smoke Paket `.tgz` | `PASS` | Smoke `.tgz` terisolasi lulus untuk skenario proyek baru maupun proyek existing |
+| Benchmark LLM A/B | `UNVERIFIED` | SKE diposisikan sebagai *deterministic control plane*, bukan klaim hemat token satu turn (log manual: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
 
 ---
 

@@ -13,14 +13,15 @@
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
+[![npm](https://img.shields.io/npm/v/ske-tooling?color=cb3837)](https://www.npmjs.com/package/ske-tooling)
 [![Version: 0.6.1](https://img.shields.io/badge/version-0.6.1-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 
 </div>
 
-> **Distribution:** `ske-tooling` is published as a zero-dependency Node.js (`>= 18`) devDependency (`"private": false`, `"license": "MIT"`). Install directly from npm with `npm install --save-dev ske-tooling` and run commands via `npx ske ...`.
+> **Distribution:** `ske-tooling` is an open-source MIT, zero-dependency Node.js (`>= 18`) devDependency on npm. Install with `npm install --save-dev ske-tooling` and run commands via `npx ske ...`.
 
 ---
 
@@ -47,6 +48,10 @@
 - **`lite`**: lightweight, non-blocking warnings for fast experiments.
 - **`standard` (default)**: fast-path with no upfront document burden; blocks out-of-scope edits, secrets, and stale evidence (`STALE_VERIFY_EVIDENCE`).
 - **`strict`**: all `standard` protections plus `DISCOVERY.md` / `ske preflight` / design-template gates for complex projects or larger teams.
+
+**Choosing a Mode:**
+- **`--mode local`**: hides all SKE files via `.git/info/exclude` — ideal for using SKE quietly inside a work or team repo without cluttering `git status` or teammates' PRs.
+- **`--mode team`**: tracks SKE configuration in git so the whole team and CI enforce the same guardrails.
 
 ---
 
@@ -75,10 +80,15 @@ npx ske handoff done TASK-001 --summary "Added feature and tests"
 
 > **Note:** On `tier: "lite"` and `tier: "standard"`, `npx ske next` goes straight to `npx ske handoff start` without blocking on discovery or spec documents.
 
-Or paste one prompt to any AI coding agent (Claude Code, Codex CLI, Gemini CLI, OpenCode, or Antigravity):
+**Example `npx ske verify` catching an out-of-scope edit:**
 
 ```text
-Run `npx ske next` and work on task <ID>. Follow AGENTS.md, keep edits inside allowedPaths, run `npx ske verify` before finishing, and close with `npx ske handoff done`.
+secretScan: PASS (regex fallback)
+guard: FAIL riskTier=C violations=1
+  VIOLATION [outside_allowed_paths]: README.md
+  allowedPaths: src/**, test/**
+  FIX: revert out-of-scope edits or update allowedPaths in .handoff/tasks/<ID>.json
+commands: PASS (npm test)
 ```
 
 ---
@@ -99,9 +109,25 @@ Paste this prompt into Claude Code, Cursor, Gemini CLI, Codex CLI, OpenCode, or 
 4. **Never close on stale evidence:** every edit after `npx ske verify` must be followed by another `npx ske verify` before calling `npx ske handoff done`.
 5. **Optional MCP integration:** MCP-capable agents can connect via `npx ske mcp` (all 16 tools are documented in [`docs/SYSTEM_DESIGN.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/SYSTEM_DESIGN.md)).
 
+<details>
+<summary>Quick MCP config snippet</summary>
+
+```json
+{
+  "mcpServers": {
+    "ske": {
+      "command": "npx",
+      "args": ["-y", "-p", "ske-tooling", "ske", "mcp"]
+    }
+  }
+}
+```
+
+</details>
+
 ---
 
-## Core Design (`v0.5.x`)
+## Core Design
 
 1. **Fast Onboarding (`npx ske init` → `npx ske next`)**
    Auto-detects verification commands from `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`/`pytest.ini`/`requirements.txt`, or `Makefile`. Creates `ske.config.json`, `.handoff/` (`PLAN.md`, `LOG.md`, auto-generated `STATE.md`), and compact agent instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`) in one command. Safe for existing projects: `README.md`, `AGENTS.local.md`, custom `AGENTS.md`, `ske.config.json`, and user `.handoff/` files are never overwritten without `--force`.
@@ -195,19 +221,6 @@ npm uninstall ske-tooling
 
 ---
 
-## Verification & Current Status (`v0.6.1`)
-
-| Area | Status | Notes |
-| --- | --- | --- |
-| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
-| `npx ske check` | `PASS` | Verified live via `npx ske check` |
-| Always-Loaded Token Budget | `PASS` | `<= 850 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` tokens |
-| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
-| Packaging Smoke | `PASS` | Isolated `.tgz` smoke verified for both new and existing project repos |
-| LLM A/B Benchmark | `UNVERIFIED` | SKE is positioned as a deterministic control plane, not a single-turn token-saving claim (manual log: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
-
----
-
 ## Honest Limitations
 
 - **Instruction boundary:** Markdown rules guide AI agents to stop for human approval on high-impact or Tier C/D changes, but cannot lock auto-approve settings inside external IDE runtimes.
@@ -244,6 +257,17 @@ See [`docs/EXTENSIONS.md`](https://github.com/kazanaruishere-max/starter-kit-eve
 - **Team CI (`SKE_CLI_PATH`):** `SKE_CLI_PATH` in `ske-ci-team.yml` stays fail-closed (`exit 1` when unset or missing).
 - **Discovery checklist (`ske preflight`):** run `npx ske preflight` only when using `tier: "strict"` or when your project requires a completed `.handoff/DISCOVERY.md` checklist before coding.
 
+### Verification & Current Status (`v0.6.1`)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
+| `npx ske check` | `PASS` | Verified live via `npx ske check` |
+| Always-Loaded Token Budget | `PASS` | `<= 850 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` tokens |
+| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
+| Packaging Smoke | `PASS` | Isolated `.tgz` smoke verified for both new and existing project repos |
+| LLM A/B Benchmark | `UNVERIFIED` | SKE is positioned as a deterministic control plane, not a single-turn token-saving claim (manual log: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
+
 ---
 
 ## Documentation & Links
@@ -252,4 +276,4 @@ See [`docs/EXTENSIONS.md`](https://github.com/kazanaruishere-max/starter-kit-eve
 - [`docs/EXTENSIONS.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/EXTENSIONS.md) — curated `skill-pack` catalog and trust rules
 - [`docs/TEAM_WORKFLOW.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/TEAM_WORKFLOW.md) — `--mode team` workflow guide
 - [`docs/CI_CD_AND_RELEASE.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/CI_CD_AND_RELEASE.md) — `ske ci` and `ske release-prep`
-- [`SECURITY.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/SECURITY.md) · [`CONTRIBUTING.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/CONTRIBUTING.md) · [`CHANGELOG.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/CHANGELOG.md) · [`LICENSE`](LICENSE)
+- [`SECURITY.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/SECURITY.md) · [`CONTRIBUTING.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/CONTRIBUTING.md) · [`CHANGELOG.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/CHANGELOG.md) · [`LICENSE`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/LICENSE)
