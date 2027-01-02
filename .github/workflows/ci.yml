@@ -316,7 +316,8 @@ jobs:
             assert.equal(run("git", ["init", "-b", "main"], teamDir, "git-init-team").status, 0);
             const initTeam = run(process.execPath, [installedBin, "init", "--mode", "team", "--profile", "standard"], teamDir, "init-standard-team");
             assert.equal(initTeam.status, 0, `init standard team failed: ${initTeam.stderr || initTeam.stdout}`);
-            assert.equal(existsSync(join(teamDir, "docs", "project", "task-packet.example.json")), true, "task-packet.example.json missing");
+            assert.equal(existsSync(join(teamDir, "docs", "project", "task-packet.example.json")), false, "standard init must stay lean without docs/project/task-packet.example.json");
+            assert.equal(existsSync(join(teamDir, ".handoff", "DISCOVERY.md")), false, "standard init must stay lean without .handoff/DISCOVERY.md");
             const teamGitignore = readFileSync(join(teamDir, ".gitignore"), "utf8");
             assert.match(teamGitignore, /\.ske\//);
             assert.match(teamGitignore, /\.handoff\/STATE\.md/);
@@ -335,6 +336,11 @@ jobs:
               const initRes = run(process.execPath, [installedBin, "init", dir, "--preset", preset], workRoot, `init-${preset}`);
               assert.equal(initRes.status, 0, `init ${preset} failed: ${initRes.stderr || initRes.stdout}`);
 
+              if (preset === "robotics") {
+                assert.equal(existsSync(join(dir, "docs", "project", "task-packet.example.json")), true, "strict/robotics init must create task-packet.example.json");
+                assert.equal(existsSync(join(dir, ".handoff", "DISCOVERY.md")), true, "strict/robotics init must create .handoff/DISCOVERY.md");
+              }
+
               const checkRes = run(process.execPath, [installedBin, "check", dir], workRoot, `check-${preset}`);
               assert.equal(checkRes.status, 0, `check ${preset} failed: ${checkRes.stderr || checkRes.stdout}`);
 
@@ -342,8 +348,13 @@ jobs:
               assert.equal(secRes.status, 0, `secret-scan ${preset} failed: ${secRes.stderr || secRes.stdout}`);
 
               const preRes = run(process.execPath, [installedBin, "preflight", "--root", dir], workRoot, `preflight-${preset}`);
-              assert.equal(preRes.status, 1, `preflight ${preset} expected BLOCKED (exit 1) on fresh discovery template, got ${preRes.status}: ${preRes.stderr || preRes.stdout}`);
-              assert.match(preRes.stdout, /preflight: BLOCKED/);
+              if (preset === "robotics") {
+                assert.equal(preRes.status, 1, `preflight ${preset} expected BLOCKED (exit 1) on fresh discovery template, got ${preRes.status}: ${preRes.stderr || preRes.stdout}`);
+                assert.match(preRes.stdout, /preflight: BLOCKED/);
+              } else {
+                assert.equal(preRes.status, 0, `preflight ${preset} expected MISSING (exit 0) on lean init, got ${preRes.status}: ${preRes.stderr || preRes.stdout}`);
+                assert.match(preRes.stdout, /preflight: MISSING/);
+              }
             }
 
             // 5. Verify guard without --packet exits 2 with clear usage (no stack trace)
