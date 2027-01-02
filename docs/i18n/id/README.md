@@ -138,7 +138,7 @@ Tinjauan manusia tetap wajib sebelum merge atau rilis. Jika ada file berubah set
 
 ## Uninstall / Rollback
 
-Hapus SKE dengan bersih dalam 2 langkah tanpa menyentuh kode aplikasi atau file custom Anda:
+Hapus SKE dengan bersih dalam 3 langkah tanpa menyentuh kode aplikasi atau file custom Anda. File `ske.config.json` dan `VERIFY.md` buatan SKE yang belum dimodifikasi akan dihapus otomatis, sedangkan file yang sudah Anda edit tetap dipertahankan.
 
 ```bash
 # Lihat pratinjau file yang akan dihapus dan dipertahankan

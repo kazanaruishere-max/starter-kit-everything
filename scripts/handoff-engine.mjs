@@ -440,12 +440,17 @@ export function ensurePlanFile(root) {
 
 function buildRecommendedAction(root, activeTask) {
   if (activeTask) {
-    return `ske verify`;
+    return "ske verify";
   }
   const cfg = readJsonSafe(join(resolve(root), "ske.config.json"));
   if (!cfg) return "ske init --mode local --tier standard";
+  const resolved = resolveTier(cfg);
+  const tier = resolved.ok ? resolved.tier : "standard";
+  if (tier !== "strict") {
+    return 'ske handoff start <TASK-ID> --title "<goal>" --allowed "<paths>"';
+  }
   if (cfg.steered !== true) return "ske scan";
-  return "ske handoff start <ID> --title \"<goal>\"";
+  return 'ske handoff start <ID> --title "<goal>"';
 }
 
 function formatStateMarkdown({ branch, head, activeTask, recentLog, recommendedAction }) {
@@ -711,7 +716,7 @@ export function doneHandoffTask(root, { id, summary, allowUnverified = false } =
         ok: false,
         schemaVersion: CLI_JSON_SCHEMA_VERSION,
         errorCode: "STALE_VERIFY_EVIDENCE",
-        error: `Files changed after the last 'ske verify'. Run 'ske verify' again, then re-run 'ske handoff done ${idCheck.id} ...' (or pass --allow-unverified to close anyway).`,
+        error: `Files changed after the last 'ske verify'. Run 'ske verify' again, then re-run 'ske handoff done ${idCheck.id} ...' (or pass --allow-unverified to close as [STALE]).`,
         tier,
         evidenceStale: true,
         savedTreeFingerprint: lastVerify?.treeFingerprint ?? null,

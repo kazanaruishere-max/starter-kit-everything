@@ -42,7 +42,6 @@ test("init tier=lite creates only minimal files without internal dirs or legacy 
     assert.deepEqual(
       json.created.sort(),
       [
-        ".handoff/DISCOVERY.md",
         ".handoff/LOG.md",
         ".handoff/PLAN.md",
         ".handoff/STATE.md",
@@ -50,7 +49,6 @@ test("init tier=lite creates only minimal files without internal dirs or legacy 
         "CLAUDE.md",
         "GEMINI.md",
         "VERIFY.md",
-        "docs/project/adr-stack-template.md",
         "ske.config.json",
       ],
     );
@@ -80,7 +78,7 @@ test("init tier=lite creates only minimal files without internal dirs or legacy 
   }
 });
 
-test("init tier=standard includes task-packet-template with audit and e2e enabled", () => {
+test("init tier=standard is lean (no docs/project templates) with audit and e2e enabled", () => {
   const target = makeTempDir();
   try {
     const res = runCli(["init", target, "--tier", "standard", "--json"]);
@@ -89,7 +87,8 @@ test("init tier=standard includes task-packet-template with audit and e2e enable
 
     assert.equal(json.ok, true);
     assert.equal(json.tier, "standard");
-    assert.equal(existsSync(join(target, "docs/project/task-packet-template.md")), true);
+    assert.equal(existsSync(join(target, "docs/project/task-packet-template.md")), false);
+    assert.equal(existsSync(join(target, ".handoff/DISCOVERY.md")), false);
 
     const cfg = JSON.parse(readFileSync(join(target, "ske.config.json"), "utf8"));
     assert.equal("domainProfile" in cfg, false);
@@ -220,8 +219,8 @@ test("init --tier lite/standard/strict sets tier, files, and protectedBranchPoli
 
     const rStd = runCli(["init", std, "--tier", "standard", "--json"], tmpdir());
     assert.equal(rStd.status, 0, rStd.stderr || rStd.stdout);
-    assert.equal(existsSync(join(std, "docs/project/task-packet-template.md")), true);
-    assert.equal(existsSync(join(std, "docs/project/task-packet.example.json")), true);
+    assert.equal(existsSync(join(std, "docs/project/task-packet-template.md")), false);
+    assert.equal(existsSync(join(std, "docs/project/task-packet.example.json")), false);
     const cfgStd = JSON.parse(readFileSync(join(std, "ske.config.json"), "utf8"));
     assert.equal(cfgStd.tier, "standard");
     assert.equal(cfgStd.features.audit, true);

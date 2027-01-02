@@ -324,7 +324,7 @@ test("6. Brownfield ske init summary reports detectedCommands, unsetCommands, cr
     assert.match(human, /Detected automatically:/);
     assert.match(human, /Not detected \(unset\):/);
     assert.match(human, /Files created:/);
-    assert.match(human, /Files preserved \(untouched\):/);
+    assert.match(human, /Files preserved \(custom existing\):/);
     assert.match(human, /Next step: ske next/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -53,11 +53,12 @@ test("PR-8.2: diagram template and token log template are valid, copied on stand
   try {
     gitInit(dir);
     writeFileSync(join(dir, ".gitignore"), "node_modules/\n", "utf8");
-    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "standard"], dir).status, 0);
+    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "strict"], dir).status, 0);
     assert.equal(existsSync(join(dir, "docs/project/diagram-template.md")), true);
 
     const excl = readFileSync(join(dir, ".git/info/exclude"), "utf8");
     assert.match(excl, /^docs\/project\/diagram-template\.md$/m);
+    writeFileSync(join(dir, "VERIFY.md"), "# Verification\n\nConfigured.\n", "utf8");
     assert.equal(runSke(["check", dir], dir).status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

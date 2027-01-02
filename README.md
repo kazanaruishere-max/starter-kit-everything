@@ -130,7 +130,7 @@ Human review is still required before merging or releasing. If files change afte
 
 ## Uninstall / Rollback
 
-Remove SKE cleanly in 2 steps without touching your application code or custom files:
+Remove SKE cleanly in 3 steps without touching your application code or custom files. Unmodified `ske.config.json` and `VERIFY.md` created by SKE are removed automatically, while files edited by you are preserved.
 
 ```bash
 # Preview what will be removed and what will be preserved

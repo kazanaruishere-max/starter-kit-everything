@@ -149,7 +149,7 @@ test("5. stale evidence blocks standard tier and displays STALE consistently wit
 
 test("6. managed-manifest ownership and DISCOVERY.md cleanliness", () => {
   withTempRepo((dir) => {
-    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "standard"], dir).status, 0);
+    assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "strict"], dir).status, 0);
     const manifest = JSON.parse(readFileSync(join(dir, ".ske", "state", "managed-manifest.json"), "utf8"));
     assert.equal(manifest.files[".handoff/STATE.md"]?.ownership, "ske-managed");
     assert.equal(manifest.files[".handoff/PLAN.md"]?.ownership, "operator-owned");
