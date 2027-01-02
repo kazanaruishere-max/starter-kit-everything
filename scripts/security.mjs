@@ -21,13 +21,13 @@ const BINARY_EXTS = new Set([
 ]);
 const BINARY_HEAD_CHECK_BYTES = 8 * 1024;
 
-const PLACEHOLDER_MARKER_RE = /^(?:example|sample|placeholder|dummy|changeme|replace|your|redacted|masked|todo|tbd|x{3,})$/i;
+const PLACEHOLDER_MARKER_RE = /^(?:example|sample|placeholder|dummy|mock|fake|changeme|replace|your|redacted|masked|todo|tbd|x{3,})$/i;
 const PLACEHOLDER_VOCAB = new Set([
   "example", "sample", "placeholder", "dummy", "changeme", "change", "me",
   "replace", "your", "actual", "api", "key", "secret", "token", "password",
   "passwd", "pwd", "pass", "passphrase", "value", "val", "here", "for", "the",
-  "with", "this", "real", "my", "app", "test", "tests", "doc", "docs", "demo",
-  "mock", "fake", "dev", "local", "before", "deploy", "deploying", "only", "env",
+  "with", "this", "real", "my", "app", "test", "tests", "testing", "doc", "docs", "demo",
+  "mock", "fake", "jwt", "dev", "local", "before", "deploy", "deploying", "only", "env",
   "var", "name", "id", "cred", "credential", "auth", "bearer", "access",
   "client", "private", "public", "set", "insert", "put", "enter", "fill",
   "todo", "tbd", "xxx", "redacted", "masked", "none", "null", "empty",
