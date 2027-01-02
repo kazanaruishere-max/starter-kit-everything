@@ -13,14 +13,14 @@
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.5.2](https://img.shields.io/badge/version-0.5.2%20(private)-yellow)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
+[![Version: 0.6.0](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 
 </div>
 
-> **Distribution note:** `package.json` is currently `"private": true` (`version: 0.5.2`). SKE is not published to the public npm registry yet. Install locally as a devDependency from a `.tgz` tarball built with `npm pack`.
+> **Distribution:** `ske-tooling` is published as a zero-dependency Node.js (`>= 18`) devDependency (`"private": false`, `"license": "MIT"`). Install directly from npm with `npm install --save-dev ske-tooling` and run commands via `npx ske ...`.
 
 ---
 
@@ -29,8 +29,8 @@
 Run these cross-shell commands (works in Windows PowerShell 5.1, `pwsh`, macOS, and Linux) inside any **new or existing project**:
 
 ```bash
-# 1. Install SKE as a local devDependency
-npm install --save-dev ./ske-tooling-0.5.2.tgz
+# 1. Install SKE as a devDependency from npm
+npm install --save-dev ske-tooling
 
 # 2. Existing git repo: commit package.json and package-lock.json before your first verify
 #    (or include them in --allowed so ske verify does not flag them as out of scope)
@@ -151,14 +151,14 @@ npm uninstall ske-tooling
 
 ---
 
-## Verification & Current Status (`v0.5.2`)
+## Verification & Current Status (`v0.6.0`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions on Ubuntu & Windows (Node 18/20/22 + `gitleaks` `8.30.1` smoke E2E); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
 | `npx ske check` | `PASS` | Verified live via `npx ske check` |
 | Always-Loaded Token Budget | `PASS` | `<= 850 / 2000` tokens (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` tokens |
-| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": true`, `"license": "MIT"` |
+| Runtime Dependencies | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
 | Packaging Smoke | `PASS` | Isolated `.tgz` smoke verified for both new and existing project repos |
 | LLM A/B Benchmark | `UNVERIFIED` | SKE is positioned as a deterministic control plane, not a single-turn token-saving claim (manual log: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
 
@@ -170,7 +170,6 @@ npm uninstall ske-tooling
 - **`gitleaks` fallback:** Without local `gitleaks`, `npx ske secret-scan` falls back to built-in Node regex rules (skips binary and `> 512 KB` files) and reports `fallbackReason` in `warnings[]`.
 - **`hooks/pre-commit` on Windows:** The POSIX `sh` hook requires `sh` (e.g., Git Bash) on `PATH`; `npx ske hooks` reports availability and points to `scripts/commands/pre-commit-runner.mjs`.
 - **Reviewer identity check:** `npx ske task integrate` checks that reviewer and builder CLI strings differ, without cryptographic attestation from external tools.
-- **Private distribution:** `package.json` stays `"private": true` in `v0.5.2` until a maintainer publishes to npm.
 - **Translations:** Only English (`README.md`) and Bahasa Indonesia (`docs/i18n/id/README.md`) are maintained.
 
 ---

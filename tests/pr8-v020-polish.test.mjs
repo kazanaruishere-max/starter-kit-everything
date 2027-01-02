@@ -29,9 +29,9 @@ function gitInit(dir) {
   spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir });
 }
 
-test("PR-8.1: package.json has valid semver, private: true, zero runtime deps, and ske --version matches", () => {
+test("PR-8.1: package.json has valid semver, private: false, zero runtime deps, and ske --version matches", () => {
   assert.match(PKG.version, /^\d+\.\d+\.\d+$/);
-  assert.equal(PKG.private, true);
+  assert.equal(PKG.private, false);
   assert.equal(Object.keys(PKG.dependencies ?? {}).length, 0);
 
   const verRes = runSke(["--version"]);

@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-02
+
+> First public npm release prep `v0.6.0` (`package.json` `"version": "0.6.0"`, `"private": false`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Consolidates pre-public UX hardening and safe rollback on top of `v0.5.2`.
+
+### Added
+- **`ske uninstall` (`--dry-run`, `--json`):** removes SKE-managed files, `.ske/`, SKE-owned files in `.handoff/`, and local `.git/info/exclude` entries, automatically cleaning up unmodified SKE-scaffolded `ske.config.json` and `VERIFY.md` while preserving user-modified and custom existing files.
+
+### Changed
+- **Stale verification blocking on `standard` & `strict`:** `STALE_VERIFY_EVIDENCE` now blocks `ske handoff done` on both `tier: "standard"` and `tier: "strict"` unless `--allow-unverified` is passed (which consistently records `status: "STALE"` and `[STALE]` across `STATE.md`, `LOG.md`, `tasks/<ID>.json`, and `handoff status`).
+- **Brownfield fast-path:** on `tier: "lite"` and `tier: "standard"`, `ske next` and `STATE.md` go straight to `ske handoff start` without blocking on discovery or spec documents.
+- **Lean `ske init`:** `lite` and `standard` initialization no longer scaffolds optional `docs/project/` templates or `DISCOVERY.md`.
+- **Public npm distribution:** flipped `package.json` `"private": false`, added `repository`, `homepage`, `bugs`, and `keywords` metadata, and updated Quick Start docs in English and Bahasa Indonesia to `npm install --save-dev ske-tooling`.
+
+### Fixed
+- **Fail-fast CLI flags:** unknown CLI flags now exit `2` with `UNKNOWN_FLAG` across all subcommands.
+- **Gitignored local `.env` in `guard`:** stopped triggering false-positive Tier D blocks for gitignored local `.env` files while continuing to block tracked, staged, or untracked non-ignored `.env` files.
+- **`secret-scan` mock JWT placeholder:** eliminated false-positive detections on synthetic mock JWT placeholder strings.
+- **Consistent `riskTier` & ownership labels:** aligned `riskTier=C` on `outside_allowed_paths`, clarified `managed-manifest.json` ownership labels, and added engine indicators (`regex fallback` / `gitleaks`) to `ske verify` output.
+- **Docs & `--help` parity:** synchronized CLI `--help` text and converted repository links in `README.md` (EN) and `docs/i18n/id/README.md` (ID) to absolute GitHub URLs.
+
 ## [0.5.2] - 2027-01-02
 
 > Dogfood Day-1 hotfix release `v0.5.2` (`package.json` `"version": "0.5.2"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Fixes real-world findings reported during Day-1 brownfield dogfooding.
