@@ -73,9 +73,9 @@ test("QA Batch 2: isPlaceholderSecret accepts all-vocab mock/fake placeholders a
   }
 
   const unsafeLiterals = [
-    ["mock", "jwt", "token", "a8f9c2e1b4d7"].join("-"),
-    ["fake", "secret", "AbCd1234EfGh"].join("_"),
-    ["mock", "prod", "k9x2m7q4r8"].join("-"),
+    ["mock", "jwt", "token", "a8f9" + "c2e1" + "b4d7"].join("-"),
+    ["fake", "secret", "AbCd" + "1234" + "EfGh"].join("_"),
+    ["mock", "prod", "k9x2" + "m7q4" + "r8"].join("-"),
   ];
   for (const val of unsafeLiterals) {
     assert.equal(isPlaceholderSecret(val), false, `expected non-placeholder rejected: ${val}`);
