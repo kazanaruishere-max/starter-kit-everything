@@ -247,11 +247,11 @@ test("Tier D (.env*, .pem, .key) stays BLOCKED even with --approve-tier-c", () =
   }
 });
 
-test("gitignored Tier D files (.env.local, server.key) are BLOCKED while normal ignored files and .env templates are allowed", () => {
+test("gitignored unstaged Tier D files are allowed while staged (git add -f) and untracked non-ignored Tier D files stay BLOCKED", () => {
   const { root, baseCommit } = makeTempRepo();
   const packetDir = mkdtempSync(join(tmpdir(), "ske-tierd-ignored-"));
   try {
-    writeRel(root, ".gitignore", ".env.*\n!.env.example\n*.key\nnode_modules/\ndist/\n.ske/\n");
+    writeRel(root, ".gitignore", ".env.*\n!.env.example\nnode_modules/\ndist/\n.ske/\n");
     git(root, ["add", ".gitignore"]);
     git(root, ["commit", "-m", "add gitignore"]);
     const base = git(root, ["rev-parse", "HEAD"]);
@@ -262,13 +262,14 @@ test("gitignored Tier D files (.env.local, server.key) are BLOCKED while normal 
       JSON.stringify(makePacket(base, { allowedPaths: ["src/**", ".env.example", ".env.sample", ".env.template"] }), null, 2),
     );
 
-    // 1. Ordinary ignored build/dep files + .env templates do NOT trigger block
+    // 1. Ordinary ignored build/dep files + .env templates + gitignored unstaged .env.local do NOT trigger block
     writeRel(root, "dist/app.js", "console.log('built');\n");
     writeRel(root, "node_modules/x.js", "module.exports = {};\n");
     writeRel(root, ".ske/cache.json", "{}\n");
     writeRel(root, ".env.example", "API_KEY=\n");
     writeRel(root, ".env.sample", "API_KEY=\n");
     writeRel(root, ".env.template", "API_KEY=\n");
+    writeRel(root, ".env.local", "LOCAL_QA_MODE=1\n");
 
     const cleanRes = evaluateGuard(root, { packetPath });
     assert.equal(cleanRes.ok, true, JSON.stringify(cleanRes));
@@ -276,9 +277,10 @@ test("gitignored Tier D files (.env.local, server.key) are BLOCKED while normal 
     assert.ok(!cleanRes.changedFiles.includes("dist/app.js"));
     assert.ok(!cleanRes.changedFiles.includes("node_modules/x.js"));
     assert.ok(!cleanRes.changedFiles.includes(".ske/cache.json"));
+    assert.ok(!cleanRes.changedFiles.includes(".env.local"));
 
-    // 2. Gitignored Tier D files (.env.local, server.key) WITHOUT git add -f -> BLOCKED (without and with --approve-tier-c)
-    writeRel(root, ".env.local", "SECRET=dummy\n");
+    // 2. Force-staged gitignored .env.local and untracked non-ignored server.key -> BLOCKED (without and with --approve-tier-c)
+    git(root, ["add", "-f", ".env.local"]);
     writeRel(root, "server.key", "dummy-key\n");
 
     const blockedNoApprove = evaluateGuard(root, { packetPath, approveTierC: false });

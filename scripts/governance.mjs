@@ -458,22 +458,10 @@ export function evaluateGuard(
     };
   }
 
-  const ignoredSensitive = getIgnoredSensitiveFiles(root);
-  if (!ignoredSensitive.ok) {
-    return {
-      ok: false,
-      status: "BLOCKED",
-      packetId: packet.id,
-      baseCommit: effectiveBase,
-      currentBranch,
-      remediation: null,
-      errors: [ignoredSensitive.error],
-      violations: [],
-      changedFiles: [],
-      secretFindings: [],
-    };
-  }
-  const checkedFiles = [...new Set([...diff.files, ...ignoredSensitive.files])].sort();
+  // Do not merge gitignored unstaged/untracked files (e.g. a developer's local .env).
+  // Tracked/modified, staged (including `git add -f .env`), and untracked non-ignored
+  // sensitive files are all returned by getChangedFiles() and remain hard-blocked as Tier D.
+  const checkedFiles = diff.files;
 
   const guardCfg = loadGuardConfig(root);
   const customRiskPaths = guardCfg.customRiskPaths;
