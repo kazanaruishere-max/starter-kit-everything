@@ -172,7 +172,7 @@ export function runHandoffCli(args, defaultRoot) {
   });
   if (!res.ok) {
     if (asJson) emitJsonError(res.errorCode || "HANDOFF_DONE_ERROR", res.error);
-    else console.error(`handoff ERROR: ${res.error}`);
+    else console.error(`handoff ERROR${res.errorCode ? ` [${res.errorCode}]` : ""}: ${res.error}`);
     return res.errorCode === "VERIFICATION_REQUIRED" || res.errorCode === "STALE_VERIFY_EVIDENCE" ? 1 : 2;
   }
   if (asJson) {

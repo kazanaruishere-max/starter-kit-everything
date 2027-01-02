@@ -539,8 +539,10 @@ export function evaluateGuard(
     });
   }
 
+  const hasOutsideAllowed = violations.some((v) => v.reason === "outside_allowed_paths");
   const baseRiskTier = classifyRiskTier(checkedFiles, { customRiskPaths });
-  const effectiveRiskTier = secretScan.findings.length > 0 ? "D" : baseRiskTier;
+  const escalatedBaseTier = hasOutsideAllowed && tierRank("C") > tierRank(baseRiskTier) ? "C" : baseRiskTier;
+  const effectiveRiskTier = secretScan.findings.length > 0 ? "D" : escalatedBaseTier;
   const tierEscalated = tierRank(effectiveRiskTier) > tierRank(packet.riskTier);
   const approvalRequired = tierRank(effectiveRiskTier) >= tierRank("C");
   const errors = [];

@@ -18,9 +18,16 @@ export const BASE_PROJECT_FILES = Object.freeze([
   "GEMINI.md",
   "VERIFY.md",
   ".handoff/STATE.md",
-  ".handoff/DISCOVERY.md",
   "ske.config.json",
+]);
+
+export const STRICT_PROJECT_FILES = Object.freeze([
+  ...BASE_PROJECT_FILES,
+  ".handoff/DISCOVERY.md",
   ADR_STACK_TEMPLATE_REL,
+  "docs/project/task-packet-template.md",
+  TASK_PACKET_EXAMPLE_REL,
+  DIAGRAM_TEMPLATE_REL,
 ]);
 
 export const DEFAULT_OPERATOR_OWNED = Object.freeze([
@@ -64,13 +71,8 @@ export function getFileOwnership(rel) {
 }
 
 export function getRequiredProjectFiles(tierOrMode) {
-  if (tierOrMode === "standard" || tierOrMode === "strict") {
-    return [
-      ...BASE_PROJECT_FILES,
-      "docs/project/task-packet-template.md",
-      TASK_PACKET_EXAMPLE_REL,
-      DIAGRAM_TEMPLATE_REL,
-    ];
+  if (tierOrMode === "strict") {
+    return [...STRICT_PROJECT_FILES];
   }
   return [...BASE_PROJECT_FILES];
 }
@@ -83,9 +85,9 @@ export function computeExcludeEntries(tierOrMode, { includeClaudeMd = false } = 
     "ske.config.json",
     ".handoff/",
     ".ske/",
-    ADR_STACK_TEMPLATE_REL,
   ];
-  if (tierOrMode === "standard" || tierOrMode === "strict") {
+  if (tierOrMode === "strict") {
+    entries.push(ADR_STACK_TEMPLATE_REL);
     entries.push("docs/project/task-packet-template.md");
     entries.push(TASK_PACKET_EXAMPLE_REL);
     entries.push(DIAGRAM_TEMPLATE_REL);

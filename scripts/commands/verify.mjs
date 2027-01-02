@@ -177,8 +177,11 @@ function runGuardStage(root, cfg, secretFindings) {
     }
   }
 
+  const hasOutsideAllowed = violations.some((v) => v.reason === "outside_allowed_paths");
   const baseRiskTier = classifyRiskTier(changedFiles, { customRiskPaths });
-  const effectiveRiskTier = secretFindings.length > 0 ? "D" : baseRiskTier;
+  const escalatedBaseTier =
+    hasOutsideAllowed && (baseRiskTier === "A" || baseRiskTier === "B") ? "C" : baseRiskTier;
+  const effectiveRiskTier = secretFindings.length > 0 ? "D" : escalatedBaseTier;
   if (effectiveRiskTier === "D" && violations.every((v) => v.reason !== "default_sensitive_path" && v.reason !== "custom_tier_d_path")) {
     errors.push("Tier D risk detected (secret finding).");
   }
@@ -326,11 +329,14 @@ export function formatVerifyReport(res) {
   const customGateSummary = res.customGates.results.length > 0
     ? res.customGates.results.map((r) => r.command).join(", ")
     : String(res.customGates.results.length);
+  const engineLabel = res.secretScan.engine === "gitleaks"
+    ? " (gitleaks)"
+    : " (regex fallback; install gitleaks for full scan)";
   const lines = [
     `verify: ${res.ok ? "PASS" : "FAIL"} tier=${res.tier} branch=${res.branch} head=${res.head}`,
     `  treeFingerprint: ${res.treeFingerprint ? res.treeFingerprint.slice(0, 12) : "none"}`,
     `  deterministicChecks:`,
-    `    secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}`,
+    `    secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}${engineLabel}`,
     `    guard: ${res.guard.ok ? "PASS" : "FAIL"} riskTier=${res.guard.riskTier} violations=${res.guard.violations.length}${res.guard.activeTaskId ? ` task=${res.guard.activeTaskId}` : ""}`,
     `    commands: ${res.commands.status} (${commandSummary})`,
     `    customGates: ${res.customGates.status} (${customGateSummary})`,

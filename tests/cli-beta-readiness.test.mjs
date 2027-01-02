@@ -75,14 +75,14 @@ test("ske check auto-detects project mode and passes for lite, standard, strict 
 test("ske check project mode fails with remediation when required tier file is deleted", () => {
   const target = makeTempDir("ske-check-missing-");
   try {
-    const initRes = runCli(["init", target, "--tier", "standard"], tmpdir());
+    const initRes = runCli(["init", target, "--tier", "strict"], tmpdir());
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
 
     rmSync(join(target, "docs/project/task-packet-template.md"));
 
     const checkRes = runCli(["check", target], tmpdir());
     assert.equal(checkRes.status, 1);
-    assert.match(checkRes.stdout, /Missing required project file for tier 'standard': docs\/project\/task-packet-template\.md/);
+    assert.match(checkRes.stdout, /Missing required project file for tier 'strict': docs\/project\/task-packet-template\.md/);
     assert.match(checkRes.stdout, /Fix: re-run 'ske init/);
     assert.doesNotMatch(checkRes.stderr + checkRes.stdout, /\bat\s+\S+:\d+:\d+/);
   } finally {
@@ -205,9 +205,10 @@ test("paths with spaces and simple Unicode work in init, check, secret-scan, and
   const base = makeTempDir("ske-unicode-");
   const target = join(base, "proyek café spasi");
   try {
-    const initRes = runCli(["init", target, "--preset", "standard"], tmpdir());
+    const initRes = runCli(["init", target, "--tier", "strict"], tmpdir());
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
     assert.equal(existsSync(join(target, "ske.config.json")), true);
+    writeFileSync(join(target, "VERIFY.md"), "# Verification\n\nAll checks configured.\n", "utf8");
 
     const checkRes = runCli(["check", target], tmpdir());
     assert.equal(checkRes.status, 0, checkRes.stderr || checkRes.stdout);
@@ -229,8 +230,9 @@ test("paths with spaces and simple Unicode work in init, check, secret-scan, and
 test("read-only commands (check, secret-scan, preflight, audit) do not modify target repo files", () => {
   const target = makeTempDir("ske-readonly-");
   try {
-    const initRes = runCli(["init", target, "--preset", "standard"], tmpdir());
+    const initRes = runCli(["init", target, "--tier", "strict"], tmpdir());
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
+    writeFileSync(join(target, "VERIFY.md"), "# Verification\n\nAll checks configured.\n", "utf8");
 
     const before = snapshotTree(target);
 

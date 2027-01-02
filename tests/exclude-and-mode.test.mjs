@@ -102,12 +102,12 @@ test("init --mode local: writes .git/info/exclude, leaves .gitignore untouched, 
     assert.equal(exclInfo.ok, true);
     writeFileSync(exclInfo.excludePath, "# custom local exclude\n*.bak\n", "utf8");
 
-    const res = runSke(["init", dir, "--tier", "standard", "--json"]);
+    const res = runSke(["init", dir, "--tier", "strict", "--json"]);
     assert.equal(res.status, 0, res.stderr || res.stdout);
     const json = JSON.parse(res.stdout);
     assert.equal(json.ok, true);
     assert.equal(json.mode, "local");
-    assert.equal(json.tier, "standard");
+    assert.equal(json.tier, "strict");
 
     // .gitignore must be 100% untouched
     assert.equal(readFileSync(join(dir, ".gitignore"), "utf8"), gitignoreBefore);
@@ -125,12 +125,13 @@ test("init --mode local: writes .git/info/exclude, leaves .gitignore untouched, 
     assert.equal(existsSync(manifestPath), true);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     assert.equal(manifest.mode, "local");
-    assert.equal(manifest.tier, "standard");
+    assert.equal(manifest.tier, "strict");
     assert.equal(manifest.files["AGENTS.md"].ownership, "ske-managed");
     assert.equal(manifest.files[".handoff/DISCOVERY.md"].ownership, "operator-owned");
     assert.equal(manifest.files["ske.config.json"].ownership, "operator-owned");
 
-    // BUG-02: ske check validates init-generated ske.config.json cleanly
+    // BUG-02: ske check validates init-generated ske.config.json cleanly (strict requires VERIFY.md populated)
+    writeFileSync(join(dir, "VERIFY.md"), "# Verification\n\nConfigured.\n", "utf8");
     const checkRes = runSke(["check", dir, "--strict", "--json"]);
     assert.equal(checkRes.status, 0, checkRes.stderr || checkRes.stdout);
     const checkJson = JSON.parse(checkRes.stdout);
@@ -224,7 +225,7 @@ test("init --mode team: separates runtime state into .gitignore and cleans previ
     assert.match(readFileSync(exclInfo.excludePath, "utf8"), /SKE-MANAGED/);
 
     // Switch to team mode with --force
-    const teamRes = runSke(["init", dir, "--mode", "team", "--preset", "standard", "--force", "--json"]);
+    const teamRes = runSke(["init", dir, "--mode", "team", "--tier", "strict", "--force", "--json"]);
     assert.equal(teamRes.status, 0, teamRes.stderr || teamRes.stdout);
     const teamJson = JSON.parse(teamRes.stdout);
     assert.equal(teamJson.ok, true);
@@ -257,7 +258,7 @@ test("init --mode team: separates runtime state into .gitignore and cleans previ
 test("BUG-03: manifest-based ske upgrade works outside git repo without git show, skips operator-owned and local edits", () => {
   const dir = makeTempDir("ske-pr2-upgrade-");
   try {
-    const initRes = runSke(["init", dir, "--preset", "standard", "--mode", "local", "--json"]);
+    const initRes = runSke(["init", dir, "--tier", "strict", "--mode", "local", "--json"]);
     assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
 
     // Simulate an older managed file & a locally modified managed file & operator-owned edit

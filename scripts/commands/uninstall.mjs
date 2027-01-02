@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { CLI_JSON_SCHEMA_VERSION, emitJsonError, emitJsonResult } from "../cli-output.mjs";
 import { removeManagedExcludeBlock } from "../exclude.mjs";
 import { checkSafePathInRoot, toPosix } from "../fs-safe.mjs";
-import { MANIFEST_REL } from "../io-utils.mjs";
+import { MANIFEST_REL, sha256Content } from "../io-utils.mjs";
 import { extractRootArg } from "./cli-args.mjs";
 
 const HANDOFF_SKE_FILES = Object.freeze([
@@ -19,6 +19,7 @@ const HANDOFF_SKE_FILES = Object.freeze([
 ]);
 const HANDOFF_SKE_DIRS = Object.freeze(["tasks"]);
 const GOVERNANCE_PROTECTED_FILES = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md", "VERIFY.md"]);
+const REMOVABLE_UNMODIFIED_OPERATOR_FILES = new Set(["VERIFY.md", "ske.config.json"]);
 
 function isSkeGeneratedGovernance(fullPath) {
   try {
@@ -61,6 +62,7 @@ export function uninstallProject(targetDir = process.cwd(), { dryRun = false } =
   const removedFiles = [];
   const removedDirs = [];
   const preservedFiles = [];
+  const preservedModifiedFiles = [];
   const removedRelSet = new Set();
 
   // 1. Clean `# >>> SKE-MANAGED >>>` block from .git/info/exclude
@@ -75,7 +77,8 @@ export function uninstallProject(targetDir = process.cwd(), { dryRun = false } =
   }
   const excludeCleaned = Boolean(excludeRes.removed || excludeRes.pendingRemoved);
 
-  // 2. Read managed-manifest.json and remove ONLY ske-managed files (never custom/preserved files)
+  // 2. Read managed-manifest.json and remove ske-managed files plus unmodified SKE-created
+  //    operator-owned starter files (VERIFY.md, ske.config.json). Preserve anything edited by user.
   const manifestPath = join(resolvedRoot, ...MANIFEST_REL.split("/"));
   if (existsSync(manifestPath)) {
     try {
@@ -99,8 +102,36 @@ export function uninstallProject(targetDir = process.cwd(), { dryRun = false } =
           continue;
         }
         if (!existsSync(safety.fullPath)) continue;
+        if (meta && typeof meta === "object" && meta.existedBefore === true) {
+          preservedFiles.push(rel);
+          continue;
+        }
         const ownership = meta && typeof meta === "object" ? meta.ownership : null;
         if (ownership !== "ske-managed") {
+          if (
+            ownership === "operator-owned" &&
+            REMOVABLE_UNMODIFIED_OPERATOR_FILES.has(rel) &&
+            typeof meta?.sha256 === "string" &&
+            meta.sha256.length > 0
+          ) {
+            let currentHash = null;
+            try {
+              currentHash = sha256Content(readFileSync(safety.fullPath));
+            } catch {
+              currentHash = null;
+            }
+            if (currentHash === meta.sha256) {
+              if (!dryRun) {
+                rmSync(safety.fullPath, { force: true });
+              }
+              removedFiles.push(rel);
+              removedRelSet.add(rel);
+              continue;
+            }
+            preservedFiles.push(rel);
+            preservedModifiedFiles.push(rel);
+            continue;
+          }
           preservedFiles.push(rel);
           continue;
         }
@@ -207,6 +238,8 @@ export function uninstallProject(targetDir = process.cwd(), { dryRun = false } =
     }
   }
 
+  const uniquePreserved = [...new Set(preservedFiles)].sort();
+  const uniqueModified = [...new Set(preservedModifiedFiles)].sort();
   return {
     ok: true,
     schemaVersion: CLI_JSON_SCHEMA_VERSION,
@@ -214,7 +247,8 @@ export function uninstallProject(targetDir = process.cwd(), { dryRun = false } =
     excludeCleaned,
     removedFiles: [...new Set(removedFiles)].sort(),
     removedDirs: [...new Set(removedDirs)].sort(),
-    preservedFiles: [...new Set(preservedFiles)].sort(),
+    preservedFiles: uniquePreserved,
+    ...(uniqueModified.length > 0 ? { preservedModifiedFiles: uniqueModified } : {}),
   };
 }
 
@@ -230,8 +264,13 @@ export function formatUninstallReport(res) {
   if (res.removedDirs.length > 0) {
     lines.push(`  ${labelRemove} dirs: ${res.removedDirs.join(", ")}`);
   }
-  if (res.preservedFiles.length > 0) {
-    lines.push(`  preserved files: ${res.preservedFiles.join(", ")}`);
+  const modifiedSet = new Set(res.preservedModifiedFiles ?? []);
+  for (const rel of res.preservedModifiedFiles ?? []) {
+    lines.push(`  Preserved (modified by user): ${rel}`);
+  }
+  const otherPreserved = res.preservedFiles.filter((rel) => !modifiedSet.has(rel));
+  if (otherPreserved.length > 0) {
+    lines.push(`  preserved files: ${otherPreserved.join(", ")}`);
   }
   lines.push("Run 'npm uninstall ske-tooling' to remove the npm package.");
   return lines.join("\n");

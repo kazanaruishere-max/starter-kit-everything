@@ -39,7 +39,7 @@ test("PR-5.1: ske init --mode local output has no internal audit codes and all m
   const dir = mkdtempSync(join(tmpdir(), "ske-pr5-init-"));
   try {
     initGitRepo(dir);
-    const res = runSke(["init", dir, "--profile", "standard", "--mode", "local", "--json"]);
+    const res = runSke(["init", dir, "--tier", "strict", "--mode", "local", "--json"]);
     assert.equal(res.status, 0, res.stderr || res.stdout);
 
     const filesToCheck = ["AGENTS.md", "GEMINI.md", ".handoff/STATE.md", ".handoff/DISCOVERY.md"];

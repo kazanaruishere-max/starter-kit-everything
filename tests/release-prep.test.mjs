@@ -70,7 +70,7 @@ test("release-prep rejects --since starting with '-' (git option injection)", ()
 test("release-prep is read-only by default and does not mutate git status, tags, or HEAD", () => {
   const root = makeTempDir("ske-relprep-ro-");
   try {
-    const init = runCli(["init", root, "--preset", "standard"], tmpdir());
+    const init = runCli(["init", root, "--tier", "strict"], tmpdir());
     assert.equal(init.status, 0, init.stderr || init.stdout);
 
     initGitRepo(root);
@@ -158,7 +158,7 @@ function pathWithoutGitleaks() {
 test("release-prep reports honest BLOCKED preflight, fallback secret engine, unverified manual gates, and sanitizes poisoned commit subjects", () => {
   const root = makeTempDir("ske-relprep-honest-");
   try {
-    const init = runCli(["init", root, "--preset", "standard"], tmpdir());
+    const init = runCli(["init", root, "--tier", "strict"], tmpdir());
     assert.equal(init.status, 0, init.stderr || init.stdout);
 
     const fakeSecret = ["AKIA", "IOSFODNN7EXAMPLE"].join("");

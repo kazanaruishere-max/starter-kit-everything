@@ -31,8 +31,9 @@ function writeRel(root, rel, content) {
 
 function makeTempProject({ withGit = true, branch = "feat/resilience" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ske-resilience-"));
-  const initRes = runSke(["init", root, "--preset", "standard"]);
+  const initRes = runSke(["init", root, "--tier", "strict"]);
   assert.equal(initRes.status, 0, initRes.stderr || initRes.stdout);
+  writeRel(root, "VERIFY.md", "# Verification\n\nConfigured.\n");
   writeRel(root, ".gitignore", ".ske/\nnode_modules/\ndist/\n");
   writeRel(root, "package.json", JSON.stringify({ name: "dirty-test", version: "1.0.0", type: "module" }, null, 2));
   writeRel(root, "src/index.mjs", "import { helper } from './helper.mjs';\nexport function run() { return helper(); }\n");

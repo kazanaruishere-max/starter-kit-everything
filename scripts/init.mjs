@@ -260,12 +260,20 @@ function buildFilePlan(skeRoot, mode = "local", tier = "standard", detectedComma
     { rel: ".handoff/PLAN.md", content: buildStarterPlan(), templateRel: null },
     { rel: ".handoff/LOG.md", content: buildStarterLog(), templateRel: null },
     { rel: ".handoff/STATE.md", content: buildStarterState(tier), templateRel: null },
-    { rel: ".handoff/DISCOVERY.md", content: readTemplate("docs/project/discovery-template.md"), templateRel: "docs/project/discovery-template.md" },
     { rel: "ske.config.json", content: buildStarterConfig(tier, mode, detectedCommands), templateRel: null },
-    { rel: ADR_STACK_TEMPLATE_REL, content: readTemplate(ADR_STACK_TEMPLATE_REL), templateRel: ADR_STACK_TEMPLATE_REL },
   ];
 
-  if (tier === "standard" || tier === "strict") {
+  if (tier === "strict") {
+    plan.push({
+      rel: ".handoff/DISCOVERY.md",
+      content: readTemplate("docs/project/discovery-template.md"),
+      templateRel: "docs/project/discovery-template.md",
+    });
+    plan.push({
+      rel: ADR_STACK_TEMPLATE_REL,
+      content: readTemplate(ADR_STACK_TEMPLATE_REL),
+      templateRel: ADR_STACK_TEMPLATE_REL,
+    });
     plan.push({
       rel: "docs/project/task-packet-template.md",
       content: readTemplate("docs/project/task-packet-template.md"),
@@ -552,12 +560,14 @@ export function initProject(targetDir = process.cwd(), options = {}) {
           sha256: prevEntry.sha256,
           ownership: prevEntry.ownership ?? getFileOwnership(rel),
           templateRel: prevEntry.templateRel !== undefined ? prevEntry.templateRel : item.templateRel,
+          ...(prevEntry.existedBefore === true ? { existedBefore: true } : {}),
         };
       } else {
         manifestFiles[rel] = {
           sha256: sha256Content(readFileSync(dest)),
           ownership: getFileOwnership(rel),
           templateRel: item.templateRel,
+          existedBefore: true,
         };
       }
       continue;
@@ -723,7 +733,7 @@ export function formatInitReport(result) {
     `  Detected automatically: ${detectedEntries.length ? detectedEntries.join(", ") : "(none)"}`,
     `  Not detected (unset): ${unsetList.length ? unsetList.join(", ") : "(none)"}`,
     `  Files created: ${createdFiles.length ? `${createdFiles.length} (${createdFiles.join(", ")})` : "(none)"}`,
-    `  Files preserved (untouched): ${preservedFiles.length ? preservedFiles.join(", ") : "(none)"}`,
+    ...(preservedFiles.length > 0 ? [`  Files preserved (custom existing): ${preservedFiles.join(", ")}`] : []),
     ...(result.overwritten?.length ? [`  overwritten: ${result.overwritten.join(", ")}`] : []),
     `  manifest: ${result.manifestPath}`,
   ];
