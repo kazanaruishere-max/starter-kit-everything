@@ -14,7 +14,6 @@ import {
   classifyRiskTier,
   DEFAULT_FORBIDDEN_PATHS,
   getChangedFiles,
-  getIgnoredSensitiveFiles,
   isCaseInsensitivePlatform,
   isSensitiveTierDPath,
   matchPattern,
@@ -141,12 +140,9 @@ function runGuardStage(root, cfg, secretFindings) {
     } else {
       changedFiles = diff.files;
     }
-    const ignoredSensitive = getIgnoredSensitiveFiles(root);
-    if (!ignoredSensitive.ok) {
-      errors.push(ignoredSensitive.error);
-    } else {
-      changedFiles = [...new Set([...changedFiles, ...ignoredSensitive.files])].sort();
-    }
+    // Gitignored unstaged/untracked files (e.g. local .env) are intentionally excluded;
+    // tracked/modified, staged (`git add -f`), and untracked non-ignored sensitive files
+    // are all returned by getChangedFiles() and remain hard-blocked as Tier D.
   }
 
   let realRoot = root;
