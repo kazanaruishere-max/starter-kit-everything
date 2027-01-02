@@ -20,9 +20,9 @@ function runCli(args, cwd = REPO_ROOT) {
   });
 }
 
-test("package.json exposes bin.ske pointing to ./scripts/ske.mjs with node shebang", () => {
+test("package.json exposes bin.ske pointing to scripts/ske.mjs with node shebang", () => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.bin?.ske, "./scripts/ske.mjs");
+  assert.equal(pkg.bin?.ske, "scripts/ske.mjs");
 
   const cliSource = readFileSync(SKE_CLI, "utf8");
   const firstLine = cliSource.split(/\r?\n/, 1)[0];

@@ -1,6 +1,6 @@
 {
   "name": "ske-tooling",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": false,
   "license": "MIT",
   "type": "module",
@@ -25,7 +25,7 @@
     "zero-dependencies"
   ],
   "bin": {
-    "ske": "./scripts/ske.mjs"
+    "ske": "scripts/ske.mjs"
   },
   "files": [
     "scripts/",
