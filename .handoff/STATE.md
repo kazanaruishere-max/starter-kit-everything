@@ -1,6 +1,6 @@
 <!-- ske-generated: handoff-state -->
 # SKE State
-- Branch: `fix/v0.5.1-hardening-and-ux` (`1f1743e`)
+- Branch: `fix/v0.5.2-dogfood-day1-fixes` (`7cec65f`)
 - active_task: null
 ## Next
 - `ske scan`
