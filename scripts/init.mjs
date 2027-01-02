@@ -3,7 +3,7 @@
 // from any working directory or via `npx`/global `bin`.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, parse, resolve, sep } from "node:path";
 import { checkSafePathInRoot, readPackageVersion, SKE_PACKAGE_ROOT } from "./fs-safe.mjs";
 import { removeManagedExcludeBlock, writeManagedExclude, writeTeamRuntimeGitignore } from "./exclude.mjs";
@@ -299,6 +299,49 @@ function readExistingManifest(targetDir) {
 
 function toPosix(p) {
   return p.split(sep).join("/");
+}
+
+const MONOREPO_SKIP_DIRS = new Set(["node_modules", ".git", ".ske", ".handoff", "dist", "build", ".venv", "target", ".next"]);
+const MONOREPO_MANIFESTS = ["package.json", "Cargo.toml", "go.mod", "pyproject.toml"];
+
+function detectMonorepoNote(targetDir) {
+  if (!existsSync(targetDir)) return null;
+  for (const dirName of ["apps", "packages"]) {
+    const full = join(targetDir, dirName);
+    if (existsSync(full)) {
+      try {
+        if (statSync(full).isDirectory()) {
+          return "Monorepo layout detected. Auto-detection only scans the repo root; set commands.verify in ske.config.json to run checks across workspaces.";
+        }
+      } catch {
+        // Ignore unreadable entry.
+      }
+    }
+  }
+  const manifestDirs = new Set();
+  const scanDepth = (dir, depth) => {
+    if (depth > 2 || manifestDirs.size >= 2) return;
+    let entries = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || MONOREPO_SKIP_DIRS.has(entry.name)) continue;
+      const sub = join(dir, entry.name);
+      if (MONOREPO_MANIFESTS.some((m) => existsSync(join(sub, m)))) {
+        manifestDirs.add(sub);
+        if (manifestDirs.size >= 2) return;
+      }
+      if (depth < 2) scanDepth(sub, depth + 1);
+    }
+  };
+  scanDepth(targetDir, 1);
+  if (manifestDirs.size >= 2) {
+    return "Multiple language manifests detected in subfolders. Auto-detection only scans the repo root; set commands.verify in ske.config.json to run checks across workspaces.";
+  }
+  return null;
 }
 
 function detectBaseCommitHint(targetDir, mode = "local") {
@@ -615,6 +658,9 @@ export function initProject(targetDir = process.cwd(), options = {}) {
   const hints = [];
   const baseCommitHint = detectBaseCommitHint(resolvedTarget, mode);
   if (baseCommitHint) hints.push(baseCommitHint);
+  const notes = [];
+  const monorepoNote = detectMonorepoNote(resolvedTarget);
+  if (monorepoNote) notes.push(monorepoNote);
   const unsetCommands = Object.entries(detectedCommands)
     .filter(([, v]) => typeof v !== "string" || !v.trim())
     .map(([k]) => k);
@@ -643,6 +689,7 @@ export function initProject(targetDir = process.cwd(), options = {}) {
     gitignore: gitignoreResult,
     warnings,
     hints,
+    ...(notes.length > 0 ? { notes } : {}),
   };
 }
 
@@ -697,6 +744,9 @@ export function formatInitReport(result) {
   }
   for (const w of result.warnings ?? []) {
     lines.push(`  WARNING: ${w}`);
+  }
+  for (const n of result.notes ?? []) {
+    lines.push(`  NOTE: ${n}`);
   }
   for (const h of result.hints ?? []) {
     lines.push(`  HINT: ${h}`);

@@ -26,7 +26,9 @@ import { extractRootArg } from "./cli-args.mjs";
 import { listGitAwareFiles } from "./secret-scan.mjs";
 
 const COMMAND_KEYS = ["test", "lint", "typecheck", "build"];
-const OUTPUT_SNIPPET_MAX = 400;
+const OUTPUT_SNIPPET_MAX_CHARS = 2000;
+const OUTPUT_SNIPPET_MAX_LINES = 40;
+const HEAD_TRUNCATED_MARKER = "...[truncated head]...\n";
 export const NOT_VERIFIED_BY_SKE = Object.freeze([
   "Product requirements & business logic correctness",
   "Architectural intent beyond configured checks",
@@ -67,8 +69,19 @@ function isHandoffMetadataPath(relPath) {
 
 function snippet(text) {
   const s = String(text ?? "").trim();
-  if (s.length <= OUTPUT_SNIPPET_MAX) return s;
-  return `${s.slice(0, OUTPUT_SNIPPET_MAX)}...`;
+  if (!s) return "";
+  const lines = s.split(/\r?\n/);
+  let truncated = false;
+  let tail = s;
+  if (lines.length > OUTPUT_SNIPPET_MAX_LINES) {
+    tail = lines.slice(-OUTPUT_SNIPPET_MAX_LINES).join("\n");
+    truncated = true;
+  }
+  if (tail.length > OUTPUT_SNIPPET_MAX_CHARS) {
+    tail = tail.slice(-OUTPUT_SNIPPET_MAX_CHARS);
+    truncated = true;
+  }
+  return truncated ? `${HEAD_TRUNCATED_MARKER}${tail}` : tail;
 }
 
 function runShellCommand(root, command, label) {

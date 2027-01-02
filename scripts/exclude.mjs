@@ -15,6 +15,15 @@ export const TEAM_GITIGNORE_COMMENT = "# Managed by ske init --mode team (local 
 
 export const PENDING_EXCLUDE_REL = ".ske/state/exclude-pending.json";
 
+export const SKE_HANDOFF_EXCLUDE_ENTRIES = Object.freeze([
+  ".handoff/STATE.md",
+  ".handoff/LOG.md",
+  ".handoff/PLAN.md",
+  ".handoff/DISCOVERY.md",
+  ".handoff/tasks/",
+  ".handoff/.lock",
+]);
+
 function writeFileAtomicLocal(dest, content) {
   const dir = dirname(dest);
   mkdirSync(dir, { recursive: true });
@@ -74,6 +83,39 @@ export function listTrackedExcludeEntries(root, entries) {
     }
   }
   return trackedEntries;
+}
+
+function resolveExcludeEntries(root, entries, { skipTracked = true } = {}) {
+  const normalized = normalizeEntries(entries);
+  if (!skipTracked) {
+    return { effectiveEntries: normalized, skippedTracked: [] };
+  }
+  const trackedSet = listTrackedExcludeEntries(root, normalized);
+  const effectiveEntries = [];
+  const skippedTracked = [];
+  for (const entry of normalized) {
+    if (!trackedSet.has(entry)) {
+      effectiveEntries.push(entry);
+      continue;
+    }
+    if (entry === ".handoff/") {
+      const childTracked = listTrackedExcludeEntries(root, SKE_HANDOFF_EXCLUDE_ENTRIES);
+      for (const child of SKE_HANDOFF_EXCLUDE_ENTRIES) {
+        if (childTracked.has(child)) {
+          skippedTracked.push(child);
+        } else {
+          effectiveEntries.push(child);
+        }
+      }
+      skippedTracked.push(entry);
+    } else {
+      skippedTracked.push(entry);
+    }
+  }
+  return {
+    effectiveEntries: normalizeEntries(effectiveEntries),
+    skippedTracked: normalizeEntries(skippedTracked),
+  };
 }
 
 export function resolveGitExcludePath(root) {
@@ -264,9 +306,7 @@ export function writeManagedExclude(root, entries, { dryRun = false, skipTracked
     };
   }
 
-  const trackedSet = skipTracked ? listTrackedExcludeEntries(resolvedRoot, normalized) : new Set();
-  const effectiveEntries = normalized.filter((e) => !trackedSet.has(e));
-  const skippedTracked = normalized.filter((e) => trackedSet.has(e));
+  const { effectiveEntries, skippedTracked } = resolveExcludeEntries(resolvedRoot, normalized, { skipTracked });
 
   const existing = existsSync(gitRes.excludePath) ? readFileSync(gitRes.excludePath, "utf8") : "";
   const updated = upsertManagedBlock(existing, effectiveEntries, {
@@ -442,9 +482,7 @@ export function inspectManagedExclude(root, expectedEntries = []) {
     };
   }
 
-  const normalizedExpected = normalizeEntries(expectedEntries);
-  const trackedSet = listTrackedExcludeEntries(resolvedRoot, normalizedExpected);
-  const expectedUntracked = normalizedExpected.filter((e) => !trackedSet.has(e));
+  const { effectiveEntries: expectedUntracked } = resolveExcludeEntries(resolvedRoot, expectedEntries, { skipTracked: true });
 
   if (markers.state === "absent") {
     return {

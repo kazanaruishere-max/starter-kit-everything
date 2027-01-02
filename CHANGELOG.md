@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-02
+
+> Dogfood Day-1 hotfix release `v0.5.2` (`package.json` `"version": "0.5.2"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Fixes real-world findings reported during Day-1 brownfield dogfooding.
+
+### Fixed
+- **Guard `--ignored` buffer overflow & bounded errors (`scripts/governance.mjs`):** added `--directory --no-empty-directory` to `git ls-files --others --ignored --exclude-standard`, increased `maxBuffer` to `8 MB`, never dump raw `stdout` into `guard.errors[]`, and truncate error strings to `500` chars.
+- **`verify` tail snippets (`scripts/commands/verify.mjs`):** changed `stderrSnippet` / `stdoutSnippet` truncation from head-slice to tail-slice (last `40` lines / `2000` chars) with `...[truncated head]...\n` marker so compiler/test errors at the end of long outputs remain visible.
+- **Brownfield tracked `.handoff/` exclude (`scripts/exclude.mjs`):** when `.handoff/` already contains tracked non-SKE files in `--mode local`, SKE now excludes individual untracked SKE artifacts (`.handoff/STATE.md`, `LOG.md`, `PLAN.md`, `DISCOVERY.md`, `tasks/`, `.lock`) in `.git/info/exclude` instead of skipping the entire directory.
+- **Root `SECURITY.md` accepted (`scripts/docs-engine.mjs`):** non-empty root `SECURITY.md` satisfies the `security` core doc requirement alongside `docs/SECURITY.md` without false missing-doc or frontmatter errors.
+- **Monorepo UX note (`scripts/init.mjs`):** emits a short note (and optional `notes` field in `ske init --json`) when `apps/`, `packages/`, or multiple subfolder language manifests are detected, clarifying that auto-detection scans only the repo root.
+
 ## [0.5.1] - 2027-01-01
 
 > Pre-dogfood hardening release `v0.5.1` (`package.json` `"version": "0.5.1"`, `"private": true`, `0` runtime dependencies, `"license": "MIT"`, Node.js `>= 18`). Closes P0 audit findings across evidence freshness, `.handoff/` concurrency safety, config security, strict `--json`/MCP error handling, and onboarding clarity.

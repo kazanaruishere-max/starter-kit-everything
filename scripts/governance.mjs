@@ -273,10 +273,22 @@ export function classifyRiskTier(changedFiles, { customRiskPaths = null } = {}) 
   return tier;
 }
 
+const GIT_MAX_BUFFER = 8 * 1024 * 1024;
+const MAX_ERROR_LEN = 500;
+
+function truncateError(msg, maxLen = MAX_ERROR_LEN) {
+  const s = String(msg ?? "").trim();
+  if (s.length <= maxLen) return s;
+  return `${s.slice(0, maxLen)}...[truncated]`;
+}
+
 function gitLines(args, cwd) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  if (r.status !== 0) {
-    return { ok: false, lines: [], error: (r.stderr || r.stdout || "git command failed").trim() };
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: GIT_MAX_BUFFER });
+  if (r.error || r.status !== 0) {
+    const rawMsg = r.error
+      ? (r.error.message || "git command failed")
+      : (r.stderr || (r.status === null ? "git command failed" : "git command exited non-zero"));
+    return { ok: false, lines: [], error: truncateError(rawMsg) };
   }
   const lines = (r.stdout || "").split(/\r?\n/).map(toPosix).filter(Boolean);
   return { ok: true, lines, error: null };
@@ -297,14 +309,14 @@ export function getChangedFiles(root, baseCommit) {
 
 export function getIgnoredSensitiveFiles(root) {
   const ignoredRes = gitLines(
-    ["ls-files", "--others", "--ignored", "--exclude-standard", "--", ...IGNORED_GIT_EXCLUDES],
+    ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "--no-empty-directory", "--", ...IGNORED_GIT_EXCLUDES],
     root,
   );
   if (!ignoredRes.ok) {
-    return { ok: false, files: [], error: `git ls-files --ignored failed: ${ignoredRes.error}` };
+    return { ok: false, files: [], error: truncateError(`git ls-files --ignored failed: ${ignoredRes.error}`) };
   }
   const sensitive = ignoredRes.lines
-    .filter((file) => !isInIgnoredSkipDir(file) && isSensitiveTierDPath(file));
+    .filter((file) => !file.endsWith("/") && !isInIgnoredSkipDir(file) && isSensitiveTierDPath(file));
   return { ok: true, files: [...new Set(sensitive)].sort(), error: null };
 }
 

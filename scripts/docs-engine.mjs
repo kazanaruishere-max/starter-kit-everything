@@ -42,6 +42,7 @@ export const CORE_DOCS = [
     key: "security",
     kind: "core",
     path: "docs/SECURITY.md",
+    alternatePaths: ["SECURITY.md"],
     template: `${DOC_TEMPLATE_DIR}/SECURITY.md`,
     requiredProfiles: ["standard", "strict"],
     requiresMermaid: false,
@@ -320,8 +321,28 @@ export function inspectProjectDocs(root) {
 
   for (const def of ALL_DOCS) {
     const required = isRequiredForProfile(def, profile);
-    const full = join(resolvedRoot, ...def.path.split("/"));
-    const exists = existsSync(full);
+    let full = join(resolvedRoot, ...def.path.split("/"));
+    let resolvedPath = def.path;
+    let exists = existsSync(full);
+    let usedAlternate = false;
+    if (!exists && Array.isArray(def.alternatePaths)) {
+      for (const alt of def.alternatePaths) {
+        const altFull = join(resolvedRoot, ...alt.split("/"));
+        if (existsSync(altFull)) {
+          try {
+            if (readFileSync(altFull, "utf8").trim().length > 0) {
+              full = altFull;
+              resolvedPath = alt;
+              exists = true;
+              usedAlternate = true;
+              break;
+            }
+          } catch {
+            // Unreadable alternate path; keep searching.
+          }
+        }
+      }
+    }
 
     if (!exists) {
       docs.push({
@@ -348,12 +369,14 @@ export function inspectProjectDocs(root) {
     const placeholders = countDocPlaceholders(content);
     const mermaidOk = !def.requiresMermaid || hasMermaidBlock(content);
     const codeChanged = fm.lastSyncedCommit ? detectCodeChangedSinceCommit(resolvedRoot, fm.lastSyncedCommit) : false;
-    const effectiveStatus = codeChanged && fm.status !== "DRAFT" ? "NEEDS_UPDATE" : (fm.status || "MISSING_FRONTMATTER");
+    const effectiveStatus = codeChanged && fm.status !== "DRAFT"
+      ? "NEEDS_UPDATE"
+      : (fm.status || (usedAlternate ? "PRESENT" : "MISSING_FRONTMATTER"));
 
     docs.push({
       key: def.key,
       kind: def.kind,
-      path: def.path,
+      path: resolvedPath,
       required,
       exists: true,
       status: effectiveStatus,
@@ -365,24 +388,24 @@ export function inspectProjectDocs(root) {
     });
 
     if (placeholders > 0) {
-      placeholderDocs.push({ path: def.path, count: placeholders });
-      errors.push(`Doc '${def.path}' still has ${placeholders} template placeholder(s) (<!-- FILL: / TBD-DOC).`);
+      placeholderDocs.push({ path: resolvedPath, count: placeholders });
+      errors.push(`Doc '${resolvedPath}' still has ${placeholders} template placeholder(s) (<!-- FILL: / TBD-DOC).`);
     }
     if (fm.status === "DRAFT") {
-      draftDocs.push(def.path);
-      errors.push(`Doc '${def.path}' status is still DRAFT (update to APPROVED or VERIFIED after tailoring).`);
+      draftDocs.push(resolvedPath);
+      errors.push(`Doc '${resolvedPath}' status is still DRAFT (update to APPROVED or VERIFIED after tailoring).`);
     } else if (fm.status && !VALID_DOC_STATUSES.includes(fm.status)) {
-      errors.push(`Doc '${def.path}' has invalid frontmatter status '${fm.status}' (expected: ${VALID_DOC_STATUSES.join(", ")}).`);
-    } else if (!fm.hasFrontmatter || !fm.status) {
-      errors.push(`Doc '${def.path}' is missing YAML frontmatter 'status' (${VALID_DOC_STATUSES.join(", ")}).`);
+      errors.push(`Doc '${resolvedPath}' has invalid frontmatter status '${fm.status}' (expected: ${VALID_DOC_STATUSES.join(", ")}).`);
+    } else if (!usedAlternate && (!fm.hasFrontmatter || !fm.status)) {
+      errors.push(`Doc '${resolvedPath}' is missing YAML frontmatter 'status' (${VALID_DOC_STATUSES.join(", ")}).`);
     }
     if (def.requiresMermaid && !mermaidOk) {
-      missingMermaid.push(def.path);
-      errors.push(`Doc '${def.path}' must include at least one factual \`\`\`mermaid diagram block.`);
+      missingMermaid.push(resolvedPath);
+      errors.push(`Doc '${resolvedPath}' must include at least one factual \`\`\`mermaid diagram block.`);
     }
     if (codeChanged || fm.status === "NEEDS_UPDATE") {
-      staleDocs.push(def.path);
-      warnings.push(`Doc '${def.path}' is marked NEEDS_UPDATE because source files changed since ${fm.lastSyncedCommit ?? "last sync"}.`);
+      staleDocs.push(resolvedPath);
+      warnings.push(`Doc '${resolvedPath}' is marked NEEDS_UPDATE because source files changed since ${fm.lastSyncedCommit ?? "last sync"}.`);
     }
   }
 
