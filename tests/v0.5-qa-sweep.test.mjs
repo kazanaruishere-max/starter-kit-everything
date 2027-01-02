@@ -205,9 +205,16 @@ test("QA sweep: scope guard, stale verify evidence, idempotent done, and strict 
     assert.equal(doneStrict.stderrBytes, 0);
 
     writeBaselineConfig(dir, { tier: "standard" });
-    const doneStd = runSke(dir, ["handoff", "done", "QA-01", "--summary", "stale standard", "--json"]);
+    const doneStdBlocked = runSke(dir, ["handoff", "done", "QA-01", "--summary", "stale standard", "--json"]);
+    assert.notEqual(doneStdBlocked.status, 0);
+    assert.equal(doneStdBlocked.json.errorCode, "STALE_VERIFY_EVIDENCE");
+    assert.equal(doneStdBlocked.stderrBytes, 0);
+
+    const doneStd = runSke(dir, ["handoff", "done", "QA-01", "--summary", "stale standard override", "--allow-unverified", "--json"]);
     assert.equal(doneStd.status, 0, doneStd.stdout);
     assert.equal(doneStd.json.evidenceStale, true);
+    assert.equal(doneStd.json.task.verification.ok, false);
+    assert.equal(doneStd.json.task.verification.status, "STALE");
     assert.equal(doneStd.stderrBytes, 0);
     assert.equal(existsSync(join(dir, ".handoff", ".lock")), false);
     assert.ok(readFileSync(join(dir, ".handoff", "LOG.md"), "utf8").includes("QA-01"));

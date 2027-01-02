@@ -120,14 +120,18 @@ test("4. actionable guard output, dirty tree warning on handoff start, and comma
   });
 });
 
-test("5. stale evidence displays STALE consistently across CLI, LOG.md, and handoff status", () => {
+test("5. stale evidence blocks standard tier and displays STALE consistently with --allow-unverified", () => {
   withTempRepo((dir) => {
     assert.equal(runSke(["init", dir, "--mode", "local", "--tier", "standard"], dir).status, 0);
     assert.equal(runSke(["handoff", "start", "TASK-STALE-1", "--title", "Stale test", "--allowed", "index.js", "--root", dir], dir).status, 0);
     assert.equal(runSke(["verify", dir], dir).status, 0);
     writeFileSync(join(dir, "index.js"), "export const ok = false;\n", "utf8");
 
-    const doneRes = runSke(["handoff", "done", "TASK-STALE-1", "--summary", "Edited after verify", "--root", dir], dir);
+    const blockedRes = runSke(["handoff", "done", "TASK-STALE-1", "--summary", "Edited after verify", "--root", dir], dir);
+    assert.notEqual(blockedRes.status, 0);
+    assert.match(blockedRes.stderr, /Files changed after the last 'ske verify'/);
+
+    const doneRes = runSke(["handoff", "done", "TASK-STALE-1", "--summary", "Edited after verify", "--allow-unverified", "--root", dir], dir);
     assert.equal(doneRes.status, 0, doneRes.stderr || doneRes.stdout);
     assert.match(doneRes.stdout, /verify=STALE/);
     assert.doesNotMatch(doneRes.stdout, /verify=PASS/);

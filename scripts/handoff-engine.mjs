@@ -469,7 +469,12 @@ function formatStateMarkdown({ branch, head, activeTask, recentLog, recommendedA
     if (maxRecent > 0 && recentLog.length > 0) {
       lines.push("## Recent");
       for (const entry of recentLog.slice(0, maxRecent)) {
-        lines.push(`- \`${entry.id}\` (${entry.head}): ${truncateText(entry.summary, maxSummary)}`);
+        const badge = entry.stale || entry.verification === "STALE"
+          ? " [STALE]"
+          : entry.verification === "ALLOW_UNVERIFIED"
+            ? " [UNVERIFIED]"
+            : "";
+        lines.push(`- \`${entry.id}\` (${entry.head})${badge}: ${truncateText(entry.summary, maxSummary)}`);
       }
     }
     lines.push("## Next");
@@ -701,12 +706,12 @@ export function doneHandoffTask(root, { id, summary, allowUnverified = false } =
       };
     }
 
-    if (tier === "strict" && verifyPassed && evidenceStale && !allowUnverified) {
+    if ((tier === "strict" || tier === "standard") && verifyPassed && evidenceStale && !allowUnverified) {
       return {
         ok: false,
         schemaVersion: CLI_JSON_SCHEMA_VERSION,
         errorCode: "STALE_VERIFY_EVIDENCE",
-        error: "Last 'ske verify' evidence is stale because files changed after verification. Re-run 'ske verify' or pass --allow-unverified.",
+        error: `Files changed after the last 'ske verify'. Run 'ske verify' again, then re-run 'ske handoff done ${idCheck.id} ...' (or pass --allow-unverified to close anyway).`,
         tier,
         evidenceStale: true,
         savedTreeFingerprint: lastVerify?.treeFingerprint ?? null,
@@ -726,7 +731,7 @@ export function doneHandoffTask(root, { id, summary, allowUnverified = false } =
 
     const verificationRecord = {
       status: verifyStatus,
-      ok: verifyPassed,
+      ok: evidenceStale ? false : verifyPassed,
       stale: evidenceStale,
       head: lastVerify?.head ?? head,
       treeFingerprint: lastVerify?.treeFingerprint ?? null,
