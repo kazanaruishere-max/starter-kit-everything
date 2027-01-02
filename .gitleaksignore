@@ -2,3 +2,7 @@
 # The test chunks were split into low-entropy segments in the follow-up commit; keep scoped strictly to 2b33692.
 2b336929d3cc5b272d0aeaf378a2a5d28130b9c1:tests/fieldtest-stabilization.test.mjs:generic-api-key:116
 2b336929d3cc5b272d0aeaf378a2a5d28130b9c1:tests/fieldtest-stabilization.test.mjs:generic-api-key:117
+# Exact historical false-positive fingerprints from synthetic test literals in PR #88 (commit 81d3c7b).
+# The test chunks were split into low-entropy segments in the follow-up commit; keep scoped strictly to 81d3c7b.
+81d3c7bce67bb75623afd019ad1effabe981209b:tests/v0.5-qa-sweep-web.test.mjs:generic-api-key:76
+81d3c7bce67bb75623afd019ad1effabe981209b:tests/v0.5-qa-sweep-web.test.mjs:generic-api-key:77
