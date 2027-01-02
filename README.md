@@ -13,7 +13,7 @@
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.6.0](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
+[![Version: 0.6.1](https://img.shields.io/badge/version-0.6.1-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
@@ -21,6 +21,32 @@
 </div>
 
 > **Distribution:** `ske-tooling` is published as a zero-dependency Node.js (`>= 18`) devDependency (`"private": false`, `"license": "MIT"`). Install directly from npm with `npm install --save-dev ske-tooling` and run commands via `npx ske ...`.
+
+---
+
+## What is SKE? (Purpose, When to Use It, & Best Fit)
+
+**Starter Kit Everything (SKE)** is a *local-first CLI guardrail and verification loop* with zero runtime dependencies. It keeps AI coding agents inside the files you allow (`allowedPaths`), blocks accidental secrets, and prevents a task from closing until the latest checks actually pass.
+
+**What problems it solves:**
+1. **AI agents editing random files outside task scope** → blocked by `outside_allowed_paths` (`Risk Tier C`).
+2. **AI agents claiming "done" after a quick edit without re-testing** → blocked by `STALE_VERIFY_EVIDENCE`.
+3. **Secrets or credentials accidentally staged or committed** → blocked by `secret-scan` and the Tier D Security Floor.
+
+### When to use it & Project Fit
+
+| Project Type | Fit | Recommended Setup |
+| --- | --- | --- |
+| **Solo / Indie Dev using AI coding agents** (web apps, APIs, CLIs, bots, serious MVPs) | **Ideal** | `--mode local --tier standard` |
+| **Small–Mid Teams (2–15 engineers)** using AI agents across a shared repo | **Ideal** | `--mode team --tier standard` or `strict` |
+| **High-risk / compliance-heavy repos** needing upfront discovery & spec gates | **Good fit** | `--tier strict` |
+| **Tiny 1–3 file scripts edited manually without AI** | **Skip (overkill)** | SKE shines when AI agents touch your codebase |
+
+### Choosing a Tier in 10 seconds
+
+- **`lite`**: lightweight, non-blocking warnings for fast experiments.
+- **`standard` (default)**: fast-path with no upfront document burden; blocks out-of-scope edits, secrets, and stale evidence (`STALE_VERIFY_EVIDENCE`).
+- **`strict`**: all `standard` protections plus `DISCOVERY.md` / `ske preflight` / design-template gates for complex projects or larger teams.
 
 ---
 
@@ -54,6 +80,24 @@ Or paste one prompt to any AI coding agent (Claude Code, Codex CLI, Gemini CLI, 
 ```text
 Run `npx ske next` and work on task <ID>. Follow AGENTS.md, keep edits inside allowedPaths, run `npx ske verify` before finishing, and close with `npx ske handoff done`.
 ```
+
+---
+
+## Guide for AI Coding Agents (Make Your Agent Use SKE Automatically)
+
+### Copy-Paste Prompt for Humans ("Tell your AI agent")
+
+Paste this prompt into Claude Code, Cursor, Gemini CLI, Codex CLI, OpenCode, or Antigravity:
+
+> *"This repo uses `ske-tooling`. Before editing code, run `npx ske next --json` and check `.handoff/STATE.md`. Start work with `npx ske handoff start <TASK-ID> --title "<goal>" --allowed "<globs>"`, edit only files inside `allowedPaths`, run `npx ske verify --json` after your final edit, and close with `npx ske handoff done <TASK-ID> --summary "<result>"`. Never bypass `STALE_VERIFY_EVIDENCE` without asking me first."*
+
+### Deterministic Loop for AI Agents (5 Rules)
+
+1. **Always use `--json`** (`npx ske next --json`, `npx ske verify --json`, `npx ske handoff status --json`) for structured output (`schemaVersion: 1`, `stderrBytes: 0`).
+2. **Check state first:** read `.handoff/STATE.md` and `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` before starting work.
+3. **Stay inside `allowedPaths`:** if you need to edit a file outside scope, ask the user or update `allowedPaths` in `.handoff/tasks/<ID>.json` before running `verify`.
+4. **Never close on stale evidence:** every edit after `npx ske verify` must be followed by another `npx ske verify` before calling `npx ske handoff done`.
+5. **Optional MCP integration:** MCP-capable agents can connect via `npx ske mcp` (all 16 tools are documented in [`docs/SYSTEM_DESIGN.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/SYSTEM_DESIGN.md)).
 
 ---
 
@@ -151,7 +195,7 @@ npm uninstall ske-tooling
 
 ---
 
-## Verification & Current Status (`v0.6.0`)
+## Verification & Current Status (`v0.6.1`)
 
 | Area | Status | Notes |
 | --- | --- | --- |
