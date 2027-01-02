@@ -23,7 +23,8 @@ function formatHandoffStatus(status) {
   if (status.recentLog.length > 0) {
     lines.push("  recentLog:");
     for (const e of status.recentLog) {
-      lines.push(`    - ${e.id} (${e.head}) [${e.verification}]: ${e.summary}`);
+      const badge = e.stale ? "STALE" : e.verification;
+      lines.push(`    - ${e.id} (${e.head}) [${badge}]: ${e.summary}`);
     }
   }
   return lines.join("\n");
@@ -134,7 +135,12 @@ export function runHandoffCli(args, defaultRoot) {
       return 2;
     }
     if (asJson) emitJsonResult(res);
-    else console.log(`handoff start OK: ${res.task.id} (${res.taskPath}) -> next: ${res.recommendedAction}`);
+    else {
+      console.log(`handoff start OK: ${res.task.id} (${res.taskPath}) -> next: ${res.recommendedAction}`);
+      for (const w of res.warnings ?? []) {
+        console.log(`  WARNING: ${w}`);
+      }
+    }
     return 0;
   }
 
@@ -172,7 +178,8 @@ export function runHandoffCli(args, defaultRoot) {
   if (asJson) {
     emitJsonResult(res);
   } else {
-    console.log(`handoff done OK: ${res.task.id} verify=${res.verificationStatus}${res.evidenceStale ? " evidenceStale=true" : ""} -> logged in ${res.logPath}`);
+    const displayVerify = res.evidenceStale ? "STALE" : res.verificationStatus;
+    console.log(`handoff done OK: ${res.task.id} verify=${displayVerify} -> logged in ${res.logPath}`);
     for (const w of res.warnings ?? []) {
       console.log(`  WARNING: ${w}`);
     }

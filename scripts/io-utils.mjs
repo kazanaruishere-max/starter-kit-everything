@@ -44,7 +44,8 @@ export const DEFAULT_OPERATOR_OWNED = Object.freeze([
 
 export const OPERATOR_OWNED_STARTER_FILES = Object.freeze([
   ".handoff/DISCOVERY.md",
-  ".handoff/STATE.md",
+  ".handoff/PLAN.md",
+  ".handoff/LOG.md",
   "AGENTS.local.md",
   "VERIFY.md",
   "ske.config.json",

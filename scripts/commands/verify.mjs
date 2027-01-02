@@ -320,20 +320,40 @@ export function evaluateVerify(root, { runCommands = true } = {}) {
 }
 
 export function formatVerifyReport(res) {
+  const commandSummary = res.commands.results.length > 0
+    ? res.commands.results.map((r) => r.command).join(", ")
+    : String(res.commands.results.length);
+  const customGateSummary = res.customGates.results.length > 0
+    ? res.customGates.results.map((r) => r.command).join(", ")
+    : String(res.customGates.results.length);
   const lines = [
     `verify: ${res.ok ? "PASS" : "FAIL"} tier=${res.tier} branch=${res.branch} head=${res.head}`,
     `  treeFingerprint: ${res.treeFingerprint ? res.treeFingerprint.slice(0, 12) : "none"}`,
     `  deterministicChecks:`,
     `    secretScan: ${res.secretScan.ok ? "PASS" : "FAIL"} findings=${res.secretScan.findings.length} scanned=${res.secretScan.scannedFiles}`,
     `    guard: ${res.guard.ok ? "PASS" : "FAIL"} riskTier=${res.guard.riskTier} violations=${res.guard.violations.length}${res.guard.activeTaskId ? ` task=${res.guard.activeTaskId}` : ""}`,
-    `    commands: ${res.commands.status} (${res.commands.results.length})`,
-    `    customGates: ${res.customGates.status} (${res.customGates.results.length})`,
+    `    commands: ${res.commands.status} (${commandSummary})`,
+    `    customGates: ${res.customGates.status} (${customGateSummary})`,
   ];
   for (const f of res.secretScan.findings) {
     lines.push(`    SECRET [${f.rule}] ${f.file}:${f.line} (${f.preview})`);
   }
+  const hasOutsideAllowed = res.guard.violations.some((v) => v.reason === "outside_allowed_paths");
   for (const v of res.guard.violations) {
     lines.push(`    VIOLATION [${v.reason}]: ${v.file}`);
+  }
+  if (hasOutsideAllowed) {
+    const activeAllowed = Array.isArray(res.guard.allowedPaths) && res.guard.allowedPaths.length > 0
+      ? res.guard.allowedPaths.join(", ")
+      : "(none)";
+    const taskPath = res.guard.activeTaskId ? `.handoff/tasks/${res.guard.activeTaskId}.json` : ".handoff/tasks/<ID>.json";
+    lines.push(`    allowedPaths: ${activeAllowed}`);
+    lines.push(`    FIX: Revert unrelated file(s), commit setup changes first, or add the path to allowedPaths in ${taskPath}.`);
+  }
+  if (res.guard.riskTier === "C" && hasOutsideAllowed) {
+    lines.push("    RISK NOTE: riskTier=C (change touches files outside allowedPaths or elevated paths).");
+  } else if (res.guard.riskTier === "D") {
+    lines.push("    RISK NOTE: riskTier=D (sensitive/secret path or secret finding — hard-blocked).");
   }
   if (res.commands.error) lines.push(`    COMMANDS ERROR: ${res.commands.error}`);
   if (Array.isArray(res.notVerifiedBySke) && res.notVerifiedBySke.length > 0) {
