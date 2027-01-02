@@ -70,7 +70,7 @@ test("PR-9.3: README.md and docs/i18n/id/README.md include AI-agent copy-paste p
   const idReadme = readFileSync(join(REPO_ROOT, "docs/i18n/id/README.md"), "utf8");
 
   for (const [label, content] of [["README.md", enReadme], ["docs/i18n/id/README.md", idReadme]]) {
-    assert.match(content, /private:\s*true|"private":\s*true/i, `${label} must note private: true`);
+    assert.match(content, /npm install --save-dev ske-tooling/i, `${label} must show public npm install command`);
     assert.match(content, /npm link/i, `${label} prompt/quick start must mention npm link`);
     assert.match(content, /ske init/i, `${label} must mention ske init`);
     assert.match(content, /Verification & Current Status|Verifikasi & Status Saat Ini/i, `${label} must include inline verification table`);

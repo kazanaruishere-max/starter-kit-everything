@@ -24,7 +24,7 @@ function runSke(args, cwd = REPO_ROOT, env = process.env) {
 test("PR3 Fix 1: package.json files has no duplicates, ships hooks/pre-commit, and preserves invariants", () => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
-  assert.equal(pkg.private, true);
+  assert.equal(pkg.private, false);
   assert.equal(pkg.license, "MIT");
   assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0);
 

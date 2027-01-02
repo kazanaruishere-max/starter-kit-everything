@@ -358,7 +358,7 @@ test("supply-chain hygiene: zero runtime dependencies and CI workflow uses least
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
   const depKeys = Object.keys(pkg.dependencies ?? {});
   assert.equal(depKeys.length, 0, `expected 0 runtime dependencies, found: ${depKeys.join(", ")}`);
-  assert.equal(pkg.private, true, "package.json must stay private: true");
+  assert.equal(pkg.private, false, "package.json must be public (private: false) for v0.6.0+");
   assert.equal(pkg.type, "module", "package.json must stay ESM");
 
   const ciYml = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");

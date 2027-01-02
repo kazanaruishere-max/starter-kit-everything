@@ -1,6 +1,6 @@
 <!-- ske-generated: handoff-state -->
 # SKE State
-- Branch: `fix/pre-public-ux-round-3` (`7876c68`)
+- Branch: `release/v0.6.0` (`b21129f`)
 - active_task: null
 ## Next
 - `ske handoff start <TASK-ID> --title "<goal>" --allowed "<paths>"`

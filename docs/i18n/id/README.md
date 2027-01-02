@@ -1,7 +1,7 @@
 ---
 derived_from: README.md
 lang: id
-synced_rev: v0.5.2
+synced_rev: v0.6.0
 ---
 
 <div align="center">
@@ -19,7 +19,7 @@ synced_rev: v0.5.2
   <a href="https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/id/README.md">Bahasa Indonesia</a>
 </p>
 
-[![Version: 0.5.2](https://img.shields.io/badge/version-0.5.2%20(private)-yellow)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
+[![Version: 0.6.0](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
 [![Zero Runtime Deps](https://img.shields.io/badge/ESM-zero%20runtime%20deps-brightgreen)](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/package.json)
@@ -28,7 +28,7 @@ synced_rev: v0.5.2
 
 > **Catatan terjemahan turunan:** Dokumen ini adalah terjemahan lengkap dari [`README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/README.md) (English kanonikal). Jika ada perbedaan, versi English adalah acuan utama. Kebijakan bahasa: [`docs/i18n/README.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/i18n/README.md).
 >
-> **Catatan distribusi:** `package.json` saat ini masih `"private": true` (`version: 0.5.2`). SKE belum dipublikasikan ke npm publik. Pasang lokal sebagai devDependency dari tarball `.tgz` hasil `npm pack`.
+> **Distribusi:** `ske-tooling` adalah devDependency Node.js (`>= 18`) tanpa dependensi runtime (`"private": false`, `"license": "MIT"`). Pasang langsung dari npm lewat `npm install --save-dev ske-tooling` dan jalankan perintah melalui `npx ske ...`.
 
 ---
 
@@ -37,8 +37,8 @@ synced_rev: v0.5.2
 Jalankan perintah lintas-shell berikut (aman di Windows PowerShell 5.1, `pwsh`, macOS, dan Linux) di dalam **proyek baru maupun proyek existing**:
 
 ```bash
-# 1. Pasang SKE sebagai devDependency lokal
-npm install --save-dev ./ske-tooling-0.5.2.tgz
+# 1. Pasang SKE sebagai devDependency dari npm
+npm install --save-dev ske-tooling
 
 # 2. Proyek git existing: commit package.json dan package-lock.json sebelum verify pertama
 #    (atau masukkan keduanya ke --allowed agar npx ske verify tidak menandainya di luar cakupan)
@@ -159,14 +159,14 @@ npm uninstall ske-tooling
 
 ---
 
-## Verifikasi & Status Saat Ini (`v0.5.2`)
+## Verifikasi & Status Saat Ini (`v0.6.0`)
 
 | Area | Status | Catatan |
 | --- | --- | --- |
 | CI Matrix | `PASS` | GitHub Actions di Ubuntu & Windows (Node 18/20/22 + smoke E2E `gitleaks` `8.30.1`); macOS Node 18/20/22 via `.github/workflows/ci-macos.yml` |
 | `npx ske check` | `PASS` | Diverifikasi langsung lewat `npx ske check` |
 | Budget Token Always-Loaded | `PASS` | `<= 850 / 2000` token (`AGENTS.md` + `GEMINI.md` + `CLAUDE.md` + `.handoff/STATE.md`); `.handoff/STATE.md` `<= 120` token |
-| Dependensi Runtime | `0` | Pure Node.js ESM (`>= 18`), `"private": true`, `"license": "MIT"` |
+| Dependensi Runtime | `0` | Pure Node.js ESM (`>= 18`), `"private": false`, `"license": "MIT"` |
 | Smoke Paket `.tgz` | `PASS` | Smoke `.tgz` terisolasi lulus untuk skenario proyek baru maupun proyek existing |
 | Benchmark LLM A/B | `UNVERIFIED` | SKE diposisikan sebagai *deterministic control plane*, bukan klaim hemat token satu turn (log manual: [`docs/project/token-log-template.md`](https://github.com/kazanaruishere-max/starter-kit-everything/blob/main/docs/project/token-log-template.md)) |
 
@@ -178,7 +178,6 @@ npm uninstall ske-tooling
 - **Fallback `gitleaks`:** Tanpa `gitleaks` lokal, `npx ske secret-scan` beralih ke regex bawaan Node (melewati file biner dan `> 512 KB`) dan melaporkan `fallbackReason` di `warnings[]`.
 - **`hooks/pre-commit` di Windows:** Hook POSIX `sh` memerlukan `sh` (misalnya Git Bash) di `PATH`; `npx ske hooks` mendiagnosa ketersediaan dan merujuk ke `scripts/commands/pre-commit-runner.mjs`.
 - **Cek identitas reviewer:** `npx ske task integrate` hanya memastikan string ID reviewer dan builder berbeda, tanpa attestasi kriptografis dari alat eksternal.
-- **Distribusi privat:** `package.json` tetap `"private": true` pada `v0.5.2` sampai maintainer menerbitkan rilis publik ke npm.
 - **Terjemahan:** Hanya English (`README.md`) dan Bahasa Indonesia (`docs/i18n/id/README.md`) yang aktif dirawat.
 
 ---

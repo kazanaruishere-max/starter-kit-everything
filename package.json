@@ -1,10 +1,29 @@
 {
   "name": "ske-tooling",
-  "version": "0.5.2",
-  "private": true,
+  "version": "0.6.0",
+  "private": false,
   "license": "MIT",
   "type": "module",
-  "description": "Zero-dependency Node core for SKE template tooling (validator, init). Not a user-project dependency.",
+  "description": "Zero-dependency Node.js CLI and MCP tooling for structured AI coding agent workflows (init, verify, handoff, guard, secret-scan).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kazanaruishere-max/starter-kit-everything.git"
+  },
+  "homepage": "https://github.com/kazanaruishere-max/starter-kit-everything#readme",
+  "bugs": {
+    "url": "https://github.com/kazanaruishere-max/starter-kit-everything/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "workflow",
+    "handoff",
+    "verification",
+    "mcp",
+    "secret-scan",
+    "cli",
+    "zero-dependencies"
+  ],
   "bin": {
     "ske": "./scripts/ske.mjs"
   },
